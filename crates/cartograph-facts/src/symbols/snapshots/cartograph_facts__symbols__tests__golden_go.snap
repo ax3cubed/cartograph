@@ -1,0 +1,12 @@
+---
+source: crates/cartograph-facts/src/symbols/tests.rs
+expression: "render(\"svc/orders.go\",\nr#\"package svc\n\ntype Order struct{ ID string }\n\nfunc Create(o Order) error { return save(o) }\n\nfunc save(o Order) error { return db.Insert(o) }\n\nfunc (s *Server) Handle(w http.ResponseWriter) { Create(s.order); fmt.Println(\"x\") }\n\"#)"
+---
+def Order# type Order container=- exported=true @3:5-3:30
+def Create(). function Create container=- exported=true @5:0-5:45
+def save(). function save container=- exported=false @7:0-7:48
+def Server#Handle(). method Handle container=Server exported=true @9:0-9:84
+ref Call Create recv=- local=- spec=- @9:49
+ref Call Insert recv=db local=- spec=- @7:34
+ref Call Println recv=fmt local=- spec=- @9:66
+ref Call save recv=- local=- spec=- @5:36

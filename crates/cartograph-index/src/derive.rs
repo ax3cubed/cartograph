@@ -73,11 +73,13 @@ pub struct DerivedStats {
     pub search_rows: usize,
     pub layouts: usize,
     pub owners: usize,
+    /// Blobs whose definitions and references were read (XS-25).
+    pub symbols: usize,
 }
 
 impl DerivedStats {
     pub fn rebuilt(&self) -> usize {
-        self.structures + self.counts + self.search_rows + self.layouts + self.owners
+        self.structures + self.counts + self.search_rows + self.layouts + self.owners + self.symbols
     }
 }
 
@@ -343,6 +345,8 @@ pub fn refresh<E: From<GitError> + From<rusqlite::Error>>(
     crate::contracts::refresh::<E>(conn, inputs)?;
     // What the files that import a generated client call (XS-11).
     crate::contracts::codegen::extract_refs::<E>(conn, inputs)?;
+    // Definitions and references of every source blob (XS-25); calls are resolved on request.
+    st.symbols += crate::symbols::refresh::<E>(conn, inputs)?;
     // Config values and environments (XS-09) come from every repository's value-source files.
     crate::config::refresh(conn, inputs.environments, inputs.default_environment)?;
     // HTTP links (XS-04) need every repository's services and host aliases, and the config values.

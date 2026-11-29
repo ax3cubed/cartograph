@@ -47,7 +47,10 @@ use crate::schema::{
 
 pub mod query;
 pub mod subprocess;
+mod symbols_set;
 mod value;
+
+use symbols_set::SYMBOLS;
 
 #[cfg(test)]
 mod tests;
@@ -152,6 +155,8 @@ impl Grammar {
         Some(match language {
             "typescript" => vec![Self::Ts],
             "tsx" => vec![Self::Tsx],
+            // What only TypeScript has (interfaces, enums, annotations), in both its grammars.
+            "typescript+tsx" => vec![Self::Ts, Self::Tsx],
             "javascript" => vec![Self::Js],
             "go" => vec![Self::Go],
             "python" => vec![Self::Py],
@@ -622,6 +627,14 @@ impl AdapterSet {
     pub fn refs() -> &'static Self {
         static SET: OnceLock<AdapterSet> = OnceLock::new();
         SET.get_or_init(|| Self::embedded(REFS))
+    }
+
+    /// The adapters that find definitions and references (XS-25). Like [`AdapterSet::refs`] they
+    /// are not part of the built-in set: they apply to every source file, so their facts are made
+    /// by the symbols pass, once per blob, and not with the interface facts.
+    pub fn symbols() -> &'static Self {
+        static SET: OnceLock<AdapterSet> = OnceLock::new();
+        SET.get_or_init(|| Self::embedded(SYMBOLS))
     }
 
     fn embedded(list: &[Embedded]) -> Self {

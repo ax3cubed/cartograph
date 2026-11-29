@@ -422,6 +422,13 @@ export type ServerEvent =
       event: "workspaces.changed";
     };
 /**
+ * What a symbol is (XS-25).
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "SymbolKind".
+ */
+export type SymbolKind = "function" | "method" | "class" | "type";
+/**
  * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "Bin".
  */
@@ -509,6 +516,8 @@ export interface CartographApi {
   Service: Service;
   ServiceReach: ServiceReach;
   SymbolCalls: SymbolCalls;
+  SymbolEntry: SymbolEntry;
+  SymbolKind: SymbolKind;
   Thread: Thread;
   TimelineDensity: TimelineDensity;
   TimelineMarker: TimelineMarker;
@@ -2034,21 +2043,110 @@ export interface Selection {
   provider: string;
 }
 /**
+ * `GET …/symbols/{id}`: the callers and callees of one symbol, grouped by file. The first three
+ * files of each side are expanded; guessed calls are counted in `hidden_guessed` and listed only
+ * with `include=guessed`.
+ *
  * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "SymbolCalls".
  */
 export interface SymbolCalls {
   callees: FileGroup[];
   callers: FileGroup[];
-  symbol: Node;
+  /**
+   * Callers and callees found by name alone that this answer leaves out.
+   */
+  hidden_guessed: number;
+  symbol: SymbolEntry;
+  /**
+   * True when the files that mention the symbol's name were too many to read all of them.
+   */
+  truncated: boolean;
 }
 /**
  * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "FileGroup".
  */
 export interface FileGroup {
+  /**
+   * Call sites they account for.
+   */
+  calls: number;
+  /**
+   * Distinct symbols of the file on this side.
+   */
+  count: number;
+  /**
+   * True for the first three files; only those list their `symbols`.
+   */
+  expanded: boolean;
   file: NodeId;
-  symbols: NodeId[];
+  /**
+   * The best level among them.
+   */
+  level: ConfidenceLevel;
+  path: string;
+  symbols: CalledSymbol[];
+}
+/**
+ * A symbol on the other end of a call.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "CalledSymbol".
+ */
+export interface CalledSymbol {
+  /**
+   * Call sites between the two symbols.
+   */
+  calls: number;
+  /**
+   * `NodeId` of the symbol; the file's top level (a call made outside any function) is the
+   * file's own node.
+   */
+  id: NodeId;
+  level: ConfidenceLevel;
+  /**
+   * 1-based line of the first call site.
+   */
+  line: number;
+  name: string;
+}
+/**
+ * A definition of a file, as the focus view lists it (`GET …/nodes/{id}/symbols`).
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "SymbolEntry".
+ */
+export interface SymbolEntry {
+  callees: number;
+  /**
+   * Symbols that call it and symbols it calls, guesses left out.
+   */
+  callers: number;
+  /**
+   * The class a method belongs to.
+   */
+  container?: string | null;
+  end_line: number;
+  exported: boolean;
+  kind: SymbolKind;
+  /**
+   * A SCIP-style symbol: `cartograph <manager> <package> <version> <descriptor>`, with the
+   * file's first path as its namespace so a moved file keeps its symbols.
+   */
+  moniker: string;
+  /**
+   * The declaration's first characters on one line, secrets masked. Repo text: untrusted (F8).
+   */
+  signature: string;
+  /**
+   * 1-based lines of the whole definition.
+   */
+  start_line: number;
+  /**
+   * The symbol as a node: `parent` is its file, `path` the file's path at the date asked for.
+   */
+  symbol: Node;
 }
 /**
  * This interface was referenced by `CartographApi`'s JSON-Schema

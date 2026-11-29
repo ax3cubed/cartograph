@@ -42,9 +42,55 @@ pub const MIGRATIONS: &[Step] = &[
     (2, V3),
     // v4 adds phase 4's cross-service tables; each item's SQL is its own block in `V4`.
     (3, V4),
+    // v5 adds phase 5's tables; each item's SQL is its own block in `V5`.
+    (4, V5),
 ];
 
-/// Takes a current file back to format 3 (test support): each item's undo is its own block, in the
+/// Takes a format 5 file back to format 4 (test support): each item's undo is its own block, in
+/// the reverse order of `V5`.
+#[doc(hidden)]
+pub const UNDO_V5: &str = concat!(
+    // ---- IDX-24 branch overlays: begin ----
+    "DROP TABLE overlay_interval; DROP TABLE overlay_commit; DROP TABLE branch;\n",
+    // ---- IDX-24 branch overlays: end ----
+    // ---- IDX-29 hunks: begin ----
+    "DROP TABLE hunk;\n",
+    // ---- IDX-29 hunks: end ----
+    // ---- XS-25 symbols: begin ----
+    "DROP TABLE symbol_name; DROP TABLE symbol_blob;\n",
+    // ---- XS-25 symbols: end ----
+);
+
+/// The tables format 5 adds, as `schema.sql` declares them; one delimited block per phase-5 item.
+const V5: &str = concat!(
+    // ---- XS-25 symbols: begin ----
+    "CREATE TABLE symbol_blob (blob BLOB PRIMARY KEY, version TEXT NOT NULL,
+       defs INTEGER NOT NULL, refs INTEGER NOT NULL, payload BLOB NOT NULL) STRICT, WITHOUT ROWID;
+     CREATE TABLE symbol_name (name TEXT NOT NULL, blob BLOB NOT NULL, defs INTEGER NOT NULL,
+       refs INTEGER NOT NULL, PRIMARY KEY (name, blob)) STRICT, WITHOUT ROWID;
+     CREATE INDEX symbol_name_blob ON symbol_name (blob);\n",
+    // ---- XS-25 symbols: end ----
+    // ---- IDX-29 hunks: begin ----
+    "CREATE TABLE hunk (seq INTEGER NOT NULL, file_id INTEGER NOT NULL REFERENCES file (id),
+       old_start INTEGER NOT NULL, old_len INTEGER NOT NULL, new_start INTEGER NOT NULL,
+       new_len INTEGER NOT NULL, PRIMARY KEY (seq, file_id, new_start, old_start))
+       STRICT, WITHOUT ROWID;\n",
+    // ---- IDX-29 hunks: end ----
+    // ---- IDX-24 branch overlays: begin ----
+    "CREATE TABLE branch (id INTEGER PRIMARY KEY, repo INTEGER NOT NULL REFERENCES repo (id),
+       ref TEXT NOT NULL, head BLOB NOT NULL, base BLOB NOT NULL, base_seq INTEGER NOT NULL,
+       steps INTEGER NOT NULL, used INTEGER NOT NULL, UNIQUE (repo, ref)) STRICT;
+     CREATE TABLE overlay_commit (branch INTEGER NOT NULL REFERENCES branch (id),
+       n INTEGER NOT NULL, sha BLOB NOT NULL, time INTEGER NOT NULL, author TEXT NOT NULL,
+       summary TEXT NOT NULL, PRIMARY KEY (branch, n)) STRICT, WITHOUT ROWID;
+     CREATE TABLE overlay_interval (branch INTEGER NOT NULL REFERENCES branch (id),
+       kind TEXT NOT NULL, src TEXT NOT NULL, dst TEXT NOT NULL, link INTEGER REFERENCES link (id),
+       mask INTEGER NOT NULL, from_n INTEGER NOT NULL, to_n INTEGER) STRICT;
+     CREATE INDEX overlay_interval_branch ON overlay_interval (branch, from_n);\n",
+    // ---- IDX-24 branch overlays: end ----
+);
+
+/// Takes a format 4 file back to format 3 (test support): each item's undo is its own block, in the
 /// reverse order of `V4`.
 #[doc(hidden)]
 pub const UNDO_V4: &str = concat!(
@@ -100,10 +146,10 @@ pub const UNDO_V4: &str = concat!(
     // ---- XS-23 owners: end ----
 );
 
-/// Takes a current file back to format 2: format 4's additions, then format 3's.
+/// Takes a current file back to format 2: format 5's additions, then format 4's, then format 3's.
 #[doc(hidden)]
 pub fn undo_to_v2() -> String {
-    format!("{UNDO_V4} {UNDO_V3}")
+    format!("{UNDO_V5} {UNDO_V4} {UNDO_V3}")
 }
 
 /// The tables and columns format 4 adds, as `schema.sql` declares them; one delimited block per

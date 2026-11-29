@@ -12,16 +12,20 @@ pub mod events;
 pub mod extract;
 pub mod freshness;
 pub mod http;
+pub mod hunks;
 pub mod ifaces;
 pub mod layout;
 pub mod links;
+pub mod overlay;
 pub mod owners;
 mod rows;
 pub mod rules;
 pub mod structure;
+pub mod symbols;
 pub mod sync;
 mod tables;
 pub mod timeline;
+pub mod worktree;
 
 use std::path::Path;
 

@@ -26,12 +26,14 @@ mod error;
 mod find;
 mod graph;
 mod hosts;
+mod overlay;
 mod owners;
 mod page;
 mod read;
 mod resolve;
 mod snippet;
 mod store;
+mod symbols;
 mod timeline;
 mod traverse;
 mod versions;
@@ -44,9 +46,11 @@ pub use error::QueryError;
 pub use find::{MAX_QUERY, SearchQuery};
 pub use graph::{GraphQuery, MAX_LINKS, MAX_NODES};
 pub use hosts::{HostMatch, host_and_port};
+pub use overlay::{OverlayInfo, PathLink};
 pub use page::{Page, Paged};
 pub use resolve::{link_id, node_id};
 pub use store::{DEFAULT_DEADLINE, HARD_DEADLINE, Limits, Snapshot, Store, valid_workspace_id};
+pub use symbols::symbol_id;
 pub use timeline::{MAX_BINS, bin_start};
 pub use traverse::{
     DEADLINE as TRAVERSAL_DEADLINE, ImpactInput, MAX_DEPTH, MAX_VISITED, Neighbor, NeighborQuery,

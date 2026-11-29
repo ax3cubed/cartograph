@@ -1,0 +1,30 @@
+---
+source: crates/cartograph-facts/src/symbols/tests.rs
+expression: "render(\"lib/types.ts\",\nr#\"import def, { a, b as c } from \"./m\";\nexport * from \"./all\";\nexport { x as y } from \"./x\";\nconst { p, q: r } = require(\"./cjs\");\nconst fs = require(\"fs\");\nexport interface Shape { area(): number }\nexport type Id = string;\nexport enum Color { Red }\nexport abstract class Base { run(): void {} }\nexport const make = (s: Shape): Id => new Impl(s).id();\nconst widget: Widget<Id> = build();\nclass Impl extends Base implements Shape {\n  area() { return this.run() ?? 0; }\n}\n\"#)"
+---
+def Shape# type Shape container=- exported=true @6:7-6:41
+def Id# type Id container=- exported=true @7:7-7:24
+def Color# type Color container=- exported=true @8:7-8:25
+def Base# class Base container=- exported=true @9:7-9:45
+def make(). function make container=- exported=true @10:13-10:54
+def Impl# class Impl container=- exported=false @12:0-14:1
+def Impl#area(). method area container=Impl exported=false @13:2-13:36
+ref Import * recv=- local=fs spec=fs @5:6
+ref Reexport * recv=- local=- spec=./all @2:0
+ref Type Base recv=- local=- spec=- @12:19
+ref Type Id recv=- local=- spec=- @10:32
+ref New Impl recv=- local=- spec=- @10:38
+ref Type Shape recv=- local=- spec=- @10:24
+ref Type Shape recv=- local=- spec=- @12:35
+ref Type Widget recv=- local=- spec=- @11:14
+ref Import a recv=- local=- spec=./m @1:14
+ref Import b recv=- local=c spec=./m @1:17
+ref Call build recv=- local=- spec=- @11:27
+ref Import default recv=- local=def spec=./m @1:7
+ref Call id recv=new Impl(s) local=- spec=- @10:38
+ref Import p recv=- local=p spec=./cjs @4:8
+ref Import q recv=- local=r spec=./cjs @4:11
+ref Call require recv=- local=- spec=- @4:20
+ref Call require recv=- local=- spec=- @5:11
+ref Call run recv=this local=- spec=- @13:18
+ref Reexport x recv=- local=y spec=./x @3:9

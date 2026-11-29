@@ -347,6 +347,45 @@
       ],
       "type": "object"
     },
+    "CalledSymbol": {
+      "description": "A symbol on the other end of a call.",
+      "properties": {
+        "calls": {
+          "description": "Call sites between the two symbols.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/NodeId"
+            }
+          ],
+          "description": "`NodeId` of the symbol; the file's top level (a call made outside any function) is the\nfile's own node."
+        },
+        "level": {
+          "$ref": "#/definitions/ConfidenceLevel"
+        },
+        "line": {
+          "description": "1-based line of the first call site.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "level",
+        "line",
+        "calls"
+      ],
+      "type": "object"
+    },
     "Caller": {
       "properties": {
         "confidence": {
@@ -1646,18 +1685,50 @@
     },
     "FileGroup": {
       "properties": {
+        "calls": {
+          "description": "Call sites they account for.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "count": {
+          "description": "Distinct symbols of the file on this side.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "expanded": {
+          "description": "True for the first three files; only those list their `symbols`.",
+          "type": "boolean"
+        },
         "file": {
           "$ref": "#/definitions/NodeId"
         },
+        "level": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ConfidenceLevel"
+            }
+          ],
+          "description": "The best level among them."
+        },
+        "path": {
+          "type": "string"
+        },
         "symbols": {
           "items": {
-            "$ref": "#/definitions/NodeId"
+            "$ref": "#/definitions/CalledSymbol"
           },
           "type": "array"
         }
       },
       "required": [
         "file",
+        "path",
+        "count",
+        "calls",
+        "level",
+        "expanded",
         "symbols"
       ],
       "type": "object"
@@ -4734,6 +4805,7 @@
       "type": "string"
     },
     "SymbolCalls": {
+      "description": "`GET …/symbols/{id}`: the callers and callees of one symbol, grouped by file. The first three\nfiles of each side are expanded; guessed calls are counted in `hidden_guessed` and listed only\nwith `include=guessed`.",
       "properties": {
         "callees": {
           "items": {
@@ -4747,16 +4819,106 @@
           },
           "type": "array"
         },
+        "hidden_guessed": {
+          "description": "Callers and callees found by name alone that this answer leaves out.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
         "symbol": {
-          "$ref": "#/definitions/Node"
+          "$ref": "#/definitions/SymbolEntry"
+        },
+        "truncated": {
+          "description": "True when the files that mention the symbol's name were too many to read all of them.",
+          "type": "boolean"
         }
       },
       "required": [
         "symbol",
         "callers",
+        "callees",
+        "hidden_guessed",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "SymbolEntry": {
+      "description": "A definition of a file, as the focus view lists it (`GET …/nodes/{id}/symbols`).",
+      "properties": {
+        "callees": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "callers": {
+          "description": "Symbols that call it and symbols it calls, guesses left out.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "container": {
+          "description": "The class a method belongs to.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "end_line": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "exported": {
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/definitions/SymbolKind"
+        },
+        "moniker": {
+          "description": "A SCIP-style symbol: `cartograph <manager> <package> <version> <descriptor>`, with the\nfile's first path as its namespace so a moved file keeps its symbols.",
+          "type": "string"
+        },
+        "signature": {
+          "description": "The declaration's first characters on one line, secrets masked. Repo text: untrusted (F8).",
+          "type": "string"
+        },
+        "start_line": {
+          "description": "1-based lines of the whole definition.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "symbol": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Node"
+            }
+          ],
+          "description": "The symbol as a node: `parent` is its file, `path` the file's path at the date asked for."
+        }
+      },
+      "required": [
+        "symbol",
+        "kind",
+        "exported",
+        "start_line",
+        "end_line",
+        "signature",
+        "moniker",
+        "callers",
         "callees"
       ],
       "type": "object"
+    },
+    "SymbolKind": {
+      "description": "What a symbol is (XS-25).",
+      "enum": [
+        "function",
+        "method",
+        "class",
+        "type"
+      ],
+      "type": "string"
     },
     "Theme": {
       "enum": [
@@ -5286,6 +5448,12 @@
     "SymbolCalls": {
       "$ref": "#/definitions/SymbolCalls"
     },
+    "SymbolEntry": {
+      "$ref": "#/definitions/SymbolEntry"
+    },
+    "SymbolKind": {
+      "$ref": "#/definitions/SymbolKind"
+    },
     "Thread": {
       "$ref": "#/definitions/Thread"
     },
@@ -5382,6 +5550,8 @@
     "Service",
     "ServiceReach",
     "SymbolCalls",
+    "SymbolEntry",
+    "SymbolKind",
     "Thread",
     "TimelineDensity",
     "TimelineMarker",

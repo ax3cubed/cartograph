@@ -260,3 +260,53 @@ fn a_workspace_is_listed_by_its_own_name_and_root_folder() {
     let one = get(&r, &format!("/api/v1/workspaces/{ws}")).json();
     assert_eq!(one["data"]["name"], "acme", "{one}");
 }
+
+/// XS-25: a file's symbols and one symbol's callers and callees answer in the contract's shape,
+/// `find` takes `kinds=symbol`, and a malformed or dead id is a 400 or a 404 in the error shape.
+#[test]
+fn symbol_reads_validate_against_the_schema_and_refuse_bad_ids() {
+    let d = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(d.path()).unwrap();
+    let mut f = cartograph_git::fixture::Fixture::init(&root.join("repo"));
+    f.write("package.json", r#"{"name":"root","private":true}"#);
+    f.write(
+        "src/a.ts",
+        "import { work } from './b';\nexport function run() {\n  work();\n}\n",
+    );
+    f.write("src/b.ts", "export function work() {}\n");
+    f.commit("one");
+    let data = root.join("data");
+    let ws = register(&data, &f.dir);
+    let r = start_in(d, data, ws);
+    let api = openapi();
+    let w = |tail: &str| get(&r, &format!("/api/v1/w/{}/{tail}", r.ws));
+    let check = |reply: &Reply, row: &str| {
+        assert_eq!(reply.status, 200, "{row}: {}", reply.body);
+        let schema = &api["paths"][format!("/api/v1/w/{{ws}}/{row}")]["get"]["responses"]["200"]["content"]
+            ["application/json"]["schema"];
+        validate(&api, schema, &reply.json(), row).unwrap_or_else(|e| panic!("{e}"));
+    };
+
+    let list = w("nodes/src%2Fb.ts/symbols");
+    check(&list, "nodes/{id}/symbols");
+    let work = list.json()["data"][0].clone();
+    assert_eq!(work["symbol"]["name"], "work");
+    assert_eq!(work["callers"], 1, "run() calls it");
+    let id = work["symbol"]["id"].as_str().unwrap().to_owned();
+
+    let one = w(&format!("symbols/{id}"));
+    check(&one, "symbols/{id}");
+    let calls = &one.json()["data"];
+    assert_eq!(calls["callers"][0]["path"], "src/a.ts");
+    assert_eq!(calls["callers"][0]["symbols"][0]["name"], "run");
+    assert_eq!(calls["callers"][0]["level"], "exact");
+    check(&w(&format!("symbols/{id}?include=guessed")), "symbols/{id}");
+
+    let found = w("search?q=wor&kinds=symbol");
+    check(&found, "search");
+    assert_eq!(found.json()["data"]["results"][0]["id"], id.as_str());
+
+    assert_eq!(w("symbols/nope").status, 400);
+    assert_eq!(w("symbols/s99999~f().").status, 404);
+    assert_eq!(w("nodes/workspace/symbols").status, 404);
+}

@@ -125,6 +125,8 @@ pub fn json_schema() -> Value {
         Link,
         LinkDetail,
         SymbolCalls,
+        SymbolEntry,
+        SymbolKind,
         SearchResult,
         SearchResults,
         RankedNode,

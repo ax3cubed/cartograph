@@ -34,6 +34,8 @@ tracing-appender = "0.2.5"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 
 # Indexer (phase 1). gix without network features (B7).
+# IDX-29: line diffs for the hunk rows.
+imara-diff = "=0.2.0"
 gix = { version = "=0.90.0", default-features = false, features = ["max-performance", "blob-diff", "revision", "sha1", "sha256"] }
 # hooks: the query layer's deadline runs in a progress handler (SRV-02).
 rusqlite = { version = "=0.43.0", features = ["bundled", "hooks"] }
@@ -52,6 +54,9 @@ json-strip-comments = "=3.1.3"
 # XS-23: CODEOWNERS patterns compile once into a GlobSet.
 globset = "0.4.21"
 rayon = "1.12.0"
+# IDX-24: the working tree's .gitignore files are read with gitoxide's matcher, already in the tree.
+gix-ignore = { version = "=0.24.1", default-features = false }
+bstr = { version = "1.12.0", default-features = false, features = ["std"] }
 # The replay's reverse index hashes ref ids by the million; already in the tree through oxc.
 rustc-hash = "2.1.3"
 oxc_resolver = "=11.24.3"

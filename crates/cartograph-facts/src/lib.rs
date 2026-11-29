@@ -6,6 +6,7 @@ pub mod fs;
 pub mod lang;
 pub mod replay;
 pub mod schema;
+pub mod symbols;
 
 pub use cache::FactCache;
 pub use replay::{Interval, Link, LinkKind, Replay, SNAPSHOT_VERSION, from_scratch};

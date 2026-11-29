@@ -169,6 +169,13 @@ pub(crate) fn build_single_with(
         &mut std::collections::HashSet::new(),
         &mut subs.session(),
     )?;
+    let hunks = {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .expect("a thread pool");
+        crate::hunks::compute(&repo, &steps, &pool)?
+    };
     let ix = Index::create(out)?;
     let t = Instant::now();
     let repo_name = repo_path
@@ -207,6 +214,9 @@ pub(crate) fn build_single_with(
         s.change_events += step.changes.len();
         rows.commit(seq, 1, step)?;
         rows.step(seq, 1, step, &bare, &changes_of(step, &facts), &mut replay)?;
+        if let Some(h) = hunks.get(&step.sha) {
+            rows.hunks(seq, step, &bare, h)?;
+        }
         if batches.step() {
             rows.flush(seq)?;
             batches.commit(&ix.conn)?;

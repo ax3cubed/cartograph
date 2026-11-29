@@ -1,0 +1,4 @@
+name = "symbols-ts"
+version = "1.0.0"
+language = "typescript+tsx"
+files = ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"]

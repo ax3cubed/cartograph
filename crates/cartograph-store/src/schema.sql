@@ -1,6 +1,7 @@
--- Index schema, format version 4 (IDX-03; v2 adds the repo's indexed commit, IDX-13; v3 adds lineage
+-- Index schema, format version 5 (IDX-03; v2 adds the repo's indexed commit, IDX-13; v3 adds lineage
 -- across renames, rewrites, structure nodes, derived rows, coverage, layout and search, phase 3; v4
--- adds the cross-service tables, phase 4: one block per item, each marked XS-nn).
+-- adds the cross-service tables, phase 4; v5 adds phase 5's tables: one block per item, each marked
+-- XS-nn or IDX-nn).
 -- Every table is STRICT. Everything that changes over time
 -- is an interval [from_seq, to_seq) on the first-parent timeline; to_seq NULL means still open.
 -- No triggers and no views: an index file is untrusted input (board G01).
@@ -579,3 +580,90 @@ CREATE TABLE coverage_row (
   unresolved INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
 -- XS-14 coverage (end)
+
+-- XS-25 symbols (begin)
+-- The definitions and references of each source blob (the `symbols` adapters), one row per blob and
+-- adapter version: payload is the postcard of `cartograph_facts::symbols::FileSymbols`. Like
+-- `blob_ref` it is a cache of a derived pass, not a fact: it is not in the fact hash. Calls are not
+-- stored. A call is resolved on request from the defs, refs and import links at the date asked
+-- for, which is cheaper than intervals for every call of every commit (decision of XS-25; the
+-- ignored remotion test measures both).
+CREATE TABLE symbol_blob (
+  blob BLOB PRIMARY KEY,
+  version TEXT NOT NULL,
+  defs INTEGER NOT NULL,
+  refs INTEGER NOT NULL,
+  payload BLOB NOT NULL
+) STRICT, WITHOUT ROWID;
+-- The reverse index of the names: which blobs define (defs) and call or use (refs) a name, how
+-- many times. Callers of a symbol are found from the blobs that use its name, then resolved.
+CREATE TABLE symbol_name (
+  name TEXT NOT NULL,
+  blob BLOB NOT NULL,
+  defs INTEGER NOT NULL,
+  refs INTEGER NOT NULL,
+  PRIMARY KEY (name, blob)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX symbol_name_blob ON symbol_name (blob);
+-- XS-25 symbols (end)
+
+-- IDX-29 hunks (begin)
+-- The line ranges a commit changed in a file, as `git diff --first-parent -U0` gives them (never
+-- the diff text). Numbers are git's: 1-based starts, and for an empty range the line before it
+-- (0 at the top). An added file is one hunk 0,0 -> 1,n; a deleted one 1,n -> 0,0. Text files of at
+-- most 1 MB only, at most 200 hunks per file and commit.
+CREATE TABLE hunk (
+  seq INTEGER NOT NULL,
+  file_id INTEGER NOT NULL REFERENCES file (id),
+  old_start INTEGER NOT NULL,
+  old_len INTEGER NOT NULL,
+  new_start INTEGER NOT NULL,
+  new_len INTEGER NOT NULL,
+  PRIMARY KEY (seq, file_id, new_start, old_start)
+) STRICT, WITHOUT ROWID;
+-- IDX-29 hunks (end)
+
+-- IDX-24 branch overlays (begin)
+-- A branch overlay is what a ref's first-parent commits after its merge base with the indexed
+-- branch change in the import and package links, so "main as of base_seq plus the overlay" is the
+-- links of a from-scratch index of the ref's head. base is the merge base's sha and base_seq its
+-- step on the timeline; head is the commit the overlay covers and steps how many commits lie
+-- between. ref is untrusted text, as the user gave it. used is a counter, bumped on every use; the
+-- smallest is evicted past 20 overlays per repo. The rows are a cache: deleting any is safe, and
+-- the next request makes them again.
+CREATE TABLE branch (
+  id INTEGER PRIMARY KEY,
+  repo INTEGER NOT NULL REFERENCES repo (id),
+  ref TEXT NOT NULL,
+  head BLOB NOT NULL,
+  base BLOB NOT NULL,
+  base_seq INTEGER NOT NULL,
+  steps INTEGER NOT NULL,
+  used INTEGER NOT NULL,
+  UNIQUE (repo, ref)
+) STRICT;
+-- The overlay's own steps: n counts from 1 along the ref's first-parent chain after the base.
+CREATE TABLE overlay_commit (
+  branch INTEGER NOT NULL REFERENCES branch (id),
+  n INTEGER NOT NULL,
+  sha BLOB NOT NULL,
+  time INTEGER NOT NULL,
+  author TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  PRIMARY KEY (branch, n)
+) STRICT, WITHOUT ROWID;
+-- A link (kind import or package, between two tracked paths, `dir/` for a Go package folder) over
+-- the overlay's steps: mask 0 opens it during [from_n, to_n) (to_n NULL: through the head); mask 1
+-- hides a link main has at base_seq (link is its id) during [from_n, to_n). Step 0 is the base.
+CREATE TABLE overlay_interval (
+  branch INTEGER NOT NULL REFERENCES branch (id),
+  kind TEXT NOT NULL,
+  src TEXT NOT NULL,
+  dst TEXT NOT NULL,
+  link INTEGER REFERENCES link (id),
+  mask INTEGER NOT NULL,
+  from_n INTEGER NOT NULL,
+  to_n INTEGER
+) STRICT;
+CREATE INDEX overlay_interval_branch ON overlay_interval (branch, from_n);
+-- IDX-24 branch overlays (end)
