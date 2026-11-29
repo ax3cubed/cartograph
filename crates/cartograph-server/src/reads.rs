@@ -31,6 +31,7 @@ pub(crate) fn router() -> Router<Arc<App>> {
         .route("/api/v1/w/{ws}/nodes/{id}/ranking", get(ranking))
         .route("/api/v1/w/{ws}/nodes/{id}/history", get(history))
         .route("/api/v1/w/{ws}/nodes/{id}/symbols", get(symbols))
+        .route("/api/v1/w/{ws}/symbols/{id}", get(symbol))
         .route(
             "/api/v1/w/{ws}/nodes/{id}/reading-order",
             get(reading_order),
@@ -157,7 +158,14 @@ node_read!(series, |s, id, at, p| s.series(
     p.limit.unwrap_or(12) as usize
 ));
 node_read!(history, |s, id, _at, _p| s.history(&id));
-node_read!(symbols, |s, id, _at, _p| s.symbols(&id));
+node_read!(symbols, |s, id, at, _p| s.symbols_in(&id, &at));
+node_read!(symbol, |s, id, at, p| s.symbol_neighbors(
+    &id,
+    &at,
+    p.include
+        .as_deref()
+        .is_some_and(|i| i.split(',').any(|x| x.trim() == "guessed"))
+));
 node_read!(link, |s, id, at, p| s.link_detail_in(
     &id,
     &at,

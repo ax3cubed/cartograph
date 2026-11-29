@@ -637,17 +637,79 @@ pub struct Interval {
     pub to_seq: Option<u64>,
 }
 
+/// What a symbol is (XS-25).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SymbolKind {
+    Function,
+    Method,
+    Class,
+    Type,
+}
+
+/// A definition of a file, as the focus view lists it (`GET …/nodes/{id}/symbols`).
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct SymbolEntry {
+    /// The symbol as a node: `parent` is its file, `path` the file's path at the date asked for.
+    pub symbol: Node,
+    pub kind: SymbolKind,
+    /// The class a method belongs to.
+    pub container: Option<String>,
+    pub exported: bool,
+    /// 1-based lines of the whole definition.
+    pub start_line: u32,
+    pub end_line: u32,
+    /// The declaration's first characters on one line, secrets masked. Repo text: untrusted (F8).
+    pub signature: String,
+    /// A SCIP-style symbol: `cartograph <manager> <package> <version> <descriptor>`, with the
+    /// file's first path as its namespace so a moved file keeps its symbols.
+    pub moniker: String,
+    /// Symbols that call it and symbols it calls, guesses left out.
+    pub callers: u32,
+    pub callees: u32,
+}
+
+/// `GET …/symbols/{id}`: the callers and callees of one symbol, grouped by file. The first three
+/// files of each side are expanded; guessed calls are counted in `hidden_guessed` and listed only
+/// with `include=guessed`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SymbolCalls {
-    pub symbol: Node,
+    pub symbol: SymbolEntry,
     pub callers: Vec<FileGroup>,
     pub callees: Vec<FileGroup>,
+    /// Callers and callees found by name alone that this answer leaves out.
+    pub hidden_guessed: u32,
+    /// True when the files that mention the symbol's name were too many to read all of them.
+    pub truncated: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct FileGroup {
     pub file: NodeId,
-    pub symbols: Vec<NodeId>,
+    pub path: String,
+    /// Distinct symbols of the file on this side.
+    pub count: u32,
+    /// Call sites they account for.
+    pub calls: u32,
+    /// The best level among them.
+    pub level: ConfidenceLevel,
+    /// True for the first three files; only those list their `symbols`.
+    pub expanded: bool,
+    pub symbols: Vec<CalledSymbol>,
+}
+
+/// A symbol on the other end of a call.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct CalledSymbol {
+    /// `NodeId` of the symbol; the file's top level (a call made outside any function) is the
+    /// file's own node.
+    pub id: NodeId,
+    pub name: String,
+    pub level: ConfidenceLevel,
+    /// 1-based line of the first call site.
+    pub line: u32,
+    /// Call sites between the two symbols.
+    pub calls: u32,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
