@@ -2456,10 +2456,10 @@ export interface RunRequest {
   /**
    * Node ids picked with @.
    */
-  mentions: NodeId[];
+  mentions?: NodeId[];
   question: string;
   thread_id?: string | null;
-  ultra: boolean;
+  ultra?: boolean;
 }
 /**
  * This interface was referenced by `CartographApi`'s JSON-Schema

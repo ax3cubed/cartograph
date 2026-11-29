@@ -1954,7 +1954,9 @@ pub struct RunRequest {
     pub at: Option<At>,
     pub thread_id: Option<String>,
     /// Node ids picked with @.
+    #[serde(default)]
     pub mentions: Vec<NodeId>,
+    #[serde(default)]
     pub ultra: bool,
 }
 

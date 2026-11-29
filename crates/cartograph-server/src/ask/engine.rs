@@ -90,6 +90,21 @@ pub const COMMANDS: [(&str, &str); 4] = [
     ("changes", "Links added and removed since a date"),
 ];
 
+/// Splits composer text into the `/` tool, only at the very start, and the question after it.
+pub fn parse_command(text: &str) -> (Option<ToolId>, &str) {
+    let Some(rest) = text.strip_prefix('/') else {
+        return (None, text);
+    };
+    let word: String = rest
+        .chars()
+        .take_while(|c| c.is_alphanumeric() || *c == '_')
+        .collect();
+    match ToolId::parse(&word) {
+        Some(tool) => (Some(tool), rest[word.len()..].trim_start()),
+        None => (None, text),
+    }
+}
+
 pub const SUGGESTIONS: [&str; 4] = [
     "What breaks if I change schema.ts?",
     "How does checkout reach stripeAdapter?",
@@ -1196,6 +1211,17 @@ mod tests {
         );
         assert_eq!(fmt_dmy(since("since June", T)), "1 Jun 2026");
         assert_eq!(since("what changed", T), T - 90 * DAY);
+    }
+
+    #[test]
+    fn a_slash_command_is_only_a_command_at_the_start() {
+        assert_eq!(
+            parse_command("/impact  schema.ts"),
+            (Some(ToolId::Impact), "schema.ts")
+        );
+        assert_eq!(parse_command("/changes"), (Some(ToolId::Changes), ""));
+        assert_eq!(parse_command("/nope x"), (None, "/nope x"));
+        assert_eq!(parse_command("what /impact"), (None, "what /impact"));
     }
 
     #[test]

@@ -21,6 +21,9 @@ use crate::mcp::{Output, Pin, Tools};
 /// A turn's table holds this many handles; rows past it are counted in `left_out`.
 pub const MAX_HANDLES: usize = 2_000;
 
+/// A run makes at most this many tool calls (AI-04).
+pub const MAX_CALLS: usize = 12;
+
 /// The tools Ask registers (G6), from the one registry MCP uses.
 pub const ASK_TOOLS: [&str; 5] = ["find", "describe", "neighbors", "path", "impact"];
 
@@ -243,11 +246,16 @@ impl<'a, 's> AskTools<'a, 's> {
                 o.insert("at".into(), json!(at));
             }
         }
-        if self.cancelled() {
+        if self.cancelled() || self.log.len() >= MAX_CALLS {
+            let why = if self.cancelled() {
+                "Error: stopped. The run was stopped. Try: ask again."
+            } else {
+                "Error: too many tool calls. A run makes at most 12. Try: a narrower question."
+            };
             return ToolOut {
                 output: Output {
                     structured: None,
-                    content: "Error: stopped. The run was stopped. Try: ask again.".into(),
+                    content: why.into(),
                     is_error: true,
                 },
                 rows: 0,

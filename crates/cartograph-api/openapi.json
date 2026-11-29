@@ -4763,6 +4763,7 @@
             ]
           },
           "mentions": {
+            "default": [],
             "description": "Node ids picked with @.",
             "items": {
               "$ref": "#/components/schemas/NodeId"
@@ -4779,13 +4780,12 @@
             ]
           },
           "ultra": {
+            "default": false,
             "type": "boolean"
           }
         },
         "required": [
-          "question",
-          "mentions",
-          "ultra"
+          "question"
         ],
         "type": "object"
       },
