@@ -284,14 +284,30 @@ enum Command {
         #[command(flatten)]
         dir: Dir,
     },
-    /// What a branch, a commit range or your uncommitted changes would affect.
+    /// What a branch, a commit range, some paths or your uncommitted changes would affect.
     Impact {
-        /// A branch or a commit range.
-        #[arg(name = "ref", required_unless_present = "working_tree")]
+        /// A branch, tag or commit, or a range such as `abc123..`.
+        #[arg(
+            name = "ref",
+            required_unless_present_any = ["working_tree", "since", "path"],
+            conflicts_with_all = ["working_tree", "since", "path"]
+        )]
         reference: Option<String>,
-        /// Use the uncommitted changes.
-        #[arg(long)]
+        /// Use the uncommitted changes. Nothing is written to the index.
+        #[arg(long, conflicts_with_all = ["since", "path"])]
         working_tree: bool,
+        /// Use what changed after this commit or date on the indexed branch.
+        #[arg(long, conflicts_with = "path")]
+        since: Option<String>,
+        /// Use these files or nodes (repeat the flag for more).
+        #[arg(long = "path")]
+        path: Vec<String>,
+        /// Rows per page, 1 to 200 [default: 50].
+        #[arg(long)]
+        limit: Option<u32>,
+        /// Continue from the cursor a truncated answer printed.
+        #[arg(long)]
+        cursor: Option<String>,
         /// Wait for a sync to finish first.
         #[arg(long)]
         wait: bool,
@@ -520,10 +536,25 @@ fn run(cli: Cli, out: &Out, name: &str) -> Result<(), Report> {
         Command::Impact {
             reference,
             working_tree,
+            since,
+            path,
+            limit,
+            cursor,
             wait: _,
             format,
             dir,
-        } => mcp::impact(reference.as_deref(), working_tree, format, &dir.or_cwd())?,
+        } => mcp::impact(
+            mcp::ImpactOpts {
+                reference,
+                working_tree,
+                since,
+                paths: path,
+                limit,
+                cursor,
+            },
+            format,
+            &dir.or_cwd(),
+        )?,
         Command::Agents {
             action,
             project,

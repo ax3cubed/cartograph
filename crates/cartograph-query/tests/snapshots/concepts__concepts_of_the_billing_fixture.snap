@@ -1,0 +1,19 @@
+---
+source: crates/cartograph-query/tests/concepts.rs
+expression: render(&snap)
+---
+bill~invoice [Bill or Invoice] domain=billing NeedsDecision decision=None
+  Contract | schema Bill | Exact
+  Contract | schema Invoice | Exact
+  Data | table invoices | Likely
+  Event | topic invoice.paid | Likely
+  Event | topic invoice.paid | Likely
+  Code | type Invoice | Exact
+  Code | class InvoiceDTO | Likely
+invoice [Invoice] domain=billing Settled decision=None
+  Contract | schema Invoice | Exact
+  Data | table invoices | Likely
+  Event | topic invoice.paid | Likely
+  Event | topic invoice.paid | Likely
+  Code | type Invoice | Exact
+  Code | class InvoiceDTO | Likely

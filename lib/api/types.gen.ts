@@ -30,6 +30,11 @@ export type NodeId = string;
  */
 export type RepoId = string;
 /**
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "FileChange".
+ */
+export type FileChange = "added" | "modified" | "deleted";
+/**
  * `lib/model.ts` Evidence kinds, `name-match` spelled `name_match`.
  *
  * This interface was referenced by `CartographApi`'s JSON-Schema
@@ -50,6 +55,11 @@ export type LinkId = string;
  * via the `definition` "LinkKind".
  */
 export type LinkKind = "imports" | "calls" | "http" | "event" | "db";
+/**
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "EntrypointKind".
+ */
+export type EntrypointKind = ("http" | "event") | "job" | "cli" | "export" | "ui";
 /**
  * Whether a file's hunks were mapped to symbols (XS-26). A file with no stored hunks is `unknown`,
  * never "no symbols touched": it can be unchanged text, binary, over the size cap, or indexed
@@ -78,6 +88,25 @@ export type SymbolKind = "function" | "method" | "class" | "type";
  * via the `definition` "ConceptDecisionKind".
  */
 export type ConceptDecisionKind = "keep_separate" | "same_concept";
+/**
+ * Where a concept is carried.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "ConceptLayer".
+ */
+export type ConceptLayer = "contract" | "data" | "event" | "code" | "docs";
+/**
+ * How a member joined its concept. `overridden` is a decision of the overrides file.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "ConceptLevel".
+ */
+export type ConceptLevel = "overridden" | "exact" | "likely";
+/**
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "ConceptStatus".
+ */
+export type ConceptStatus = "settled" | "needs_decision";
 /**
  * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "SpecKind".
@@ -114,11 +143,6 @@ export type IndexState = "none" | "current" | "behind" | "syncing" | "rewritten"
  * via the `definition` "FolderResult".
  */
 export type FolderResult = "repo" | "scope" | "skipped";
-/**
- * This interface was referenced by `CartographApi`'s JSON-Schema
- * via the `definition` "EntrypointKind".
- */
-export type EntrypointKind = ("http" | "event") | "job" | "cli" | "export" | "ui";
 /**
  * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "SchemaMismatchKind".
@@ -472,6 +496,8 @@ export interface CartographApi {
   AgentStatus: AgentStatus;
   AskCommand: AskCommand;
   Commit: Commit;
+  CommitContractVersion: CommitContractVersion;
+  CommitFile: CommitFile;
   CommitImpact: CommitImpact;
   CommitSymbols: CommitSymbols;
   Concept: Concept;
@@ -487,14 +513,17 @@ export interface CartographApi {
   CoverageRow: CoverageRow;
   CreateWorkspace: CreateWorkspace;
   CreatedWorkspace: CreatedWorkspace;
+  CrossServiceCounts: CrossServiceCounts;
   DiscoverRequest: DiscoverRequest;
   Discovery: Discovery;
   Entrypoint: Entrypoint;
   EntrypointCounts: EntrypointCounts;
   EntrypointDetail: EntrypointDetail;
+  EntrypointReachDelta: EntrypointReachDelta;
   Environment: Environment;
   ErrorBody: ErrorBody;
   ExtractorInfo: ExtractorInfo;
+  FileChange: FileChange;
   FileDiff: FileDiff;
   FileHunks: FileHunks;
   Freshness: Freshness;
@@ -505,6 +534,7 @@ export interface CartographApi {
   HunkStatus: HunkStatus;
   ImpactRequest: ImpactRequest;
   ImpactResult: ImpactResult;
+  ImpactRoute: ImpactRoute;
   IndexRun: IndexRun;
   IndexingSettings: IndexingSettings;
   Job: Job;
@@ -518,7 +548,9 @@ export interface CartographApi {
   Meta: Meta;
   Node: Node;
   NodeDetail: NodeDetail;
+  OverlayPosition: OverlayPosition;
   Owner: Owner;
+  PathLinkChange: PathLinkChange;
   PathResult: PathResult;
   Prefs: Prefs;
   Privacy: Privacy;
@@ -675,18 +707,95 @@ export interface Commit {
 }
 /**
  * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "CommitContractVersion".
+ */
+export interface CommitContractVersion {
+  breaking_count: number;
+  changes: number;
+  contract: string;
+  /**
+   * The version's number within its contract, from 1.
+   */
+  n: number;
+  summary: string;
+  title: string;
+}
+/**
+ * One file a commit touched. Lines come from the stored hunks; a file with none (binary, over
+ * the size cap, or indexed before hunks were kept) says `counted: false` and counts 0.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "CommitFile".
+ */
+export interface CommitFile {
+  added: number;
+  change: FileChange;
+  counted: boolean;
+  file: NodeId;
+  path: string;
+  removed: number;
+}
+/**
+ * `GET …/commits/{sha}/impact` (XS-21): what one commit did to the links, the entrypoints, the
+ * contracts and the files, and where it sits on its first-parent line.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "CommitImpact".
  */
 export interface CommitImpact {
+  /**
+   * Links that opened at this commit (valid_from).
+   */
   added_links: Link[];
   /**
    * Node ids that depend, directly or not, on what the commit touched.
    */
   affected: NodeId[];
+  /**
+   * The message and author are repo text: untrusted, shown as plain text.
+   */
   commit: Commit;
+  /**
+   * Contract versions created at this commit.
+   */
+  contracts: CommitContractVersion[];
+  /**
+   * How many of those join two services.
+   */
+  cross_service: CrossServiceCounts;
+  /**
+   * Entrypoints whose reach differs from the commit's first parent, largest change first.
+   */
+  entrypoints: EntrypointReachDelta[];
+  /**
+   * Files the commit touched, with line counts from its hunks.
+   */
+  files: CommitFile[];
+  /**
+   * The commit after it; none at the tip.
+   */
   next?: string | null;
+  /**
+   * Set when the commit belongs to an open branch overlay instead of the indexed branch.
+   */
+  overlay?: OverlayPosition | null;
+  /**
+   * Links an overlay commit opened and closed, by path (an overlay holds no nodes).
+   */
+  overlay_links: PathLinkChange[];
+  /**
+   * The commit before this one on its repo's first-parent line (on an overlay: the step before,
+   * or the merge base for the first).
+   */
   prev?: string | null;
+  /**
+   * Links that closed at it (valid_to).
+   */
   removed_links: Link[];
+  /**
+   * A cap (files listed, entrypoints listed, the walk) cut one of the lists.
+   */
+  truncated: boolean;
 }
 /**
  * `lib/workspace.ts` Link: `type` becomes `kind`, and commits are given with their timeline step.
@@ -737,6 +846,78 @@ export interface Evidence {
    */
   line?: number | null;
   note: string;
+}
+/**
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "CrossServiceCounts".
+ */
+export interface CrossServiceCounts {
+  added: number;
+  removed: number;
+}
+/**
+ * An entrypoint whose reach (what it reaches over live links) differs across a commit.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "EntrypointReachDelta".
+ */
+export interface EntrypointReachDelta {
+  after: number;
+  /**
+   * Nodes reached at the first parent, and at the commit.
+   */
+  before: number;
+  /**
+   * Nodes reached now and not before, and the other way round.
+   */
+  gained: number;
+  id: string;
+  kind: EntrypointKind;
+  label: string;
+  lost: number;
+  node: NodeId;
+}
+/**
+ * Where a commit sits on a branch overlay.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "OverlayPosition".
+ */
+export interface OverlayPosition {
+  /**
+   * The merge base's sha.
+   */
+  base: string;
+  /**
+   * 1 for the first commit after the merge base.
+   */
+  n: number;
+  /**
+   * The ref the overlay was made for. Untrusted text.
+   */
+  reference: string;
+  /**
+   * Commits the overlay holds.
+   */
+  steps: number;
+}
+/**
+ * A link between two paths that an overlay commit opens or closes.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "PathLinkChange".
+ */
+export interface PathLinkChange {
+  dst: string;
+  /**
+   * `import` or `package`.
+   */
+  kind: string;
+  /**
+   * True when the change opens it, false when it closes it.
+   */
+  opened: boolean;
+  src: string;
 }
 /**
  * `GET …/commits/{sha}/symbols`: what a commit changed, by symbol, and what calls it (XS-26).
@@ -830,18 +1011,57 @@ export interface SymbolTotals {
   symbols: number;
 }
 /**
+ * A named idea and what carries it in each layer (XS-28). Names are repo text: untrusted, at
+ * most 100 characters.
+ *
  * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "Concept".
  */
 export interface Concept {
+  /**
+   * What the overrides file says about it, when it says anything.
+   */
+  decision?: ConceptDecisionKind | null;
+  /**
+   * The service most members are in; empty when none is.
+   */
   domain: string;
+  /**
+   * The normalised name (`credit-note`), or two joined by `~` for a proposal to merge them.
+   */
   id: string;
+  members: ConceptMember[];
   name: string;
+  /**
+   * The distinct nodes of the members.
+   */
   nodes: NodeId[];
+  status: ConceptStatus;
+  /**
+   * One line, model-written (AI-21); empty until then.
+   */
   summary: string;
 }
 /**
- * Pending ruling N7.
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "ConceptMember".
+ */
+export interface ConceptMember {
+  /**
+   * What the member is, from repo text: `schema Invoice`, `table invoices`. Untrusted.
+   */
+  how: string;
+  layer: ConceptLayer;
+  level: ConceptLevel;
+  /**
+   * The name as written. Untrusted.
+   */
+  name: string;
+  node: NodeId;
+}
+/**
+ * A decision about a concept (XS-28, ruling N7), written to the `concepts:` section of
+ * `cartograph.overrides.yaml`.
  *
  * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "ConceptDecision".
@@ -849,6 +1069,9 @@ export interface Concept {
 export interface ConceptDecision {
   decision: ConceptDecisionKind;
   dry_run?: boolean;
+  /**
+   * Why, for the next reader: data only, 1 to 500 characters.
+   */
   reason: string;
 }
 /**
@@ -1574,7 +1797,8 @@ export interface NodeColumns {
   y: number[];
 }
 /**
- * `POST …/impact` carries exactly one of these; it changes nothing.
+ * `POST …/impact` carries exactly one of these. A `ref` refreshes that branch overlay (IDX-24);
+ * nothing else writes, and the working tree is never written to the index.
  *
  * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "ImpactRequest".
@@ -1601,6 +1825,11 @@ export interface ImpactResult {
   guessed: NodeId[];
   likely: NodeId[];
   /**
+   * The way each affected node is reached, nearest first within a level: at most 1,000 per
+   * level, so a longer list has a path for its first 1,000 only.
+   */
+  routes: ImpactRoute[];
+  /**
    * The services the affected nodes belong to.
    */
   services: NodeId[];
@@ -1608,6 +1837,25 @@ export interface ImpactResult {
    * A resource cap (50k visited nodes, depth 12, 5 s) stopped the walk.
    */
   truncated: boolean;
+  /**
+   * Changed paths that name no indexed file (new or untracked files, ignored ones): the first
+   * 50. Nothing depends on them yet.
+   */
+  unmatched: string[];
+}
+/**
+ * The chain of links from a changed node to an affected one.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "ImpactRoute".
+ */
+export interface ImpactRoute {
+  level: ConfidenceLevel;
+  node: NodeId;
+  /**
+   * The changed node first, then each dependent on the way, the affected node last.
+   */
+  path: NodeId[];
 }
 /**
  * One index run (IDX-22): when it ran, the binary that wrote it, and its coverage totals. The

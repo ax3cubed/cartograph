@@ -14,7 +14,9 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-use cartograph_discovery::overrides::{self, Action, Entry, FILE_NAME, Kind, MAX_ENTRIES};
+use cartograph_discovery::overrides::{
+    self, Action, ConceptEntry, Entry, FILE_NAME, Kind, MAX_ENTRIES,
+};
 use cartograph_store::rusqlite::{self, Connection, OptionalExtension};
 
 use super::{Ctx, End, matches, overlap, spans};
@@ -285,16 +287,22 @@ pub fn append(
         line.len() - line.trim_start().len()
     });
     let mut add = block(entry, at);
-    if !new.is_empty() && !new.ends_with('\n') {
-        // The last line has no newline: the one added now is cut again by an undo.
+    let unterminated = !new.is_empty() && !new.ends_with('\n');
+    if unterminated {
         new.push('\n');
-        add.pop();
     }
     if !new.lines().any(|l| l.starts_with("corrections:")) {
         new += "corrections:\n";
     }
-    let first = new.lines().count() + 1;
-    new += &add;
+    // At the end of the corrections, which is the end of the file unless another section (the
+    // concepts of XS-28) follows them.
+    let off = section_end(&new, "corrections:", "concepts:").unwrap_or(new.len());
+    if unterminated && off == new.len() {
+        // The last line had no newline: the one added now is cut again by an undo.
+        add.pop();
+    }
+    let first = new[..off].lines().count() + 1;
+    new.insert_str(off, &add);
     // The text must read back as the old entries and this one, starting where it was put.
     let read = overrides::parse(&new).map_err(|e| {
         refuse(
@@ -396,6 +404,136 @@ pub fn remove(path: &Path, id: usize, fp: &str, dry_run: bool) -> Result<Diff, R
     }
     let new = format!("{}{}", &text[..from], &text[to..]);
     let diff = unified(&text, &new);
+    if !dry_run {
+        store(path, &new)?;
+    }
+    Ok(Diff {
+        diff,
+        applied: !dry_run,
+    })
+}
+
+/// Where a new line of the top-level list `key` (with its colon) goes: the byte offset after its
+/// last line when the key that follows it is `other` (the file's other list, XS-28), else the end
+/// of the text, where a key of any other kind makes the read-back check refuse the write.
+/// `None` without the key.
+fn section_end(text: &str, key: &str, other: &str) -> Option<usize> {
+    let mut offset = 0;
+    let mut found = false;
+    let mut end = 0;
+    for l in text.split_inclusive('\n') {
+        offset += l.len();
+        if !found {
+            found = l.starts_with(key);
+            end = offset;
+            continue;
+        }
+        let t = l.trim();
+        if t.is_empty() || t.starts_with('#') {
+            continue;
+        }
+        if !l.starts_with(' ') && !l.starts_with('-') {
+            // The other list follows: the section ends where its last entry line does.
+            return Some(if l.starts_with(other) {
+                end
+            } else {
+                text.len()
+            });
+        }
+        end = offset;
+    }
+    // Nothing follows: the end of the file, whatever comments trail the last entry.
+    found.then_some(text.len())
+}
+
+/// A decision about a concept as appended to the file (XS-28): `-` indented `at` spaces.
+fn concept_block(e: &ConceptEntry, at: usize) -> String {
+    let (dash, body) = (" ".repeat(at), " ".repeat(at + 2));
+    format!(
+        "{dash}- concept: {}\n{body}decision: {}\n{body}reason: {}\n",
+        quoted(&e.concept),
+        e.decision.as_str(),
+        quoted(&e.reason)
+    )
+}
+
+/// Appends a concept decision to the `concepts:` section of the file at `path` (made when there is
+/// none), through the same lock, temporary file and rename as a correction. The caller has checked
+/// the concept exists. A decision identical to the file's latest for that concept writes nothing
+/// (`applied` is false and the diff empty).
+pub fn append_concept(path: &Path, entry: &ConceptEntry, dry_run: bool) -> Result<Diff, Refused> {
+    let bad = |what: &str, why: String| refuse(Why::Invalid, what, why, "change the request");
+    if !plain(&entry.reason) || !plain(&entry.concept) {
+        return Err(bad(
+            "the decision can't be written",
+            "its text holds a control character or a line break".into(),
+        ));
+    }
+    let _writing = WRITING.lock().unwrap_or_else(|p| p.into_inner());
+    let old = load(path)?;
+    let old_text = old.as_deref().unwrap_or("");
+    let was = overrides::parse(old_text).ok();
+    let known = was.as_ref().map(|p| &p.overrides.concepts);
+    if known
+        .and_then(|c| c.iter().rev().find(|c| c.concept == entry.concept))
+        .is_some_and(|c| c == entry)
+    {
+        return Ok(Diff {
+            diff: String::new(),
+            applied: false,
+        });
+    }
+    let before = known.map(Vec::len);
+    if before.is_some_and(|n| n >= MAX_ENTRIES) {
+        return Err(bad(
+            "the file is full",
+            format!("it holds {MAX_ENTRIES} concept decisions"),
+        ));
+    }
+    let mut new = String::from(old_text);
+    if old.is_none() {
+        new += "version: 1\n";
+    }
+    let at = was
+        .and_then(|p| p.concept_lines.last().copied())
+        .map_or(2, |l| {
+            let line = old_text.lines().nth(l as usize - 1).unwrap_or("");
+            line.len() - line.trim_start().len()
+        });
+    let mut add = concept_block(entry, at);
+    let unterminated = !new.is_empty() && !new.ends_with('\n');
+    if unterminated {
+        new.push('\n');
+    }
+    if !new.lines().any(|l| l.starts_with("concepts:")) {
+        new += "concepts:\n";
+    }
+    let off = section_end(&new, "concepts:", "corrections:").unwrap_or(new.len());
+    if unterminated && off == new.len() {
+        // The last line had no newline: the one added now is cut again by an undo.
+        add.pop();
+    }
+    let first = new[..off].lines().count() + 1;
+    new.insert_str(off, &add);
+    // The text must read back as the old decisions and this one, starting where it was put.
+    let read = overrides::parse(&new).map_err(|e| {
+        refuse(
+            Why::Invalid,
+            "the decision can't be added to this file",
+            e.to_string(),
+            "add the decision by hand",
+        )
+    })?;
+    if read.overrides.concepts.last() != Some(entry)
+        || read.concept_lines.last() != Some(&(first as u32))
+        || before.is_some_and(|b| b + 1 != read.concept_lines.len())
+    {
+        return Err(bad(
+            "the decision can't be added to this file",
+            "the concepts section doesn't read back as the old decisions and this one".into(),
+        ));
+    }
+    let diff = unified(old_text, &new);
     if !dry_run {
         store(path, &new)?;
     }

@@ -54,6 +54,11 @@ fn writes(ws: &str) -> Vec<(&'static str, String, Option<&'static str>)> {
             format!("/api/v1/w/{ws}/corrections/c0-00000000"),
             None,
         ),
+        (
+            "POST",
+            format!("/api/v1/w/{ws}/concepts/invoice/decision"),
+            Some(r#"{"decision":"keep_separate","reason":"r","dry_run":true}"#),
+        ),
     ]
 }
 
@@ -655,6 +660,98 @@ fn a_correction_made_through_the_api_reaches_the_file_and_the_map_and_undoes() {
         write(&r, "DELETE", &format!("{path}/{id}"), None).status,
         404
     );
+}
+
+/// XS-28, ruling N7: a concept decision goes to the `concepts:` section of the override file, is
+/// checked against the concepts the index has, writes nothing twice, and is read back after the
+/// sync it starts.
+#[test]
+fn a_concept_decision_reaches_the_file_and_the_concept() {
+    let d = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(d.path()).unwrap();
+    let mut f = Fixture::init(&root.join("repo"));
+    f.write("docker-compose.yml", COMPOSE);
+    f.write("orders/package.json", r#"{"name":"orders"}"#);
+    f.write("web/package.json", r#"{"name":"web"}"#);
+    f.write(
+        "orders/openapi.yaml",
+        "openapi: 3.0.3\ninfo: {title: Orders, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n    Order:\n      properties:\n        id: {type: string}\n",
+    );
+    f.write(
+        "orders/src/types.ts",
+        "export interface Order {\n  id: string;\n}\n",
+    );
+    f.commit("a schema and a type that name the same thing");
+    let data = root.join("data");
+    let ws = register(&data, &f.dir);
+    let r = start_in(d, data, ws);
+    let concepts = format!("/api/v1/w/{}/concepts", r.ws);
+    let path = format!("{concepts}/order/decision");
+    let file = f.dir.join("cartograph.overrides.yaml");
+    let body = |reason: &str, dry: bool| {
+        format!(r#"{{"decision":"keep_separate","reason":"{reason}","dry_run":{dry}}}"#)
+    };
+
+    wait_for("the concept", || {
+        get(&r, &format!("{concepts}/order")).status == 200
+    });
+    assert_eq!(
+        get(&r, &format!("{concepts}/order")).json()["data"]["decision"],
+        serde_json::Value::Null
+    );
+    // Unknown concepts, empty reasons and text with line breaks are refused; nothing is written.
+    let none = write(
+        &r,
+        "POST",
+        &format!("{concepts}/nonesuch/decision"),
+        Some(&body("r", false)),
+    );
+    assert_eq!(none.status, 404, "{}", none.body);
+    assert_eq!(write(&r, "POST", &path, Some(&body("", false))).status, 422);
+    assert_eq!(
+        write(&r, "POST", &path, Some(&body("two\\nlines", false))).status,
+        422
+    );
+    assert!(!file.exists());
+
+    let dry = write(
+        &r,
+        "POST",
+        &path,
+        Some(&body("tax and billing differ", true)),
+    );
+    assert_eq!(dry.status, 200, "{}", dry.body);
+    assert_eq!(dry.json()["data"]["applied"], false);
+    assert!(!file.exists());
+    let mut ev = Events::open(&r);
+    let done = write(
+        &r,
+        "POST",
+        &path,
+        Some(&body("tax and billing differ", false)),
+    );
+    assert_eq!(done.status, 200, "{}", done.body);
+    assert_eq!(done.json()["data"]["diff"], dry.json()["data"]["diff"]);
+    assert!(
+        std::fs::read_to_string(&file)
+            .unwrap()
+            .contains("decision: keep_separate")
+    );
+    ev.wait("job.finished", 60);
+    wait_for("the decision", || {
+        get(&r, &format!("{concepts}/order")).json()["data"]["decision"] == "keep_separate"
+    });
+    // The same decision again writes nothing.
+    let before = std::fs::read_to_string(&file).unwrap();
+    let again = write(
+        &r,
+        "POST",
+        &path,
+        Some(&body("tax and billing differ", false)),
+    );
+    assert_eq!(again.status, 200, "{}", again.body);
+    assert_eq!(again.json()["data"]["applied"], false);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
 }
 
 #[test]

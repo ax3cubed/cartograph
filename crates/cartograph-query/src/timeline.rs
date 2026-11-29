@@ -6,16 +6,13 @@
 //! graph, already cached per generation), so ten years of weekly bins is a few hundred thousand
 //! integer comparisons. Commit messages and authors are repo text: HTTP shows them as plain text.
 
-use cartograph_api::types::{
-    Bin, Commit, CommitImpact, DensityBin, MarkerKind, TimelineDensity, TimelineMarker,
-};
-use cartograph_core::{NodeId, RepoId};
-use cartograph_store::rusqlite::{self, OptionalExtension};
+use cartograph_api::types::{Bin, Commit, DensityBin, MarkerKind, TimelineDensity, TimelineMarker};
+use cartograph_core::RepoId;
+use cartograph_store::rusqlite;
 
 use crate::adjacency::NONE;
 use crate::at::{civil_from_days, days_from_civil};
 use crate::page::{Page, Paged};
-use crate::resolve::{hex, node_id};
 use crate::{At, QueryError, Snapshot, rfc3339};
 
 const DAY: i64 = 86_400;
@@ -262,56 +259,6 @@ impl Snapshot<'_> {
         let truncated = out.len() > MAX_MARKERS;
         out.truncate(MAX_MARKERS);
         Ok((out.into_iter().map(|(_, m)| m).collect(), truncated))
-    }
-
-    /// `GET …/commits/{sha}/impact`: the links the commit added and removed, the previous and next
-    /// commits on its repo's first-parent line, and what depends on the files whose links changed
-    /// (over the links live just after the commit).
-    pub fn commit_impact(&self, sha: &str) -> Result<CommitImpact, QueryError> {
-        let c = self.commit_at(sha)?;
-        let seq = c.seq as u32;
-        let commit = self.commit(seq)?;
-        let g = self.adjacency()?;
-        let repo = g.repo[seq as usize];
-        let neighbour = |sql: &str| -> Result<Option<String>, QueryError> {
-            Ok(self
-                .conn()
-                .prepare_cached(sql)?
-                .query_row(rusqlite::params![repo, c.seq as i64], |r| {
-                    r.get::<_, Vec<u8>>(0)
-                })
-                .optional()?
-                .map(|s| hex(&s)))
-        };
-        let prev = neighbour(
-            "SELECT sha FROM commits WHERE repo = ?1 AND seq < ?2 ORDER BY seq DESC LIMIT 1",
-        )?;
-        let next =
-            neighbour("SELECT sha FROM commits WHERE repo = ?1 AND seq > ?2 ORDER BY seq LIMIT 1")?;
-        let added: Vec<_> = g.edges.iter().filter(|e| e.from == seq).collect();
-        let removed: Vec<_> = g.edges.iter().filter(|e| e.to == seq).collect();
-        let mut touched: Vec<u32> = added.iter().chain(&removed).map(|e| e.src).collect();
-        touched.sort_unstable();
-        touched.dedup();
-        let walk = crate::traverse::dependents(&g, &touched, seq, 0.0);
-        Ok(CommitImpact {
-            commit,
-            prev,
-            next,
-            added_links: added
-                .iter()
-                .map(|e| self.wire_link(&g, e))
-                .collect::<Result<_, _>>()?,
-            removed_links: removed
-                .iter()
-                .map(|e| self.wire_link(&g, e))
-                .collect::<Result<_, _>>()?,
-            affected: walk
-                .nodes
-                .iter()
-                .map(|&n| NodeId(node_id(g.row[n as usize])))
-                .collect(),
-        })
     }
 }
 

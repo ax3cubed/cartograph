@@ -167,7 +167,7 @@ pub struct PathArgs {
 pub struct ImpactArgs {
     /// The files or nodes you will change.
     pub paths: Option<Vec<String>>,
-    /// A branch or a commit range.
+    /// A branch, tag or commit, resolved in the workspace's repositories.
     #[serde(rename = "ref")]
     pub git_ref: Option<String>,
     /// The uncommitted changes, parsed in memory and never written.
@@ -301,6 +301,9 @@ pub struct PathData {
 pub struct Affected {
     pub node: NodeRef,
     pub level: ConfidenceLevel,
+    /// How the change reaches it: the changed file first, each dependent on the way, then this
+    /// node. Paths of the nodes; empty past the first 1,000 of a level.
+    pub via: Vec<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -311,6 +314,8 @@ pub struct ImpactData {
     pub services: Vec<NodeRef>,
     /// Affected nodes in all, on every page.
     pub total: u32,
+    /// Changed paths the index has no file for (new, untracked or ignored): the first 50.
+    pub unmatched: Vec<String>,
     /// A walk cap (50k nodes, 12 hops, 5 s) stopped the walk.
     pub walk_truncated: bool,
 }
@@ -926,6 +931,14 @@ impl Tools {
             Ok(i) => i,
             Err(e) => return Output::query(&e),
         };
+        // Paths made safe, a ref or the working tree turned into the files it changes (XS-21).
+        let Some(ws) = self.workspace_id() else {
+            return no_workspace();
+        };
+        let input = match crate::impact::resolve(&self.data, &ws, input) {
+            Ok(i) => i,
+            Err(e) => return Output::query(&e),
+        };
         let got = self.read(|s| impact_page(s, &input, page));
         match got {
             Ok((fresh, (d, next))) => {
@@ -1263,6 +1276,37 @@ fn impact_page(
     let named = |id: &str| -> Result<NodeRef, QueryError> {
         Ok(node_ref(&s.node_detail(id, &At::Now)?.node))
     };
+    // The path of each node a route passes through, read once.
+    let mut names: HashMap<String, String> = HashMap::new();
+    let mut label = |id: &str| -> Result<String, QueryError> {
+        if let Some(n) = names.get(id) {
+            return Ok(n.clone());
+        }
+        let n = named(id)?;
+        let text = if n.path.is_empty() { n.name } else { n.path };
+        names.insert(id.to_owned(), text.clone());
+        Ok(text)
+    };
+    let routes: HashMap<&str, &Vec<cartograph_core::NodeId>> = r
+        .routes
+        .iter()
+        .map(|x| (x.node.0.as_str(), &x.path))
+        .collect();
+    let mut affected = Vec::new();
+    for (id, level) in p.rows {
+        let via = match routes.get(id.as_str()) {
+            Some(path) => path
+                .iter()
+                .map(|n| label(&n.0))
+                .collect::<Result<Vec<_>, _>>()?,
+            None => Vec::new(),
+        };
+        affected.push(Affected {
+            node: named(&id)?,
+            level,
+            via,
+        });
+    }
     Ok((
         ImpactData {
             changed: r
@@ -1271,22 +1315,14 @@ fn impact_page(
                 .take(DEFAULT_LIMIT as usize)
                 .map(|n| named(&n.0))
                 .collect::<Result<_, _>>()?,
-            affected: p
-                .rows
-                .into_iter()
-                .map(|(id, level)| {
-                    Ok(Affected {
-                        node: named(&id)?,
-                        level,
-                    })
-                })
-                .collect::<Result<_, QueryError>>()?,
+            affected,
             services: r
                 .services
                 .iter()
                 .map(|n| named(&n.0))
                 .collect::<Result<_, _>>()?,
             total,
+            unmatched: r.unmatched.iter().map(|u| safe(u)).collect(),
             walk_truncated: r.truncated,
         },
         p.next_cursor,
@@ -1551,8 +1587,35 @@ fn render_impact(d: &Value) -> String {
             ""
         }
     );
-    for r in rows {
-        out.push_str(&format!("- {} {}\n", s(&r["level"]), node_line(&r["node"])));
+    // Grouped by level, the way the rows are ordered: exact, likely, guessed.
+    for level in ["exact", "likely", "guessed"] {
+        let group: Vec<&Value> = rows.iter().filter(|r| s(&r["level"]) == level).collect();
+        if group.is_empty() {
+            continue;
+        }
+        out.push_str(&format!("\n### {level} ({} on this page)\n", group.len()));
+        for r in group {
+            out.push_str(&format!("- {}\n", node_line(&r["node"])));
+            let via: Vec<&str> = r["via"]
+                .as_array()
+                .map(|v| v.iter().map(s).collect())
+                .unwrap_or_default();
+            if via.len() >= 2 {
+                let chain: Vec<String> = via.iter().map(|p| format!("`{p}`")).collect();
+                out.push_str(&format!("  via {}\n", chain.join(" \u{2192} ")));
+            }
+        }
+    }
+    if let Some(u) = d["unmatched"].as_array().filter(|u| !u.is_empty()) {
+        out.push_str(&format!(
+            "\n{} changed path{} not in the index (new, untracked or ignored): {}\n",
+            u.len(),
+            if u.len() == 1 { " is" } else { "s are" },
+            u.iter()
+                .map(|p| format!("`{}`", s(p)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
     }
     out
 }

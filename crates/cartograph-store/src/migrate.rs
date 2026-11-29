@@ -50,6 +50,9 @@ pub const MIGRATIONS: &[Step] = &[
 /// the reverse order of `V5`.
 #[doc(hidden)]
 pub const UNDO_V5: &str = concat!(
+    // ---- XS-28 concepts: begin ----
+    "DROP TABLE concept_decision;\n",
+    // ---- XS-28 concepts: end ----
     // ---- XS-29 schema mismatch: begin ----
     "DROP TABLE schema_mismatch; DROP TABLE schema_check;\n",
     // ---- XS-29 schema mismatch: end ----
@@ -112,6 +115,10 @@ const V5: &str = concat!(
        level TEXT NOT NULL, detail TEXT NOT NULL, callers TEXT NOT NULL,
        PRIMARY KEY (contract_file, template, schema, field)) STRICT, WITHOUT ROWID;\n",
     // ---- XS-29 schema mismatch: end ----
+    // ---- XS-28 concepts: begin ----
+    "CREATE TABLE concept_decision (concept TEXT PRIMARY KEY, decision TEXT NOT NULL,
+       reason TEXT NOT NULL) STRICT, WITHOUT ROWID;\n",
+    // ---- XS-28 concepts: end ----
 );
 
 /// Takes a format 4 file back to format 3 (test support): each item's undo is its own block, in the

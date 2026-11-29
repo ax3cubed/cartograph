@@ -66,6 +66,11 @@ CREATE TABLE commits (
   author TEXT NOT NULL,
   summary TEXT NOT NULL
 ) STRICT;
+CREATE TABLE concept_decision (
+  concept TEXT PRIMARY KEY,
+  decision TEXT NOT NULL,
+  reason TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
 CREATE TABLE config_value (
   key TEXT NOT NULL,
   env_id INTEGER REFERENCES environment (id),

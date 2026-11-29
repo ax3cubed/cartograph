@@ -16,6 +16,7 @@
 
 mod adjacency;
 mod at;
+mod commit_impact;
 mod concepts;
 mod config;
 mod contracts;
@@ -56,7 +57,8 @@ pub use store::{DEFAULT_DEADLINE, HARD_DEADLINE, Limits, Snapshot, Store, valid_
 pub use symbols::symbol_id;
 pub use timeline::{MAX_BINS, bin_start};
 pub use traverse::{
-    DEADLINE as TRAVERSAL_DEADLINE, ImpactInput, MAX_DEPTH, MAX_VISITED, Neighbor, NeighborQuery,
+    DEADLINE as TRAVERSAL_DEADLINE, ImpactInput, MAX_CHANGED, MAX_DEPTH, MAX_VISITED, Neighbor,
+    NeighborQuery,
 };
 
 #[cfg(test)]

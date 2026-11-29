@@ -14,6 +14,7 @@ pub mod freshness;
 pub mod http;
 pub mod hunks;
 pub mod ifaces;
+pub mod impact;
 pub mod layout;
 pub mod links;
 mod mismatch;

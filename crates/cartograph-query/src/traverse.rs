@@ -5,14 +5,17 @@
 //! A path's confidence is its weakest link; a node's impact level is the best such confidence
 //! over the paths that reach it, found as three walks over links at or above each level's floor.
 //!
-//! ponytail: `ref` and `working_tree` inputs need branch overlays and the in-memory parse
-//! (IDX-24, phase 5); they are refused by name until then. `stories` needs entrypoints (XS
+//! A `ref` or the working tree is turned into the files it changes by the caller, which holds the
+//! workspace (branch overlays and the in-memory parse live in the indexer, IDX-24): this layer
+//! reads the index only, so it is handed [`ImpactInput::Changed`]. `stories` needs entrypoints (XS
 //! items) and answers an empty list.
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
-use cartograph_api::types::{ImpactResult, PathDirection, PathResult, Reach};
+use cartograph_api::types::{
+    ConfidenceLevel, ImpactResult, ImpactRoute, PathDirection, PathResult, Reach,
+};
 use cartograph_core::{LinkId, NodeId};
 use cartograph_store::rusqlite;
 
@@ -45,6 +48,8 @@ impl Bits {
 /// What a walk found, in the order it found it (nearest first).
 pub(crate) struct Walk {
     pub nodes: Vec<u32>,
+    /// The node each of `nodes` was reached from, in the same order (a seed or an earlier node).
+    pub from: Vec<u32>,
     pub links: Vec<i64>,
     pub truncated: bool,
 }
@@ -65,6 +70,7 @@ fn walk<'g, I: Iterator<Item = &'g Edge>>(
     let mut seen = Bits::new(g.row.len());
     let mut out = Walk {
         nodes: Vec::new(),
+        from: Vec::new(),
         links: Vec::new(),
         truncated: false,
     };
@@ -90,6 +96,7 @@ fn walk<'g, I: Iterator<Item = &'g Edge>>(
                         break 'outer;
                     }
                     out.nodes.push(m);
+                    out.from.push(n);
                     next.push(m);
                 }
             }
@@ -117,11 +124,26 @@ pub enum ImpactInput {
     Nodes(Vec<String>),
     /// The files changed after this point, up to `at`.
     Since(At),
-    /// A branch or a commit range.
+    /// A branch or a commit range. The caller resolves it to [`ImpactInput::Changed`]; this layer
+    /// refuses it as it is.
     Ref(String),
-    /// The uncommitted changes.
+    /// The uncommitted changes. Resolved by the caller to [`ImpactInput::Changed`].
     WorkingTree,
+    /// What a resolved ref or the working tree changes: files as `repo:path`, and commits of the
+    /// indexed branch (shas) whose changed files count too. A path that names no indexed file
+    /// (new, untracked or ignored) is reported as unmatched, not as an error.
+    Changed {
+        files: Vec<String>,
+        commits: Vec<String>,
+    },
 }
+
+/// Changed files `impact` resolves at most.
+pub const MAX_CHANGED: usize = 5_000;
+/// Affected nodes per level that get a route.
+const MAX_ROUTES: usize = 1_000;
+/// Unmatched paths listed.
+const MAX_UNMATCHED: usize = 50;
 
 /// Up to `n` of `rows` as ids.
 fn ids(g: &Adjacency, rows: &[u32]) -> Vec<NodeId> {
@@ -137,6 +159,7 @@ impl Snapshot<'_> {
         let (c, _) = self.step(at)?;
         let g = self.adjacency()?;
         let seq = c.seq as u32;
+        let mut unmatched = Vec::new();
         let seeds: Vec<u32> = match input {
             ImpactInput::Nodes(refs) => {
                 if refs.is_empty() || refs.len() > 1000 {
@@ -153,13 +176,49 @@ impl Snapshot<'_> {
                 }
                 set.into_iter().collect()
             }
-            ImpactInput::Since(since) => self.changed_since(&g, since, c.seq)?,
+            ImpactInput::Since(since) => {
+                let from = self.resolve_at(since)?.seq as i64;
+                self.changed_between(&g, from, c.seq)?
+            }
+            ImpactInput::Changed { files, commits } => {
+                if files.len() > MAX_CHANGED {
+                    return Err(QueryError::TooLarge {
+                        why: format!("more than {MAX_CHANGED} files changed"),
+                        narrower: "pass the paths you care about".into(),
+                    });
+                }
+                let mut set = BTreeSet::new();
+                if commits.len() > 100 {
+                    return Err(QueryError::bad(
+                        "more than 100 commits",
+                        "a ref names a commit or a branch's commits, not a history",
+                        "pass since for a range",
+                    ));
+                }
+                for sha in commits {
+                    let at = self.commit_at(sha)?;
+                    set.extend(self.changed_between(&g, at.seq as i64 - 1, at.seq)?);
+                }
+                for f in files {
+                    match self.resolve_row(f, c.seq) {
+                        Ok(row) => {
+                            set.extend(g.index.get(&row).copied());
+                        }
+                        Err(QueryError::NotFound { .. }) => {
+                            if unmatched.len() < MAX_UNMATCHED {
+                                unmatched.push(f.clone());
+                            }
+                        }
+                        Err(e) => return Err(e),
+                    }
+                }
+                set.into_iter().collect()
+            }
             ImpactInput::Ref(_) | ImpactInput::WorkingTree => {
                 return Err(QueryError::bad(
-                    "impact of a ref or the working tree isn't available yet",
-                    "it reads branch overlays and parses uncommitted files in memory, which arrive \
-                     with IDX-24 in phase 5",
-                    "pass the changed paths, or since: a commit or date on the indexed branch",
+                    "a ref or the working tree must be resolved to files first",
+                    "this layer reads the index only; the workspace's repositories resolve them",
+                    "pass the changed paths, or go through the server, MCP or CLI",
                 ));
             }
         };
@@ -192,6 +251,36 @@ impl Snapshot<'_> {
             .collect();
         services.sort_unstable();
         services.dedup();
+        let mut routes = Vec::new();
+        for (i, w) in walks.iter().enumerate() {
+            let pred: HashMap<u32, u32> = w
+                .nodes
+                .iter()
+                .copied()
+                .zip(w.from.iter().copied())
+                .collect();
+            for &n in levels[i].iter().take(MAX_ROUTES) {
+                let mut chain = vec![n];
+                let mut at = n;
+                while let Some(&p) = pred.get(&at) {
+                    chain.push(p);
+                    at = p;
+                    if chain.len() > MAX_DEPTH + 1 {
+                        break;
+                    }
+                }
+                chain.reverse();
+                routes.push(ImpactRoute {
+                    node: NodeId(node_id(g.row[n as usize])),
+                    level: [
+                        ConfidenceLevel::Exact,
+                        ConfidenceLevel::Likely,
+                        ConfidenceLevel::Guessed,
+                    ][i],
+                    path: ids(&g, &chain),
+                });
+            }
+        }
         let [exact, likely, guessed] = levels;
         Ok(ImpactResult {
             changed: ids(&g, &seeds),
@@ -199,13 +288,15 @@ impl Snapshot<'_> {
             likely: ids(&g, &likely),
             guessed: ids(&g, &guessed),
             services: ids(&g, &services),
+            routes,
+            unmatched,
             truncated: walks.iter().any(|w| w.truncated),
         })
     }
 
-    /// File nodes whose content or path changed after `since`, up to step `now`.
-    fn changed_since(&self, g: &Adjacency, since: &At, now: u64) -> Result<Vec<u32>, QueryError> {
-        let from = self.resolve_at(since)?.seq as i64;
+    /// File nodes whose content or path changed after step `from`, up to step `now`: one scan of
+    /// the version rows in the range, however many commits it spans.
+    fn changed_between(&self, g: &Adjacency, from: i64, now: u64) -> Result<Vec<u32>, QueryError> {
         let rows: Vec<i64> = self
             .conn()
             .prepare_cached(
@@ -337,6 +428,7 @@ fn both(g: &Adjacency, seeds: &[u32], seq: u32, depth: usize) -> Walk {
     let mut seen = Bits::new(g.row.len());
     let mut out = Walk {
         nodes: Vec::new(),
+        from: Vec::new(),
         links: Vec::new(),
         truncated: false,
     };
@@ -359,6 +451,7 @@ fn both(g: &Adjacency, seeds: &[u32], seq: u32, depth: usize) -> Walk {
                 out.links.push(e.link);
                 if seen.insert(m) {
                     out.nodes.push(m);
+                    out.from.push(n);
                     next.push(m);
                 }
             }
