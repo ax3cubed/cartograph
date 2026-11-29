@@ -435,6 +435,116 @@ impl Parser<'_> {
     }
 }
 
+/// The path prefixes of a document: `servers[].url` or `basePath`; `[""]` when there is none.
+fn bases_of(root: &Value, version: &str) -> Vec<String> {
+    let mut bases: Vec<String> = if version == "2.0" {
+        vec![
+            root.get("basePath")
+                .and_then(Value::as_str)
+                .map(base_path)
+                .unwrap_or_default(),
+        ]
+    } else {
+        root.get("servers")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(base_of)
+            .collect()
+    };
+    bases.sort();
+    bases.dedup();
+    bases.truncate(MAX_BASES);
+    if bases.is_empty() {
+        bases.push(String::new());
+    }
+    bases
+}
+
+/// The schema an operation answers with (XS-29).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ResponseSchema {
+    /// Lower case: `get`.
+    pub method: String,
+    /// With the base, as the operation rows spell it.
+    pub path: String,
+    /// The component schema of the first 2xx response with a JSON body.
+    pub schema: String,
+    /// The body is an array of it.
+    pub many: bool,
+}
+
+/// The component schema each operation's first 2xx response names, read straight from the
+/// document: a `$ref` to `#/components/schemas/X` (or `#/definitions/X`), or an array of one.
+/// Anything inline, remote or missing is left out, so nothing is said about it.
+pub fn response_schemas(bytes: &[u8]) -> Vec<ResponseSchema> {
+    let Some(root) = load(bytes) else {
+        return Vec::new();
+    };
+    if too_deep(&root) {
+        return Vec::new();
+    }
+    let version = match (root.get("openapi"), root.get("swagger")) {
+        (Some(Value::String(v)), _) if v.starts_with("3.") => v.clone(),
+        (_, Some(_)) => "2.0".to_owned(),
+        _ => return Vec::new(),
+    };
+    let bases = bases_of(&root, &version);
+    let named = |r: &str| -> Option<String> {
+        let name = r
+            .strip_prefix("#/components/schemas/")
+            .or_else(|| r.strip_prefix("#/definitions/"))?;
+        (!name.contains('/')).then(|| cut(&unescape(name), 200))
+    };
+    let mut out = Vec::new();
+    let Some(paths) = root.get("paths").and_then(Value::as_object) else {
+        return out;
+    };
+    for (path, item) in paths.iter().filter(|(k, _)| k.starts_with('/')) {
+        for m in METHODS {
+            let Some(responses) = item
+                .get(m)
+                .and_then(|o| o.get("responses"))
+                .and_then(Value::as_object)
+            else {
+                continue;
+            };
+            let mut codes: Vec<&String> = responses.keys().filter(|k| k.starts_with('2')).collect();
+            codes.sort();
+            for code in codes {
+                let r = &responses[code];
+                let body = if version == "2.0" {
+                    r.get("schema")
+                } else {
+                    r.pointer("/content/application~1json/schema")
+                };
+                let Some(body) = body else { continue };
+                let (target, many) = match body.get("$ref").and_then(Value::as_str) {
+                    Some(t) => (Some(t), false),
+                    None if body.get("type").and_then(Value::as_str) == Some("array") => {
+                        (body.pointer("/items/$ref").and_then(Value::as_str), true)
+                    }
+                    None => (None, false),
+                };
+                let Some(schema) = target.and_then(named) else {
+                    continue;
+                };
+                for b in &bases {
+                    out.push(ResponseSchema {
+                        method: m.to_owned(),
+                        path: cut(&format!("{b}{path}"), 2048),
+                        schema: schema.clone(),
+                        many,
+                    });
+                }
+                break;
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
 /// Reads one document. `None` when it is not an OpenAPI or Swagger 2.0 document; `Err` when it
 /// is hostile (nested past [`MAX_DEPTH`], or past the time budget). With `env` the relative-file
 /// `$ref`s are followed and the files they read listed in [`Contract::files`], repository-relative;
@@ -491,28 +601,7 @@ pub fn parse(bytes: &[u8], env: Option<Env<'_>>) -> Result<Option<Contract>, Ref
         ..Default::default()
     };
     // Base paths.
-    let mut bases: Vec<String> = if version == "2.0" {
-        vec![
-            root.get("basePath")
-                .and_then(Value::as_str)
-                .map(base_path)
-                .unwrap_or_default(),
-        ]
-    } else {
-        root.get("servers")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(base_of)
-            .collect()
-    };
-    bases.sort();
-    bases.dedup();
-    bases.truncate(MAX_BASES);
-    if bases.is_empty() {
-        bases.push(String::new());
-    }
-    c.bases = bases;
+    c.bases = bases_of(&root, &version);
 
     // Operations: path item, then each method.
     let mut paths: Vec<(&String, &Value)> = root
@@ -975,5 +1064,54 @@ components:
             named("api/openapi.yaml") && named("swagger.json") && named("x/Petstore-OpenAPI.yml")
         );
         assert!(!named("package.json") && !named("openapi.md"));
+    }
+
+    #[test]
+    fn response_schemas_name_the_component_a_2xx_json_body_refs() {
+        let spec = r##"
+openapi: 3.0.3
+info: {title: T}
+servers: [{url: "https://x.test/v1"}]
+paths:
+  /orders/{id}:
+    get:
+      responses:
+        "404": {description: gone}
+        "200":
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Order"}
+  /orders:
+    get:
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: "#/components/schemas/Order"}}
+    post:
+      responses:
+        "201":
+          content:
+            application/json:
+              schema: {type: object, properties: {id: {type: string}}}
+"##;
+        let got: Vec<(String, String, String, bool)> = response_schemas(spec.as_bytes())
+            .into_iter()
+            .map(|r| (r.method, r.path, r.schema, r.many))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("get".into(), "/v1/orders".into(), "Order".into(), true),
+                (
+                    "get".into(),
+                    "/v1/orders/{id}".into(),
+                    "Order".into(),
+                    false
+                ),
+            ]
+        );
+        assert!(response_schemas(b"{\"openapi\": \"3.0.0\", \"paths\": 4}").is_empty());
+        assert!(response_schemas(b"not a spec").is_empty());
     }
 }

@@ -121,6 +121,11 @@ export type FolderResult = "repo" | "scope" | "skipped";
 export type EntrypointKind = ("http" | "event") | "job" | "cli" | "export" | "ui";
 /**
  * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "SchemaMismatchKind".
+ */
+export type SchemaMismatchKind = "removed" | "extra" | "missing";
+/**
+ * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "ErrorCode".
  */
 export type ErrorCode =
@@ -1255,6 +1260,10 @@ export interface Entrypoint {
    * Nodes it reaches ("Symbols reached"), counted on the links at the date.
    */
   reach: number;
+  /**
+   * Schema mismatches of an HTTP entrypoint's handler at the last run (XS-29); 0 at a past date.
+   */
+  schema_mismatch: number;
   service?: NodeId | null;
 }
 /**
@@ -1287,7 +1296,58 @@ export interface KindCount {
 export interface EntrypointDetail {
   consumers: Consumer[];
   entrypoint: Entrypoint;
+  /**
+   * Where the handler's response type disagrees with the spec, at the last run (XS-29); empty
+   * at a past date and where the type can't be read.
+   */
+  mismatches: SchemaMismatch[];
   reach: ReachSummary;
+}
+/**
+ * A handler's response type against the spec's response schema (XS-29), read from source text:
+ * the level is always `likely`. `callers` is filled for a `removed` field.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "SchemaMismatch".
+ */
+export interface SchemaMismatch {
+  callers: FieldCaller[];
+  detail: string;
+  /**
+   * The field, dotted from the response schema when nested: untrusted text (F8).
+   */
+  field: string;
+  /**
+   * The handler function: untrusted text (F8).
+   */
+  handler: string;
+  kind: SchemaMismatchKind;
+  level: ConfidenceLevel;
+  /**
+   * The handler's file.
+   */
+  node: NodeId;
+  /**
+   * The spec schema the field belongs to.
+   */
+  schema: string;
+}
+/**
+ * A code site that reads a field off the typed response of an operation's client call.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "FieldCaller".
+ */
+export interface FieldCaller {
+  line: number;
+  /**
+   * The file that reads it.
+   */
+  node: NodeId;
+  /**
+   * The function around the read: untrusted text (F8); empty at the top of a file.
+   */
+  symbol: string;
 }
 /**
  * What an entrypoint reaches over the links valid at the date, by service, biggest first.

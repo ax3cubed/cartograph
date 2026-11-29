@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 
 use cartograph_api::types::Reach;
 use cartograph_api::types::{
-    Consumer, Entrypoint, EntrypointCounts, EntrypointDetail, EntrypointKind, KindCount,
-    ReachSummary, ServiceReach,
+    ConfidenceLevel, Consumer, Entrypoint, EntrypointCounts, EntrypointDetail, EntrypointKind,
+    FieldCaller, KindCount, ReachSummary, SchemaMismatch, SchemaMismatchKind, ServiceReach,
 };
 use cartograph_core::reach::{Reached, bfs};
 use cartograph_core::{LinkId, NodeId};
@@ -271,7 +271,7 @@ impl Snapshot<'_> {
         })
     }
 
-    fn wire(e: &Row, consumers: u32, reach: u32) -> Entrypoint {
+    fn wire(e: &Row, consumers: u32, reach: u32, schema_mismatch: u32) -> Entrypoint {
         Entrypoint {
             id: e.uid.clone(),
             kind: e.kind,
@@ -280,7 +280,89 @@ impl Snapshot<'_> {
             service: e.service.map(|s| NodeId(node_id(s))),
             consumers,
             reach,
+            schema_mismatch,
         }
+    }
+
+    /// Mismatches per (handler file, route) at the last run (XS-29): the Schema mismatch column.
+    fn mismatch_counts(&self) -> Result<BTreeMap<(i64, String), u32>, QueryError> {
+        Ok(self
+            .conn()
+            .prepare_cached(
+                "SELECT c.file, c.route, count(*) FROM schema_mismatch m
+                   JOIN schema_check c ON c.contract_file = m.contract_file AND c.template = m.template
+                 GROUP BY c.file, c.route",
+            )?
+            .query_map([], |r| Ok(((r.get(0)?, r.get(1)?), r.get::<_, u32>(2)?)))?
+            .collect::<Result<_, _>>()?)
+    }
+
+    /// The mismatches of one HTTP entrypoint's handler at the last run.
+    fn mismatches(&self, e: &Row) -> Result<Vec<SchemaMismatch>, QueryError> {
+        if e.kind != EntrypointKind::Http {
+            return Ok(Vec::new());
+        }
+        type Raw = (String, String, String, String, String, String, String);
+        let rows: Vec<Raw> = self
+            .conn()
+            .prepare_cached(
+                "SELECT m.schema, m.field, m.kind, m.level, m.detail, m.callers, c.symbol
+                 FROM schema_mismatch m
+                   JOIN schema_check c ON c.contract_file = m.contract_file AND c.template = m.template
+                 WHERE c.file = ?1 AND c.route = ?2
+                 ORDER BY m.kind, m.schema, m.field",
+            )?
+            .query_map(params![e.node, e.key], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                ))
+            })?
+            .collect::<Result<_, _>>()?;
+        let mut out = Vec::new();
+        for (schema, field, kind, level, detail, callers, handler) in rows {
+            let stored: Vec<serde_json::Value> = serde_json::from_str(&callers).unwrap_or_default();
+            let mut list = Vec::new();
+            for c in stored {
+                let file = c["file"].as_i64().unwrap_or(0);
+                let node: Option<i64> = self
+                    .conn()
+                    .prepare_cached("SELECT id FROM node WHERE file = ?1 AND kind = 'file'")?
+                    .query_row([file], |r| r.get(0))
+                    .optional()?;
+                if let Some(n) = node {
+                    list.push(FieldCaller {
+                        node: NodeId(node_id(n)),
+                        line: c["line"].as_u64().unwrap_or(0) as u32,
+                        symbol: c["symbol"].as_str().unwrap_or_default().to_owned(),
+                    });
+                }
+            }
+            out.push(SchemaMismatch {
+                schema,
+                field,
+                kind: match kind.as_str() {
+                    "removed" => SchemaMismatchKind::Removed,
+                    "missing" => SchemaMismatchKind::Missing,
+                    _ => SchemaMismatchKind::Extra,
+                },
+                level: match level.as_str() {
+                    "exact" => ConfidenceLevel::Exact,
+                    "guessed" => ConfidenceLevel::Guessed,
+                    _ => ConfidenceLevel::Likely,
+                },
+                detail,
+                node: NodeId(node_id(e.node)),
+                handler,
+                callers: list,
+            });
+        }
+        Ok(out)
     }
 
     /// One list row: the consumer count, and the reach (HEAD's stored count at `now`, else a walk).
@@ -290,6 +372,7 @@ impl Snapshot<'_> {
         e: &Row,
         seq: u32,
         now: bool,
+        flags: &BTreeMap<(i64, String), u32>,
     ) -> Result<Entrypoint, QueryError> {
         let n = self.consumers(e, i64::from(seq))?.len() as u32;
         let reach = match (now, e.stored, g.index.get(&e.node)) {
@@ -297,7 +380,12 @@ impl Snapshot<'_> {
             (_, _, Some(&i)) => reached(g, i, seq, 0).nodes.len() as u32,
             _ => 0,
         };
-        Ok(Self::wire(e, n, reach))
+        let flagged = if now {
+            flags.get(&(e.node, e.key.clone())).copied().unwrap_or(0)
+        } else {
+            0
+        };
+        Ok(Self::wire(e, n, reach, flagged))
     }
 
     /// `GET …/entrypoints`: every entrypoint at `at`, with its consumer count and its reach.
@@ -305,9 +393,10 @@ impl Snapshot<'_> {
         let (c, _) = self.step(at)?;
         let g = self.adjacency()?;
         let now = matches!(at, At::Now);
+        let flags = self.mismatch_counts()?;
         self.entry_rows(c.seq as i64, None)?
             .iter()
-            .map(|e| self.listed(&g, e, c.seq as u32, now))
+            .map(|e| self.listed(&g, e, c.seq as u32, now, &flags))
             .collect()
     }
 
@@ -323,6 +412,7 @@ impl Snapshot<'_> {
         let (c, _) = self.step(at)?;
         let g = self.adjacency()?;
         let (seq, now) = (c.seq as u32, matches!(at, At::Now));
+        let flags = self.mismatch_counts()?;
         let needle = f.q.to_lowercase();
         let mut rows = self.entry_rows(c.seq as i64, None)?;
         rows.retain(|e| {
@@ -336,7 +426,7 @@ impl Snapshot<'_> {
                     rows: p
                         .rows
                         .iter()
-                        .map(|e| self.listed(&g, e, seq, now))
+                        .map(|e| self.listed(&g, e, seq, now, &flags))
                         .collect::<Result<_, _>>()?,
                     next_cursor: p.next_cursor,
                 });
@@ -345,7 +435,7 @@ impl Snapshot<'_> {
         };
         let mut all = rows
             .iter()
-            .map(|e| self.listed(&g, e, seq, now))
+            .map(|e| self.listed(&g, e, seq, now, &flags))
             .collect::<Result<Vec<_>, _>>()?;
         let key = |e: &Entrypoint| match f.sort {
             EntrySort::Reach { .. } => e.reach,
@@ -440,14 +530,20 @@ impl Snapshot<'_> {
             .collect();
         services.sort_by_key(|s| std::cmp::Reverse(s.nodes));
         let nodes = found.nodes.len() as u32;
+        let mismatches = if matches!(at, At::Now) {
+            self.mismatches(&row)?
+        } else {
+            Vec::new()
+        };
         Ok(EntrypointDetail {
-            entrypoint: Self::wire(&row, consumers.len() as u32, nodes),
+            entrypoint: Self::wire(&row, consumers.len() as u32, nodes, mismatches.len() as u32),
             consumers,
             reach: ReachSummary {
                 nodes,
                 services,
                 truncated: found.truncated,
             },
+            mismatches,
         })
     }
 

@@ -384,6 +384,30 @@ CREATE TABLE run (
   imports_total INTEGER,
   imports_resolved INTEGER
 ) STRICT;
+CREATE TABLE schema_check (
+  contract_file INTEGER NOT NULL REFERENCES file (id),
+  template TEXT NOT NULL,
+  spec_hash BLOB NOT NULL,
+  handler_blob BLOB NOT NULL,
+  inputs BLOB NOT NULL,
+  deps TEXT NOT NULL,
+  file INTEGER NOT NULL REFERENCES file (id),
+  route TEXT NOT NULL,
+  symbol TEXT NOT NULL,
+  line INTEGER NOT NULL,
+  PRIMARY KEY (contract_file, template)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE schema_mismatch (
+  contract_file INTEGER NOT NULL REFERENCES file (id),
+  template TEXT NOT NULL,
+  schema TEXT NOT NULL,
+  field TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  level TEXT NOT NULL,
+  detail TEXT NOT NULL,
+  callers TEXT NOT NULL,
+  PRIMARY KEY (contract_file, template, schema, field)
+) STRICT, WITHOUT ROWID;
 CREATE TABLE scip_def (
   symbol TEXT NOT NULL,
   blob BLOB NOT NULL,
@@ -480,6 +504,7 @@ CREATE INDEX operation_contract ON operation (contract);
 CREATE INDEX overlay_interval_branch ON overlay_interval (branch, from_n);
 CREATE INDEX ownership_file ON ownership (file, from_seq);
 CREATE INDEX ownership_owner ON ownership (owner);
+CREATE INDEX schema_check_file ON schema_check (file, route);
 CREATE INDEX scip_def_blob ON scip_def (blob);
 CREATE INDEX symbol_name_blob ON symbol_name (blob);
 CREATE INDEX unresolved_at ON unresolved (from_seq, to_seq);

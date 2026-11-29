@@ -1377,6 +1377,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "schema_mismatch": {
+            "description": "Schema mismatches of an HTTP entrypoint's handler at the last run (XS-29); 0 at a past date.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "service": {
             "anyOf": [
               {
@@ -1394,7 +1400,8 @@
           "label",
           "node",
           "consumers",
-          "reach"
+          "reach",
+          "schema_mismatch"
         ],
         "type": "object"
       },
@@ -1437,6 +1444,13 @@
           "entrypoint": {
             "$ref": "#/components/schemas/Entrypoint"
           },
+          "mismatches": {
+            "description": "Where the handler's response type disagrees with the spec, at the last run (XS-29); empty\nat a past date and where the type can't be read.",
+            "items": {
+              "$ref": "#/components/schemas/SchemaMismatch"
+            },
+            "type": "array"
+          },
           "reach": {
             "$ref": "#/components/schemas/ReachSummary"
           }
@@ -1444,7 +1458,8 @@
         "required": [
           "entrypoint",
           "consumers",
-          "reach"
+          "reach",
+          "mismatches"
         ],
         "type": "object"
       },
@@ -1762,6 +1777,30 @@
           "name",
           "version",
           "enabled"
+        ],
+        "type": "object"
+      },
+      "FieldCaller": {
+        "description": "A code site that reads a field off the typed response of an operation's client call.",
+        "properties": {
+          "line": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "node": {
+            "$ref": "#/components/schemas/NodeId",
+            "description": "The file that reads it."
+          },
+          "symbol": {
+            "description": "The function around the read: untrusted text (F8); empty at the top of a file.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "line",
+          "symbol"
         ],
         "type": "object"
       },
@@ -4332,6 +4371,72 @@
           {
             "const": "fallback",
             "description": "The answer came from the graph engine alone (G5).",
+            "type": "string"
+          }
+        ]
+      },
+      "SchemaMismatch": {
+        "description": "A handler's response type against the spec's response schema (XS-29), read from source text:\nthe level is always `likely`. `callers` is filled for a `removed` field.",
+        "properties": {
+          "callers": {
+            "items": {
+              "$ref": "#/components/schemas/FieldCaller"
+            },
+            "type": "array"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "field": {
+            "description": "The field, dotted from the response schema when nested: untrusted text (F8).",
+            "type": "string"
+          },
+          "handler": {
+            "description": "The handler function: untrusted text (F8).",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SchemaMismatchKind"
+          },
+          "level": {
+            "$ref": "#/components/schemas/ConfidenceLevel"
+          },
+          "node": {
+            "$ref": "#/components/schemas/NodeId",
+            "description": "The handler's file."
+          },
+          "schema": {
+            "description": "The spec schema the field belongs to.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "field",
+          "kind",
+          "level",
+          "detail",
+          "node",
+          "handler",
+          "callers"
+        ],
+        "type": "object"
+      },
+      "SchemaMismatchKind": {
+        "oneOf": [
+          {
+            "const": "removed",
+            "description": "The handler still returns a field the spec's history removed.",
+            "type": "string"
+          },
+          {
+            "const": "extra",
+            "description": "The handler returns a field the spec's schema never had.",
+            "type": "string"
+          },
+          {
+            "const": "missing",
+            "description": "The spec requires a field the handler's type doesn't have.",
             "type": "string"
           }
         ]

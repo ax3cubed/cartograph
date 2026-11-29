@@ -75,11 +75,19 @@ pub struct DerivedStats {
     pub owners: usize,
     /// Blobs whose definitions and references were read (XS-25).
     pub symbols: usize,
+    /// Operations whose handler's response type was compared with the spec again (XS-29).
+    pub mismatches: usize,
 }
 
 impl DerivedStats {
     pub fn rebuilt(&self) -> usize {
-        self.structures + self.counts + self.search_rows + self.layouts + self.owners + self.symbols
+        self.structures
+            + self.counts
+            + self.search_rows
+            + self.layouts
+            + self.owners
+            + self.symbols
+            + self.mismatches
     }
 }
 
@@ -355,6 +363,8 @@ pub fn refresh<E: From<GitError> + From<rusqlite::Error>>(
     crate::events::refresh(conn, config)?;
     // Table links (XS-17) need the same, and the table facts.
     crate::tables::refresh(conn, config)?;
+    // Where a handler's response type disagrees with the spec (XS-29) reads the bindings above.
+    st.mismatches += crate::mismatch::refresh::<E>(conn, inputs)?;
     // Corrections (XS-12) sit on the links that pass wrote, before anything counts them.
     crate::corrections::refresh(conn, inputs.overrides, seq)?;
     // Entrypoints (XS-20) read the facts, the channels and the paths; their reach at HEAD reads

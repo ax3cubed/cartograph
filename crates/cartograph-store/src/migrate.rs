@@ -50,6 +50,9 @@ pub const MIGRATIONS: &[Step] = &[
 /// the reverse order of `V5`.
 #[doc(hidden)]
 pub const UNDO_V5: &str = concat!(
+    // ---- XS-29 schema mismatch: begin ----
+    "DROP TABLE schema_mismatch; DROP TABLE schema_check;\n",
+    // ---- XS-29 schema mismatch: end ----
     // ---- XS-27 scip: begin ----
     "DROP TABLE scip_def;\n",
     // ---- XS-27 scip: end ----
@@ -96,6 +99,19 @@ const V5: &str = concat!(
        col INTEGER NOT NULL, PRIMARY KEY (symbol, blob, line, col)) STRICT, WITHOUT ROWID;
      CREATE INDEX scip_def_blob ON scip_def (blob);\n",
     // ---- XS-27 scip: end ----
+    // ---- XS-29 schema mismatch: begin ----
+    "CREATE TABLE schema_check (contract_file INTEGER NOT NULL REFERENCES file (id),
+       template TEXT NOT NULL, spec_hash BLOB NOT NULL, handler_blob BLOB NOT NULL,
+       inputs BLOB NOT NULL, deps TEXT NOT NULL, file INTEGER NOT NULL REFERENCES file (id),
+       route TEXT NOT NULL,
+       symbol TEXT NOT NULL, line INTEGER NOT NULL, PRIMARY KEY (contract_file, template))
+       STRICT, WITHOUT ROWID;
+     CREATE INDEX schema_check_file ON schema_check (file, route);
+     CREATE TABLE schema_mismatch (contract_file INTEGER NOT NULL REFERENCES file (id),
+       template TEXT NOT NULL, schema TEXT NOT NULL, field TEXT NOT NULL, kind TEXT NOT NULL,
+       level TEXT NOT NULL, detail TEXT NOT NULL, callers TEXT NOT NULL,
+       PRIMARY KEY (contract_file, template, schema, field)) STRICT, WITHOUT ROWID;\n",
+    // ---- XS-29 schema mismatch: end ----
 );
 
 /// Takes a format 4 file back to format 3 (test support): each item's undo is its own block, in the

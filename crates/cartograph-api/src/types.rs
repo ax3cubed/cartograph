@@ -1112,6 +1112,8 @@ pub struct Entrypoint {
     pub consumers: u32,
     /// Nodes it reaches ("Symbols reached"), counted on the links at the date.
     pub reach: u32,
+    /// Schema mismatches of an HTTP entrypoint's handler at the last run (XS-29); 0 at a past date.
+    pub schema_mismatch: u32,
 }
 
 /// `GET …/entrypoints/counts`: the numbers the Entrypoints view's heading and filters show, so the
@@ -1164,6 +1166,48 @@ pub struct EntrypointDetail {
     pub entrypoint: Entrypoint,
     pub consumers: Vec<Consumer>,
     pub reach: ReachSummary,
+    /// Where the handler's response type disagrees with the spec, at the last run (XS-29); empty
+    /// at a past date and where the type can't be read.
+    pub mismatches: Vec<SchemaMismatch>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SchemaMismatchKind {
+    /// The handler still returns a field the spec's history removed.
+    Removed,
+    /// The handler returns a field the spec's schema never had.
+    Extra,
+    /// The spec requires a field the handler's type doesn't have.
+    Missing,
+}
+
+/// A code site that reads a field off the typed response of an operation's client call.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct FieldCaller {
+    /// The file that reads it.
+    pub node: NodeId,
+    pub line: u32,
+    /// The function around the read: untrusted text (F8); empty at the top of a file.
+    pub symbol: String,
+}
+
+/// A handler's response type against the spec's response schema (XS-29), read from source text:
+/// the level is always `likely`. `callers` is filled for a `removed` field.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct SchemaMismatch {
+    /// The spec schema the field belongs to.
+    pub schema: String,
+    /// The field, dotted from the response schema when nested: untrusted text (F8).
+    pub field: String,
+    pub kind: SchemaMismatchKind,
+    pub level: ConfidenceLevel,
+    pub detail: String,
+    /// The handler's file.
+    pub node: NodeId,
+    /// The handler function: untrusted text (F8).
+    pub handler: String,
+    pub callers: Vec<FieldCaller>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
