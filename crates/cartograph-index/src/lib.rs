@@ -19,6 +19,7 @@ pub mod owners;
 mod rows;
 pub mod rules;
 pub mod structure;
+pub mod symbols;
 pub mod sync;
 mod tables;
 pub mod timeline;
