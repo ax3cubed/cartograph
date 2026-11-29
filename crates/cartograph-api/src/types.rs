@@ -1324,13 +1324,71 @@ pub struct SchemaMismatch {
     pub callers: Vec<FieldCaller>,
 }
 
+/// A named idea and what carries it in each layer (XS-28). Names are repo text: untrusted, at
+/// most 100 characters.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Concept {
+    /// The normalised name (`credit-note`), or two joined by `~` for a proposal to merge them.
     pub id: String,
     pub name: String,
+    /// One line, model-written (AI-21); empty until then.
     pub summary: String,
+    /// The distinct nodes of the members.
     pub nodes: Vec<NodeId>,
+    /// The service most members are in; empty when none is.
     pub domain: String,
+    pub members: Vec<ConceptMember>,
+    pub status: ConceptStatus,
+    /// What the overrides file says about it, when it says anything.
+    pub decision: Option<ConceptDecisionKind>,
+}
+
+/// Where a concept is carried.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum ConceptLayer {
+    /// A schema of a spec.
+    Contract,
+    /// A table.
+    Data,
+    /// A topic or queue.
+    Event,
+    /// An exported class or type.
+    Code,
+    /// A document.
+    Docs,
+}
+
+/// How a member joined its concept. `overridden` is a decision of the overrides file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ConceptLevel {
+    /// The name is the concept's, as written.
+    Exact,
+    /// The name matches after singular, suffix or topic-stem rules, or by field overlap.
+    Likely,
+    Overridden,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ConceptStatus {
+    Settled,
+    /// Two near matches that conflict: a decision is asked for.
+    NeedsDecision,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct ConceptMember {
+    pub layer: ConceptLayer,
+    /// What the member is, from repo text: `schema Invoice`, `table invoices`. Untrusted.
+    pub how: String,
+    /// The name as written. Untrusted.
+    pub name: String,
+    pub node: NodeId,
+    pub level: ConceptLevel,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -1553,18 +1611,20 @@ pub struct FileDiff {
     pub applied: bool,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ConceptDecisionKind {
     KeepSeparate,
     SameConcept,
 }
 
-/// Pending ruling N7.
+/// A decision about a concept (XS-28, ruling N7), written to the `concepts:` section of
+/// `cartograph.overrides.yaml`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ConceptDecision {
     pub decision: ConceptDecisionKind,
+    /// Why, for the next reader: data only, 1 to 500 characters.
     pub reason: String,
     #[serde(default)]
     pub dry_run: bool,

@@ -24,6 +24,8 @@ tracing.workspace = true
 # SRV-08's golden: the query functions against `lib/workspace.ts` on the northwind fixture.
 cartograph-fixtures = { path = "../../fixtures/gen" }
 cartograph-index.workspace = true
+# XS-28: the override file's entry types, to write a decision.
+cartograph-discovery.workspace = true
 # XS-27: hand-written SCIP indexes are built with the scip crate's types.
 protobuf.workspace = true
 scip.workspace = true

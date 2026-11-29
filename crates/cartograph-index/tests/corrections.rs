@@ -617,6 +617,76 @@ fn the_file_is_appended_to_never_rewritten() {
     assert_eq!(written(&e), old);
 }
 
+/// XS-28 (ruling N7): corrections and concept decisions share the file, each appended to its own
+/// section; comments and order stay; an identical decision writes nothing.
+#[test]
+fn concept_decisions_and_corrections_share_the_file() {
+    use cartograph_discovery::overrides::{ConceptEntry, Decision};
+    let mut e = env();
+    e.sync();
+    let path = e.f.dir.join(FILE_NAME);
+    let decide = |concept: &str, decision, reason: &str| ConceptEntry {
+        concept: concept.into(),
+        decision,
+        reason: reason.into(),
+    };
+    // A file made by hand: comments, then both sections, the concepts last.
+    let old = "# mine\nversion: 1\ncorrections:\n  - action: remove\n    key: {kind: http, from: 'web:web/src/other.ts', to: 'orders:orders/src/legacy.ts', op: \"GET /legacy\"}\n    reason: 'old'\n# decisions\nconcepts:\n  # first\n  - concept: order\n    decision: keep_separate\n    reason: billing differs\n";
+    std::fs::write(&path, old).unwrap();
+
+    // A decision goes at the end of its section.
+    let one = decide("invoice", Decision::SameConcept, "one idea");
+    let dry = corrections::append_concept(&path, &one, true).unwrap();
+    assert!(!dry.applied && written(&e) == old);
+    let d = corrections::append_concept(&path, &one, false).unwrap();
+    assert_eq!(d.diff, dry.diff);
+    assert!(d.applied);
+    let text = written(&e);
+    assert!(text.starts_with(old), "{text}");
+    assert!(
+        text.ends_with(
+            "  - concept: \"invoice\"\n    decision: same_concept\n    reason: \"one idea\"\n"
+        ),
+        "{text}"
+    );
+
+    // The same decision again writes nothing; a changed one is appended and wins.
+    let again = corrections::append_concept(&path, &one, false).unwrap();
+    assert!(!again.applied && again.diff.is_empty());
+    assert_eq!(written(&e), text);
+    let changed = decide("invoice", Decision::KeepSeparate, "after all, two");
+    corrections::append_concept(&path, &changed, false).unwrap();
+    let parsed = overrides::parse(&written(&e)).unwrap();
+    assert_eq!(parsed.overrides.concepts.len(), 3);
+    assert_eq!(parsed.overrides.concepts[2], changed);
+
+    // A correction goes into its own section, before `concepts:`, not at the end of the file.
+    let before = written(&e);
+    let conn = e.index().conn;
+    corrections::append(&path, &conn, &fix(Level::Likely), false).unwrap();
+    let after = overrides::parse(&written(&e)).unwrap();
+    assert_eq!(after.overrides.corrections.len(), 2);
+    assert_eq!(after.overrides.concepts, parsed.overrides.concepts);
+    assert!(
+        written(&e).find("  - action: set").unwrap() < written(&e).find("# decisions").unwrap()
+    );
+    // Its undo leaves the file as it was.
+    corrections::remove(&path, 1, &fp(&path, 1), false).unwrap();
+    assert_eq!(written(&e), before);
+
+    // A file with no concepts section gets one at the end, after a missing final newline.
+    std::fs::write(&path, "version: 1\ncorrections: []").unwrap();
+    corrections::append_concept(&path, &one, false).unwrap();
+    assert_eq!(
+        overrides::parse(&written(&e)).unwrap().overrides.concepts,
+        [one]
+    );
+    // No file: made, with its version.
+    std::fs::remove_file(&path).unwrap();
+    corrections::append_concept(&path, &changed, false).unwrap();
+    assert!(written(&e).starts_with("version: 1\nconcepts:\n"));
+}
+
 #[test]
 fn append_then_delete_leaves_the_file_byte_identical() {
     use proptest::test_runner::TestRunner;

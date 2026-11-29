@@ -89,6 +89,25 @@ export type SymbolKind = "function" | "method" | "class" | "type";
  */
 export type ConceptDecisionKind = "keep_separate" | "same_concept";
 /**
+ * Where a concept is carried.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "ConceptLayer".
+ */
+export type ConceptLayer = "contract" | "data" | "event" | "code" | "docs";
+/**
+ * How a member joined its concept. `overridden` is a decision of the overrides file.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "ConceptLevel".
+ */
+export type ConceptLevel = "overridden" | "exact" | "likely";
+/**
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "ConceptStatus".
+ */
+export type ConceptStatus = "settled" | "needs_decision";
+/**
  * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "SpecKind".
  */
@@ -992,18 +1011,57 @@ export interface SymbolTotals {
   symbols: number;
 }
 /**
+ * A named idea and what carries it in each layer (XS-28). Names are repo text: untrusted, at
+ * most 100 characters.
+ *
  * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "Concept".
  */
 export interface Concept {
+  /**
+   * What the overrides file says about it, when it says anything.
+   */
+  decision?: ConceptDecisionKind | null;
+  /**
+   * The service most members are in; empty when none is.
+   */
   domain: string;
+  /**
+   * The normalised name (`credit-note`), or two joined by `~` for a proposal to merge them.
+   */
   id: string;
+  members: ConceptMember[];
   name: string;
+  /**
+   * The distinct nodes of the members.
+   */
   nodes: NodeId[];
+  status: ConceptStatus;
+  /**
+   * One line, model-written (AI-21); empty until then.
+   */
   summary: string;
 }
 /**
- * Pending ruling N7.
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "ConceptMember".
+ */
+export interface ConceptMember {
+  /**
+   * What the member is, from repo text: `schema Invoice`, `table invoices`. Untrusted.
+   */
+  how: string;
+  layer: ConceptLayer;
+  level: ConceptLevel;
+  /**
+   * The name as written. Untrusted.
+   */
+  name: string;
+  node: NodeId;
+}
+/**
+ * A decision about a concept (XS-28, ruling N7), written to the `concepts:` section of
+ * `cartograph.overrides.yaml`.
  *
  * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "ConceptDecision".
@@ -1011,6 +1069,9 @@ export interface Concept {
 export interface ConceptDecision {
   decision: ConceptDecisionKind;
   dry_run?: boolean;
+  /**
+   * Why, for the next reader: data only, 1 to 500 characters.
+   */
   reason: string;
 }
 /**

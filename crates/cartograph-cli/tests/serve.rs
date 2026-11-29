@@ -368,6 +368,8 @@ fn only_the_listed_write_routes_accept_a_state_changing_method() {
         // XS-13: the override file's writer; the id in the DELETE's path is any value.
         format!("POST /api/v1/w/{ws}/corrections"),
         format!("DELETE /api/v1/w/{ws}/corrections/x"),
+        // XS-28 (ruling N7): a concept decision goes through the same writer.
+        format!("POST /api/v1/w/{ws}/concepts/x/decision"),
         // A read that carries a body (SRV-11): it changes nothing, and refuses unknown fields.
         format!("POST /api/v1/w/{ws}/impact"),
         // SRV-21: the preview changes nothing; the install writes the user's agent config.

@@ -22,6 +22,14 @@
       },
       "maxItems": 10000,
       "default": []
+    },
+    "concepts": {
+      "description": "Decisions about concepts (XS-28): keep two things apart or say they are one.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ConceptEntry"
+      },
+      "maxItems": 10000
     }
   },
   "additionalProperties": false,
@@ -174,6 +182,48 @@
           "description": "Score 0.45.",
           "type": "string",
           "const": "guessed"
+        }
+      ]
+    },
+    "ConceptEntry": {
+      "description": "A decision about one concept (XS-28, ruling N7). Later entries for the same concept win.",
+      "type": "object",
+      "properties": {
+        "concept": {
+          "description": "The concept's id as the API gives it: a normalised name, or two joined by `~` for a\nproposal to merge.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 201
+        },
+        "decision": {
+          "$ref": "#/$defs/Decision"
+        },
+        "reason": {
+          "description": "Why, for the next reader: data only, 1 to 500 characters.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "concept",
+        "decision",
+        "reason"
+      ]
+    },
+    "Decision": {
+      "description": "What a person decided about a concept.",
+      "oneOf": [
+        {
+          "description": "These are not one concept: don't group them, and don't ask again.",
+          "type": "string",
+          "const": "keep_separate"
+        },
+        {
+          "description": "These are one concept: group them, whatever the names say.",
+          "type": "string",
+          "const": "same_concept"
         }
       ]
     }

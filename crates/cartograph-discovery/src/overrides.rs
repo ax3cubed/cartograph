@@ -5,6 +5,9 @@
 //! index knows, never a place on disk. What an entry means is the index's business
 //! (`cartograph_index::corrections`); this module only reads and checks the shape.
 //!
+//! A `concepts:` section (XS-28, ruling N7) holds decisions about concepts: keep two things apart
+//! or call them one. They share the file, the reason rule and the write path with corrections.
+//!
 //! One entry is one of H3's four verbs (`remove`, `retarget`, `set`, `add`) on the link named by
 //! `key`. An end is `service`, `service:path` or `service:path#symbol`.
 
@@ -40,11 +43,60 @@ pub struct Overrides {
     #[serde(default, deserialize_with = "null_is_empty")]
     #[schemars(length(max = 10000))]
     pub corrections: Vec<Entry>,
+    /// Decisions about concepts (XS-28): keep two things apart or say they are one.
+    // `concepts:` with nothing under it is an empty list.
+    #[serde(
+        default,
+        deserialize_with = "null_is_empty",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    #[schemars(length(max = 10000))]
+    pub concepts: Vec<ConceptEntry>,
 }
 
-fn null_is_empty<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Entry>, D::Error> {
+fn null_is_empty<'de, D, T>(d: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
     Ok(Option::deserialize(d)?.unwrap_or_default())
 }
+
+/// What a person decided about a concept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Decision {
+    /// These are not one concept: don't group them, and don't ask again.
+    KeepSeparate,
+    /// These are one concept: group them, whatever the names say.
+    SameConcept,
+}
+
+impl Decision {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::KeepSeparate => "keep_separate",
+            Self::SameConcept => "same_concept",
+        }
+    }
+}
+
+/// A decision about one concept (XS-28, ruling N7). Later entries for the same concept win.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ConceptEntry {
+    /// The concept's id as the API gives it: a normalised name, or two joined by `~` for a
+    /// proposal to merge.
+    #[schemars(length(min = 1, max = 201))]
+    pub concept: String,
+    pub decision: Decision,
+    /// Why, for the next reader: data only, 1 to 500 characters.
+    #[schemars(length(min = 1, max = 500))]
+    pub reason: String,
+}
+
+/// The longest concept id: two names of 100 characters and the `~` between.
+pub const MAX_CONCEPT: usize = 201;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -246,7 +298,10 @@ impl std::fmt::Display for Invalid {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Parsed {
     pub overrides: Overrides,
+    /// The line of each correction.
     pub lines: Vec<u32>,
+    /// The line of each concept decision.
+    pub concept_lines: Vec<u32>,
 }
 
 /// The JSON Schema of [`Overrides`].
@@ -364,11 +419,34 @@ fn check(i: usize, e: &Entry, line: usize) -> Result<(), Invalid> {
     Ok(())
 }
 
-/// The line of each entry: the `-` lines under the top-level `corrections:` key. A file written
-/// some other way (flow style) puts every entry on the key's line.
-fn entry_lines(text: &str, n: usize) -> Vec<u32> {
+fn check_concept(i: usize, e: &ConceptEntry, line: usize) -> Result<(), Invalid> {
+    let bad = |m: String| {
+        Err(invalid(
+            line,
+            format!("concept decision {}: {m}", i + 1),
+            "compare the entry with cartograph.overrides.schema.json",
+        ))
+    };
+    let n = e.concept.chars().count();
+    if n == 0 || n > MAX_CONCEPT || e.concept.chars().any(char::is_control) {
+        return bad(format!(
+            "concept is {n} characters; it takes 1 to {MAX_CONCEPT}, on one line"
+        ));
+    }
+    let n = e.reason.chars().count();
+    if e.reason.trim().is_empty() || n > MAX_REASON {
+        return bad(format!(
+            "reason is {n} characters; it takes 1 to {MAX_REASON}"
+        ));
+    }
+    Ok(())
+}
+
+/// The line of each entry: the `-` lines under the top-level `key:` (with its colon). A file
+/// written some other way (flow style) puts every entry on the key's line.
+fn entry_lines(text: &str, key: &str, n: usize) -> Vec<u32> {
     let mut lines = text.lines().enumerate();
-    let Some((key, _)) = lines.find(|(_, l)| l.starts_with("corrections:")) else {
+    let Some((key, _)) = lines.find(|(_, l)| l.starts_with(key)) else {
         return vec![1; n];
     };
     let mut dashes = Vec::new();
@@ -435,11 +513,29 @@ pub fn parse(text: &str) -> Result<Parsed, Invalid> {
             "remove corrections that no longer apply",
         ));
     }
-    let lines = entry_lines(text, overrides.corrections.len());
+    if overrides.concepts.len() > MAX_ENTRIES {
+        return Err(invalid(
+            0,
+            format!(
+                "{} concept decisions; the limit is {MAX_ENTRIES}",
+                overrides.concepts.len()
+            ),
+            "remove decisions that no longer apply",
+        ));
+    }
+    let lines = entry_lines(text, "corrections:", overrides.corrections.len());
     for (i, e) in overrides.corrections.iter().enumerate() {
         check(i, e, lines[i] as usize)?;
     }
-    Ok(Parsed { overrides, lines })
+    let concept_lines = entry_lines(text, "concepts:", overrides.concepts.len());
+    for (i, e) in overrides.concepts.iter().enumerate() {
+        check_concept(i, e, concept_lines[i] as usize)?;
+    }
+    Ok(Parsed {
+        overrides,
+        lines,
+        concept_lines,
+    })
 }
 
 /// The text of the file and what it parsed to.
@@ -496,6 +592,39 @@ corrections:
         assert_eq!(p.lines, [5, 8]);
         assert_eq!(p.overrides.corrections[1].action, Action::Retarget);
         assert_eq!(split_end("a:b/c.ts#f"), ("a", Some("b/c.ts"), Some("f")));
+    }
+
+    #[test]
+    fn reads_concept_decisions_beside_corrections() {
+        let text = format!(
+            "{GOOD}concepts:\n  # kept apart\n  - concept: invoice\n    decision: keep_separate\n    reason: billing and tax differ\n  - {{concept: bill~invoice, decision: same_concept, reason: r}}\n"
+        );
+        let p = parse(&text).unwrap();
+        assert_eq!(p.lines, [5, 8]);
+        assert_eq!(p.concept_lines, [18, 21]);
+        assert_eq!(p.overrides.concepts[0].decision, Decision::KeepSeparate);
+        assert_eq!(p.overrides.concepts[1].concept, "bill~invoice");
+        for (text, why) in [
+            (
+                "version: 1\nconcepts:\n  - concept: ''\n    decision: keep_separate\n    reason: r\n",
+                "concept is 0",
+            ),
+            (
+                "version: 1\nconcepts:\n  - concept: a\n    decision: keep_separate\n    reason: ''\n",
+                "reason",
+            ),
+            (
+                "version: 1\nconcepts:\n  - concept: a\n    decision: merge\n    reason: r\n",
+                "decision",
+            ),
+            (
+                "version: 1\nconcepts:\n  - concept: a\n    decision: keep_separate\n    reason: r\n    by: x\n",
+                "unknown field",
+            ),
+        ] {
+            let e = parse(text).unwrap_err();
+            assert!(e.to_string().contains(why), "{text}: {e}");
+        }
     }
 
     #[test]

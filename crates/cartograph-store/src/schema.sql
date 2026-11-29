@@ -721,3 +721,15 @@ CREATE TABLE schema_mismatch (
   PRIMARY KEY (contract_file, template, schema, field)
 ) STRICT, WITHOUT ROWID;
 -- XS-29 schema mismatch (end)
+
+-- XS-28 concepts (begin)
+-- The decisions of the concepts section of cartograph.overrides.yaml, as the last apply read
+-- them (later entries for a concept win): concept is the id the API gives (a normalised name, or
+-- two joined by ~), decision keep_separate or same_concept. A cache of the file, rebuilt with the
+-- corrections. Concepts themselves are not stored: they are grouped from the facts on request.
+CREATE TABLE concept_decision (
+  concept TEXT PRIMARY KEY,
+  decision TEXT NOT NULL,
+  reason TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+-- XS-28 concepts (end)

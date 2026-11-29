@@ -35,7 +35,7 @@ use crate::derive::key;
 use crate::rows::cut;
 
 mod write;
-pub use write::{Diff, Refused, Why, append, remove, unified};
+pub use write::{Diff, Refused, Why, append, append_concept, remove, unified};
 
 /// Bump when what the rows hold changes, so every index rebuilds them.
 const VERSION: &str = "corrections 1";
@@ -153,6 +153,7 @@ pub(crate) fn refresh(conn: &Connection, path: Option<&Path>, tip: i64) -> rusql
         pending = i64::from(blames.iter().any(|b| b.sha.is_none()));
         mode = p.overrides.stale;
         n = apply(conn, p, &blames, tip)?;
+        decisions(conn, &p.overrides.concepts)?;
     } else {
         if let Some((_, Err(e))) = &read {
             tracing::warn!("{} isn't applied: {e}", overrides::FILE_NAME);
@@ -173,7 +174,20 @@ pub(crate) fn refresh(conn: &Connection, path: Option<&Path>, tip: i64) -> rusql
 /// Undoes the last apply and forgets its entries: every link is as the passes wrote it.
 pub fn clear(conn: &Connection) -> rusqlite::Result<()> {
     unapply(conn)?;
+    conn.execute("DELETE FROM concept_decision", [])?;
     conn.execute("DELETE FROM correction", []).map(drop)
+}
+
+/// Keeps the file's concept decisions (XS-28) for the query layer, the latest per concept.
+fn decisions(conn: &Connection, entries: &[overrides::ConceptEntry]) -> rusqlite::Result<()> {
+    conn.execute("DELETE FROM concept_decision", [])?;
+    let mut put = conn.prepare(
+        "INSERT OR REPLACE INTO concept_decision (concept, decision, reason) VALUES (?1, ?2, ?3)",
+    )?;
+    for e in entries {
+        put.execute(params![e.concept, e.decision.as_str(), cut(&e.reason)])?;
+    }
+    Ok(())
 }
 
 /// Puts every link a correction changed back as the passes wrote it, newest change first.

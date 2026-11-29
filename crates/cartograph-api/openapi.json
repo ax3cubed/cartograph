@@ -789,23 +789,48 @@
         "type": "object"
       },
       "Concept": {
+        "description": "A named idea and what carries it in each layer (XS-28). Names are repo text: untrusted, at\nmost 100 characters.",
         "properties": {
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConceptDecisionKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the overrides file says about it, when it says anything."
+          },
           "domain": {
+            "description": "The service most members are in; empty when none is.",
             "type": "string"
           },
           "id": {
+            "description": "The normalised name (`credit-note`), or two joined by `~` for a proposal to merge them.",
             "type": "string"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/ConceptMember"
+            },
+            "type": "array"
           },
           "name": {
             "type": "string"
           },
           "nodes": {
+            "description": "The distinct nodes of the members.",
             "items": {
               "$ref": "#/components/schemas/NodeId"
             },
             "type": "array"
           },
+          "status": {
+            "$ref": "#/components/schemas/ConceptStatus"
+          },
           "summary": {
+            "description": "One line, model-written (AI-21); empty until then.",
             "type": "string"
           }
         },
@@ -814,13 +839,15 @@
           "name",
           "summary",
           "nodes",
-          "domain"
+          "domain",
+          "members",
+          "status"
         ],
         "type": "object"
       },
       "ConceptDecision": {
         "additionalProperties": false,
-        "description": "Pending ruling N7.",
+        "description": "A decision about a concept (XS-28, ruling N7), written to the `concepts:` section of\n`cartograph.overrides.yaml`.",
         "properties": {
           "decision": {
             "$ref": "#/components/schemas/ConceptDecisionKind"
@@ -830,6 +857,7 @@
             "type": "boolean"
           },
           "reason": {
+            "description": "Why, for the next reader: data only, 1 to 500 characters.",
             "type": "string"
           }
         },
@@ -845,6 +873,101 @@
           "same_concept"
         ],
         "type": "string"
+      },
+      "ConceptLayer": {
+        "description": "Where a concept is carried.",
+        "oneOf": [
+          {
+            "const": "contract",
+            "description": "A schema of a spec.",
+            "type": "string"
+          },
+          {
+            "const": "data",
+            "description": "A table.",
+            "type": "string"
+          },
+          {
+            "const": "event",
+            "description": "A topic or queue.",
+            "type": "string"
+          },
+          {
+            "const": "code",
+            "description": "An exported class or type.",
+            "type": "string"
+          },
+          {
+            "const": "docs",
+            "description": "A document.",
+            "type": "string"
+          }
+        ]
+      },
+      "ConceptLevel": {
+        "description": "How a member joined its concept. `overridden` is a decision of the overrides file.",
+        "oneOf": [
+          {
+            "enum": [
+              "overridden"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "exact",
+            "description": "The name is the concept's, as written.",
+            "type": "string"
+          },
+          {
+            "const": "likely",
+            "description": "The name matches after singular, suffix or topic-stem rules, or by field overlap.",
+            "type": "string"
+          }
+        ]
+      },
+      "ConceptMember": {
+        "properties": {
+          "how": {
+            "description": "What the member is, from repo text: `schema Invoice`, `table invoices`. Untrusted.",
+            "type": "string"
+          },
+          "layer": {
+            "$ref": "#/components/schemas/ConceptLayer"
+          },
+          "level": {
+            "$ref": "#/components/schemas/ConceptLevel"
+          },
+          "name": {
+            "description": "The name as written. Untrusted.",
+            "type": "string"
+          },
+          "node": {
+            "$ref": "#/components/schemas/NodeId"
+          }
+        },
+        "required": [
+          "layer",
+          "how",
+          "name",
+          "node",
+          "level"
+        ],
+        "type": "object"
+      },
+      "ConceptStatus": {
+        "oneOf": [
+          {
+            "enum": [
+              "settled"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "needs_decision",
+            "description": "Two near matches that conflict: a decision is asked for.",
+            "type": "string"
+          }
+        ]
       },
       "Confidence": {
         "description": "The server sends `level`; clients never derive it from `score` (ruling R20).",
@@ -8788,9 +8911,9 @@
             "description": "Error"
           }
         },
-        "summary": "Concepts",
+        "summary": "Concepts grouped from schemas, tables, topics, exported types and documents",
         "tags": [
-          "SRV-12"
+          "XS-28"
         ],
         "x-cartograph-kind": "read"
       }
@@ -8910,9 +9033,9 @@
             "description": "Error"
           }
         },
-        "summary": "One concept",
+        "summary": "One concept with its members",
         "tags": [
-          "SRV-12"
+          "XS-28"
         ],
         "x-cartograph-kind": "read"
       }
@@ -9010,7 +9133,7 @@
             "description": "Error"
           }
         },
-        "summary": "Concept decision (pending ruling N7)",
+        "summary": "Decide a concept (dry_run previews): written to the concepts section of the overrides file; returns the diff",
         "tags": [
           "XS-28"
         ],

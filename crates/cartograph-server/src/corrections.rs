@@ -11,10 +11,12 @@ use axum::body::Bytes;
 use axum::extract::{Path as UrlPath, State};
 use axum::response::Response;
 use cartograph_api::types::{
-    Actor, ApiError, Correction, CorrectionRequest, ErrorCode, FileDiff, JobKind,
+    Actor, ApiError, ConceptDecision, ConceptDecisionKind, Correction, CorrectionRequest,
+    ErrorCode, FileDiff, JobKind,
 };
-use cartograph_discovery::overrides::{self, Entry};
+use cartograph_discovery::overrides::{self, ConceptEntry, Decision, Entry, MAX_REASON};
 use cartograph_index::corrections::{self, Why};
+use cartograph_query::Limits;
 use cartograph_store::Index;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -224,6 +226,62 @@ pub async fn delete(
     blocking(move || {
         let done = undo(&app.data_dir, &ws, &id);
         if done.is_ok() {
+            live::start(&app, &ws, JobKind::Sync, Actor::App, false);
+        }
+        reply(done)
+    })
+    .await
+}
+
+/// Checks that the concept exists now and writes the decision to the `concepts:` section of the
+/// override file, the way a correction is written. A decision the file already holds writes
+/// nothing (`applied` is false).
+fn decide_concept(
+    app: &App,
+    ws: &str,
+    id: &str,
+    req: &ConceptDecision,
+) -> Result<FileDiff, ApiError> {
+    let n = req.reason.chars().count();
+    if req.reason.trim().is_empty() || n > MAX_REASON {
+        return Err(fail(
+            ErrorCode::Unprocessable,
+            "the reason can't be used",
+            &format!("it is {n} characters; it takes 1 to {MAX_REASON}"),
+            "say in a sentence why the decision was made",
+        ));
+    }
+    let (file, _) = files(&app.data_dir, ws)?;
+    let store = app.store(ws).map_err(|e| e.to_api())?;
+    let snap = store.snapshot(Limits::default()).map_err(|e| e.to_api())?;
+    snap.concept(id).map_err(|e| e.to_api())?;
+    let entry = ConceptEntry {
+        concept: id.to_owned(),
+        decision: match req.decision {
+            ConceptDecisionKind::KeepSeparate => Decision::KeepSeparate,
+            ConceptDecisionKind::SameConcept => Decision::SameConcept,
+        },
+        reason: req.reason.clone(),
+    };
+    corrections::append_concept(&file, &entry, req.dry_run)
+        .map(file_diff)
+        .map_err(refused)
+}
+
+/// `POST /api/v1/w/{ws}/concepts/{id}/decision` (XS-28, ruling N7): appends the decision, or with
+/// `dry_run` returns the diff it would make. A write starts a sync, which reads the file.
+pub async fn decision(
+    State(app): State<Arc<App>>,
+    UrlPath((ws, id)): UrlPath<(String, String)>,
+    bytes: Bytes,
+) -> Response {
+    let req: ConceptDecision = match body(&bytes) {
+        Ok(r) => r,
+        Err(e) => return e,
+    };
+    blocking(move || {
+        let done = decide_concept(&app, &ws, &id, &req);
+        if done.as_ref().is_ok_and(|d| d.applied) {
             live::start(&app, &ws, JobKind::Sync, Actor::App, false);
         }
         reply(done)
