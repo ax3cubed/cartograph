@@ -1,6 +1,7 @@
--- Index schema, format version 4 (IDX-03; v2 adds the repo's indexed commit, IDX-13; v3 adds lineage
+-- Index schema, format version 5 (IDX-03; v2 adds the repo's indexed commit, IDX-13; v3 adds lineage
 -- across renames, rewrites, structure nodes, derived rows, coverage, layout and search, phase 3; v4
--- adds the cross-service tables, phase 4: one block per item, each marked XS-nn).
+-- adds the cross-service tables, phase 4; v5 adds phase 5's tables: one block per item, each marked
+-- XS-nn).
 -- Every table is STRICT. Everything that changes over time
 -- is an interval [from_seq, to_seq) on the first-parent timeline; to_seq NULL means still open.
 -- No triggers and no views: an index file is untrusted input (board G01).
@@ -579,3 +580,29 @@ CREATE TABLE coverage_row (
   unresolved INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
 -- XS-14 coverage (end)
+
+-- XS-25 symbols (begin)
+-- The definitions and references of each source blob (the `symbols` adapters), one row per blob and
+-- adapter version: payload is the postcard of `cartograph_facts::symbols::FileSymbols`. Like
+-- `blob_ref` it is a cache of a derived pass, not a fact: it is not in the fact hash. Calls are not
+-- stored. A call is resolved on request from the defs, refs and import links at the date asked
+-- for, which is cheaper than intervals for every call of every commit (decision of XS-25; the
+-- ignored remotion test measures both).
+CREATE TABLE symbol_blob (
+  blob BLOB PRIMARY KEY,
+  version TEXT NOT NULL,
+  defs INTEGER NOT NULL,
+  refs INTEGER NOT NULL,
+  payload BLOB NOT NULL
+) STRICT, WITHOUT ROWID;
+-- The reverse index of the names: which blobs define (defs) and call or use (refs) a name, how
+-- many times. Callers of a symbol are found from the blobs that use its name, then resolved.
+CREATE TABLE symbol_name (
+  name TEXT NOT NULL,
+  blob BLOB NOT NULL,
+  defs INTEGER NOT NULL,
+  refs INTEGER NOT NULL,
+  PRIMARY KEY (name, blob)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX symbol_name_blob ON symbol_name (blob);
+-- XS-25 symbols (end)

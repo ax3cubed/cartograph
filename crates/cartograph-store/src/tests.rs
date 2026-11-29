@@ -630,6 +630,42 @@ fn install_removes_the_old_logs_before_the_new_file_takes_the_name() {
     assert_eq!(version(&Index::open_read(&p).unwrap().conn), "new");
 }
 
+/// A format 4 file migrates to the tables `schema.sql` gives a new file (XS-25).
+#[test]
+fn the_v4_to_v5_migration_matches_a_new_file() {
+    let d = tmp();
+    let p = with_format(d.path(), FORMAT_VERSION, MIN_READER_VERSION);
+    let shape = |c: &Connection| -> Vec<(String, String)> {
+        let mut st = c
+            .prepare("SELECT name, sql FROM sqlite_schema WHERE name LIKE 'symbol_%' ORDER BY name")
+            .unwrap();
+        st.query_map([], |r| {
+            let sql: String = r.get(1)?;
+            Ok((
+                r.get(0)?,
+                sql.chars().filter(|c| !c.is_whitespace()).collect(),
+            ))
+        })
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+    };
+    let want = shape(&Connection::open(&p).unwrap());
+    assert_eq!(want.len(), 3, "two tables and an index");
+    Connection::open(&p)
+        .unwrap()
+        .execute_batch(&format!(
+            "{} UPDATE meta SET value = 4 WHERE key = 'format_version'; PRAGMA user_version = 4;",
+            migrate::UNDO_V5
+        ))
+        .unwrap();
+    assert!(shape(&Connection::open(&p).unwrap()).is_empty());
+    assert_eq!(Index::open_read(&p).unwrap().state, State::NeedsMigrate);
+    let lock = writer::WriterLock::try_acquire(d.path()).unwrap().unwrap();
+    assert!(migrate::migrate(&lock, &p).unwrap());
+    assert_eq!(shape(&Connection::open(&p).unwrap()), want);
+}
+
 /// A format 3 file migrates to the columns `schema.sql` gives a new file (XS-01).
 #[test]
 fn the_v3_to_v4_migration_matches_a_new_file() {
@@ -654,7 +690,8 @@ fn the_v3_to_v4_migration_matches_a_new_file() {
     Connection::open(&p)
         .unwrap()
         .execute_batch(&format!(
-            "{} UPDATE meta SET value = 3 WHERE key = 'format_version'; PRAGMA user_version = 3;",
+            "{} {} UPDATE meta SET value = 3 WHERE key = 'format_version'; PRAGMA user_version = 3;",
+            migrate::UNDO_V5,
             migrate::UNDO_V4
         ))
         .unwrap();

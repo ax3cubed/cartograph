@@ -42,7 +42,32 @@ pub const MIGRATIONS: &[Step] = &[
     (2, V3),
     // v4 adds phase 4's cross-service tables; each item's SQL is its own block in `V4`.
     (3, V4),
+    // v5 adds phase 5's tables; each item's SQL is its own block in `V5`.
+    (4, V5),
 ];
+
+/// Takes a current file back to format 4 (test support): each item's undo is its own block, in the
+/// reverse order of `V5`.
+#[doc(hidden)]
+// One item's block so far; each phase-5 item adds its own, and then the concat is needed.
+#[allow(clippy::useless_concat)]
+pub const UNDO_V5: &str = concat!(
+    // ---- XS-25 symbols: begin ----
+    "DROP TABLE symbol_name; DROP TABLE symbol_blob;\n",
+    // ---- XS-25 symbols: end ----
+);
+
+/// The tables format 5 adds, as `schema.sql` declares them; one delimited block per phase-5 item.
+#[allow(clippy::useless_concat)] // as UNDO_V5
+const V5: &str = concat!(
+    // ---- XS-25 symbols: begin ----
+    "CREATE TABLE symbol_blob (blob BLOB PRIMARY KEY, version TEXT NOT NULL,
+       defs INTEGER NOT NULL, refs INTEGER NOT NULL, payload BLOB NOT NULL) STRICT, WITHOUT ROWID;
+     CREATE TABLE symbol_name (name TEXT NOT NULL, blob BLOB NOT NULL, defs INTEGER NOT NULL,
+       refs INTEGER NOT NULL, PRIMARY KEY (name, blob)) STRICT, WITHOUT ROWID;
+     CREATE INDEX symbol_name_blob ON symbol_name (blob);\n",
+    // ---- XS-25 symbols: end ----
+);
 
 /// Takes a current file back to format 3 (test support): each item's undo is its own block, in the
 /// reverse order of `V4`.
@@ -100,10 +125,10 @@ pub const UNDO_V4: &str = concat!(
     // ---- XS-23 owners: end ----
 );
 
-/// Takes a current file back to format 2: format 4's additions, then format 3's.
+/// Takes a current file back to format 2: format 5's additions, then format 4's, then format 3's.
 #[doc(hidden)]
 pub fn undo_to_v2() -> String {
-    format!("{UNDO_V4} {UNDO_V3}")
+    format!("{UNDO_V5} {UNDO_V4} {UNDO_V3}")
 }
 
 /// The tables and columns format 4 adds, as `schema.sql` declares them; one delimited block per
