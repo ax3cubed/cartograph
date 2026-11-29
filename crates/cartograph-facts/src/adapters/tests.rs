@@ -80,7 +80,7 @@ fn the_builtin_adapters_load() {
     want.dedup();
     assert_eq!(names, want);
     // They are not compiled until a blob needs them, so this is where a bad query is found.
-    for (manifest, queries) in BUILTIN.iter().chain(REFS) {
+    for (manifest, queries) in BUILTIN.iter().chain(REFS).chain(SYMBOLS) {
         Adapter::load(manifest, queries).unwrap();
     }
 }

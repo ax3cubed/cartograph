@@ -1,0 +1,16 @@
+---
+source: crates/cartograph-facts/src/symbols/tests.rs
+expression: "render(\"svc/orders.py\",\nr#\"from .store import save, load as fetch\nimport os\n\ndef create(o):\n    save(o)\n    return fetch(o.id)\n\ndef _private():\n    os.getcwd()\n\nclass Service:\n    def handle(self, o):\n        create(o)\n        self.audit(o)\n\n    def audit(self, o):\n        pass\n\"#)"
+---
+def create(). function create container=- exported=true @4:0-6:22
+def _private(). function _private container=- exported=false @8:0-9:15
+def Service# class Service container=- exported=true @11:0-17:12
+def Service#handle(). method handle container=Service exported=true @12:4-14:21
+def Service#audit(). method audit container=Service exported=true @16:4-17:12
+ref Call audit recv=self local=- spec=- @14:8
+ref Call create recv=- local=- spec=- @13:8
+ref Call fetch recv=- local=- spec=- @6:11
+ref Call getcwd recv=os local=- spec=- @9:4
+ref Import load recv=- local=fetch spec=.store @1:25
+ref Call save recv=- local=- spec=- @5:4
+ref Import save recv=- local=- spec=.store @1:19

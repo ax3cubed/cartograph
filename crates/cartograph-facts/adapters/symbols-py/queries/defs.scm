@@ -1,0 +1,13 @@
+; Python (XS-25): a name is exported unless it starts with an underscore.
+((module (function_definition name: (identifier) @symbol.def.name) @symbol.def)
+  (#set! kind "function"))
+((module (function_definition name: (identifier) @symbol.def.name) @symbol.def)
+  (#match? @symbol.def.name "^[^_]") (#set! kind "function") (#set! exported "true"))
+((module (class_definition name: (identifier) @symbol.def.name) @symbol.def)
+  (#set! kind "class"))
+((module (class_definition name: (identifier) @symbol.def.name) @symbol.def)
+  (#match? @symbol.def.name "^[^_]") (#set! kind "class") (#set! exported "true"))
+((class_definition name: (identifier) @symbol.def.container body: (block (function_definition name: (identifier) @symbol.def.name) @symbol.def))
+  (#set! kind "method"))
+((class_definition name: (identifier) @symbol.def.container body: (block (function_definition name: (identifier) @symbol.def.name) @symbol.def))
+  (#match? @symbol.def.name "^[^_]") (#set! kind "method") (#set! exported "true"))

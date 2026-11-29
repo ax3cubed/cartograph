@@ -1,0 +1,15 @@
+---
+source: crates/cartograph-facts/src/symbols/tests.rs
+expression: "render(\"web/app.js\",\nr#\"const { load } = require(\"./load\");\nfunction boot() { load(); init.start(); }\nconst init = function () {};\nmodule.exports = { boot };\nexport default class App { static make() { return new App(); } render() { boot(); } }\n\"#)"
+---
+def boot(). function boot container=- exported=false @2:0-2:41
+def init(). function init container=- exported=false @3:6-3:27
+def App# class App container=- exported=true @5:15-5:85
+def App#make(). method make container=App exported=true @5:27-5:62
+def App#render(). method render container=App exported=true @5:63-5:83
+ref New App recv=- local=- spec=- @5:50
+ref Call boot recv=- local=- spec=- @5:74
+ref Call load recv=- local=- spec=- @2:18
+ref Import load recv=- local=load spec=./load @1:8
+ref Call require recv=- local=- spec=- @1:17
+ref Call start recv=init local=- spec=- @2:26

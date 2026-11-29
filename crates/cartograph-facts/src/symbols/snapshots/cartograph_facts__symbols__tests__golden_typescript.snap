@@ -1,0 +1,25 @@
+---
+source: crates/cartograph-facts/src/symbols/tests.rs
+expression: "render(\"orders/src/service.ts\", SERVICE)"
+---
+def OrderService# class OrderService container=- exported=true @5:7-16:1
+def OrderService#create(). method create container=OrderService exported=true @6:2-12:3
+def OrderService#persist(). method persist container=OrderService exported=true @13:2-15:3
+def cancel(). function cancel container=- exported=true @18:7-21:1
+def helper(). function helper container=- exported=false @23:0-25:1
+def store(). function store container=- exported=false @27:0-29:1
+ref Import * recv=- local=audit spec=./audit @2:12
+ref Type Order recv=- local=- spec=- @6:22
+ref Type Order recv=- local=- spec=- @13:27
+ref Type Order recv=- local=- spec=- @27:18
+ref Import Order recv=- local=- spec=./validate @1:19
+ref Call helper recv=- local=- spec=- @19:2
+ref Call notify recv=- local=- spec=- @10:4
+ref Call notify recv=- local=- spec=- @24:2
+ref Import notify recv=- local=- spec=./events @3:9
+ref Call persist recv=this local=- spec=- @8:21
+ref Call record recv=audit local=- spec=- @9:4
+ref Call record recv=audit local=- spec=- @20:2
+ref Call store recv=- local=- spec=- @14:11
+ref Call validate recv=- local=- spec=- @7:4
+ref Import validate recv=- local=- spec=./validate @1:9
