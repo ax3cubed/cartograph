@@ -563,6 +563,13 @@ struct End {
     generation: Option<u64>,
 }
 
+/// A snapshot, its freshness and its workspace, held by a caller for several calls.
+pub(crate) struct Pin<'a, 's> {
+    pub snap: &'a Snapshot<'s>,
+    pub fresh: Freshness,
+    pub ws: &'a str,
+}
+
 /// The tools of one workspace: the one that holds the process's working folder.
 pub struct Tools {
     data: PathBuf,
@@ -617,6 +624,22 @@ impl Tools {
 
     /// Calls tool `name` with `args`, validated against its input schema first.
     pub fn call(&self, name: &str, args: Value, progress: Progress<'_>) -> Output {
+        self.call_in(name, args, progress, None)
+    }
+
+    /// One of the five reading tools on a snapshot the caller holds (AI-02): every call of a turn
+    /// sees one index version, and nothing here can write or sync.
+    pub(crate) fn call_pinned(&self, pin: &Pin<'_, '_>, name: &str, args: Value) -> Output {
+        self.call_in(name, args, None, Some(pin))
+    }
+
+    fn call_in(
+        &self,
+        name: &str,
+        args: Value,
+        progress: Progress<'_>,
+        pin: Option<&Pin<'_, '_>>,
+    ) -> Output {
         let args = if args.is_null() { json!({}) } else { args };
         macro_rules! parse {
             ($t:ty) => {
@@ -634,11 +657,11 @@ impl Tools {
         }
         match name {
             "status" => self.status(parse!(StatusArgs)),
-            "find" => self.find(parse!(FindArgs)),
-            "describe" => self.describe(parse!(DescribeArgs)),
-            "neighbors" => self.neighbors(parse!(NeighborsArgs)),
-            "path" => self.path(parse!(PathArgs)),
-            "impact" => self.impact(parse!(ImpactArgs)),
+            "find" => self.find(parse!(FindArgs), pin),
+            "describe" => self.describe(parse!(DescribeArgs), pin),
+            "neighbors" => self.neighbors(parse!(NeighborsArgs), pin),
+            "path" => self.path(parse!(PathArgs), pin),
+            "impact" => self.impact(parse!(ImpactArgs), pin),
             "sync" => self.sync(parse!(SyncArgs), progress),
             "correct" => self.correct(parse!(CorrectArgs)),
             _ => Output::error(
@@ -653,8 +676,14 @@ impl Tools {
     /// index is behind (D1).
     fn read<T>(
         &self,
+        pin: Option<&Pin<'_, '_>>,
         f: impl FnOnce(&Snapshot<'_>) -> Result<T, QueryError>,
     ) -> Result<(Freshness, T), Output> {
+        // A caller that holds one snapshot for a whole turn (Ask) reads on it, and never syncs.
+        if let Some(p) = pin {
+            let data = f(p.snap).map_err(|e| Output::query(&e))?;
+            return Ok((p.fresh.clone(), data));
+        }
         let ws = self.workspace_id().ok_or_else(no_workspace)?;
         let store = self.open(&ws).map_err(|e| Output::query(&e))?;
         let snap = store
@@ -706,7 +735,7 @@ impl Tools {
                 render_status,
             );
         };
-        match self.read(|s| s.workspace_summary(&ws)) {
+        match self.read(None, |s| s.workspace_summary(&ws)) {
             Ok((fresh, mut w)) => {
                 if let Ok((reg, _)) = cartograph_discovery::Registry::load(&self.data)
                     && let Some(e) = reg.workspaces.iter().find(|e| e.id == ws)
@@ -731,7 +760,7 @@ impl Tools {
         }
     }
 
-    fn find(&self, a: FindArgs) -> Output {
+    fn find(&self, a: FindArgs, pin: Option<&Pin<'_, '_>>) -> Output {
         let page = match page(a.limit, a.cursor.as_deref()) {
             Ok(p) => p,
             Err(o) => return o,
@@ -749,7 +778,7 @@ impl Tools {
             }
             Err(e) => return Output::query(&e),
         };
-        match self.read(|s| s.search(&q)) {
+        match self.read(pin, |s| s.search(&q)) {
             Ok((fresh, mut r)) => {
                 let full = r.results.len() == page.offset + page.limit;
                 r.results = r.results.into_iter().skip(page.offset).collect();
@@ -760,7 +789,7 @@ impl Tools {
         }
     }
 
-    fn describe(&self, a: DescribeArgs) -> Output {
+    fn describe(&self, a: DescribeArgs, pin: Option<&Pin<'_, '_>>) -> Output {
         let at = match parse_at(a.at.as_deref()) {
             Ok(at) => at,
             Err(o) => return o,
@@ -769,7 +798,7 @@ impl Tools {
             .include
             .as_deref()
             .is_some_and(|i| i.contains(&Include::UntrustedText));
-        let got = self.read(|s| {
+        let got = self.read(pin, |s| {
             let detail = s.node_detail(&a.node, &at)?;
             let lineage = if detail.node.kind == NodeKind::Workspace {
                 Vec::new()
@@ -823,7 +852,7 @@ impl Tools {
         }
     }
 
-    fn neighbors(&self, a: NeighborsArgs) -> Output {
+    fn neighbors(&self, a: NeighborsArgs, pin: Option<&Pin<'_, '_>>) -> Output {
         let (page, at) = match page(a.limit, a.cursor.as_deref())
             .and_then(|p| Ok((p, parse_at(a.at.as_deref())?)))
         {
@@ -855,7 +884,7 @@ impl Tools {
             },
             env: a.env,
         };
-        let got = self.read(|s| {
+        let got = self.read(pin, |s| {
             let p = s.neighborhood(&a.node, &q, &at, page)?;
             let rows = p
                 .rows
@@ -880,13 +909,13 @@ impl Tools {
         }
     }
 
-    fn path(&self, a: PathArgs) -> Output {
+    fn path(&self, a: PathArgs, pin: Option<&Pin<'_, '_>>) -> Output {
         let at = match parse_at(a.at.as_deref()) {
             Ok(at) => at,
             Err(o) => return o,
         };
         let hops = usize::from(a.max_hops.unwrap_or(12));
-        let got = self.read(|s| {
+        let got = self.read(pin, |s| {
             let paths = s.path(&a.from, &a.to, hops, &at)?;
             let mut ids: Vec<&str> = Vec::new();
             for p in &paths {
@@ -917,7 +946,7 @@ impl Tools {
         }
     }
 
-    fn impact(&self, a: ImpactArgs) -> Output {
+    fn impact(&self, a: ImpactArgs, pin: Option<&Pin<'_, '_>>) -> Output {
         let page = match page(a.limit, a.cursor.as_deref()) {
             Ok(p) => p,
             Err(o) => return o,
@@ -932,14 +961,14 @@ impl Tools {
             Err(e) => return Output::query(&e),
         };
         // Paths made safe, a ref or the working tree turned into the files it changes (XS-21).
-        let Some(ws) = self.workspace_id() else {
+        let Some(ws) = pin.map(|p| p.ws.to_owned()).or_else(|| self.workspace_id()) else {
             return no_workspace();
         };
         let input = match crate::impact::resolve(&self.data, &ws, input) {
             Ok(i) => i,
             Err(e) => return Output::query(&e),
         };
-        let got = self.read(|s| impact_page(s, &input, page));
+        let got = self.read(pin, |s| impact_page(s, &input, page));
         match got {
             Ok((fresh, (d, next))) => {
                 finish(&fresh, d, Some("/affected"), page, next, render_impact)
@@ -1011,7 +1040,7 @@ impl Tools {
         }
         let ws = ws.expect("checked above");
         if a.dry_run == Some(true) {
-            return match self.read(|_| Ok(())) {
+            return match self.read(None, |_| Ok(())) {
                 Ok((fresh, ())) => finish(
                     &fresh,
                     SyncData {
@@ -1047,7 +1076,7 @@ impl Tools {
         let (job, p) = self.job(&run.job.id).expect("this process started it");
         let done = run.done.load(std::sync::atomic::Ordering::Acquire);
         let fresh = self
-            .read(|_| Ok(()))
+            .read(None, |_| Ok(()))
             .map(|(f, ())| f)
             .unwrap_or_else(|_| none_fresh());
         finish(
@@ -1164,7 +1193,7 @@ impl Tools {
                 "say why the link is wrong",
             );
         }
-        let (fresh, ()) = match self.read(|_| Ok(())) {
+        let (fresh, ()) = match self.read(None, |_| Ok(())) {
             Ok(r) => r,
             Err(o) => return o,
         };
