@@ -94,12 +94,12 @@ impl EntryFilter {
 }
 
 /// One entrypoint live at a step.
-struct Row {
-    uid: String,
-    kind: EntrypointKind,
-    node: i64,
+pub(crate) struct Row {
+    pub uid: String,
+    pub kind: EntrypointKind,
+    pub node: i64,
     service: Option<i64>,
-    name: String,
+    pub name: String,
     key: String,
     stored: Option<i64>,
 }
@@ -119,7 +119,7 @@ const LIVE: &str = "EXISTS (SELECT 1 FROM interval i WHERE i.link = l.id AND i.f
                       AND (i.to_seq IS NULL OR i.to_seq > ?1))";
 
 /// What `node` reaches at `seq` over edges that hold in the environments `env` selects (0: all).
-fn reached(g: &Adjacency, node: u32, seq: u32, env: u32) -> Reached {
+pub(crate) fn reached(g: &Adjacency, node: u32, seq: u32, env: u32) -> Reached {
     bfs(g.row.len(), node, |n, push| {
         for e in g.out(n) {
             if e.live(seq) && (env == 0 || e.envs == 0 || e.envs & env != 0) {
@@ -151,7 +151,7 @@ impl Snapshot<'_> {
         Ok(out)
     }
 
-    fn entry_rows(&self, seq: i64, uid: Option<&str>) -> Result<Vec<Row>, QueryError> {
+    pub(crate) fn entry_rows(&self, seq: i64, uid: Option<&str>) -> Result<Vec<Row>, QueryError> {
         let rows: Vec<Row> = self
             .conn()
             .prepare_cached(

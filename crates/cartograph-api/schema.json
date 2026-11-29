@@ -533,9 +533,85 @@
       ],
       "type": "object"
     },
+    "CommitContractVersion": {
+      "properties": {
+        "breaking_count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "changes": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "contract": {
+          "type": "string"
+        },
+        "n": {
+          "description": "The version's number within its contract, from 1.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract",
+        "title",
+        "n",
+        "changes",
+        "breaking_count",
+        "summary"
+      ],
+      "type": "object"
+    },
+    "CommitFile": {
+      "description": "One file a commit touched. Lines come from the stored hunks; a file with none (binary, over\nthe size cap, or indexed before hunks were kept) says `counted: false` and counts 0.",
+      "properties": {
+        "added": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "change": {
+          "$ref": "#/definitions/FileChange"
+        },
+        "counted": {
+          "type": "boolean"
+        },
+        "file": {
+          "$ref": "#/definitions/NodeId"
+        },
+        "path": {
+          "type": "string"
+        },
+        "removed": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "file",
+        "path",
+        "change",
+        "added",
+        "removed",
+        "counted"
+      ],
+      "type": "object"
+    },
     "CommitImpact": {
+      "description": "`GET …/commits/{sha}/impact` (XS-21): what one commit did to the links, the entrypoints, the\ncontracts and the files, and where it sits on its first-parent line.",
       "properties": {
         "added_links": {
+          "description": "Links that opened at this commit (valid_from).",
           "items": {
             "$ref": "#/definitions/Link"
           },
@@ -549,32 +625,97 @@
           "type": "array"
         },
         "commit": {
-          "$ref": "#/definitions/Commit"
+          "allOf": [
+            {
+              "$ref": "#/definitions/Commit"
+            }
+          ],
+          "description": "The message and author are repo text: untrusted, shown as plain text."
+        },
+        "contracts": {
+          "description": "Contract versions created at this commit.",
+          "items": {
+            "$ref": "#/definitions/CommitContractVersion"
+          },
+          "type": "array"
+        },
+        "cross_service": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/CrossServiceCounts"
+            }
+          ],
+          "description": "How many of those join two services."
+        },
+        "entrypoints": {
+          "description": "Entrypoints whose reach differs from the commit's first parent, largest change first.",
+          "items": {
+            "$ref": "#/definitions/EntrypointReachDelta"
+          },
+          "type": "array"
+        },
+        "files": {
+          "description": "Files the commit touched, with line counts from its hunks.",
+          "items": {
+            "$ref": "#/definitions/CommitFile"
+          },
+          "type": "array"
         },
         "next": {
+          "description": "The commit after it; none at the tip.",
           "type": [
             "string",
             "null"
           ]
         },
+        "overlay": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/OverlayPosition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set when the commit belongs to an open branch overlay instead of the indexed branch."
+        },
+        "overlay_links": {
+          "description": "Links an overlay commit opened and closed, by path (an overlay holds no nodes).",
+          "items": {
+            "$ref": "#/definitions/PathLinkChange"
+          },
+          "type": "array"
+        },
         "prev": {
+          "description": "The commit before this one on its repo's first-parent line (on an overlay: the step before,\nor the merge base for the first).",
           "type": [
             "string",
             "null"
           ]
         },
         "removed_links": {
+          "description": "Links that closed at it (valid_to).",
           "items": {
             "$ref": "#/definitions/Link"
           },
           "type": "array"
+        },
+        "truncated": {
+          "description": "A cap (files listed, entrypoints listed, the walk) cut one of the lists.",
+          "type": "boolean"
         }
       },
       "required": [
         "commit",
         "added_links",
         "removed_links",
-        "affected"
+        "cross_service",
+        "entrypoints",
+        "contracts",
+        "files",
+        "overlay_links",
+        "affected",
+        "truncated"
       ],
       "type": "object"
     },
@@ -1232,6 +1373,25 @@
       ],
       "type": "object"
     },
+    "CrossServiceCounts": {
+      "properties": {
+        "added": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "removed": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "added",
+        "removed"
+      ],
+      "type": "object"
+    },
     "Density": {
       "enum": [
         "comfortable",
@@ -1506,6 +1666,56 @@
           "type": "string"
         }
       ]
+    },
+    "EntrypointReachDelta": {
+      "description": "An entrypoint whose reach (what it reaches over live links) differs across a commit.",
+      "properties": {
+        "after": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "before": {
+          "description": "Nodes reached at the first parent, and at the commit.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "gained": {
+          "description": "Nodes reached now and not before, and the other way round.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/EntrypointKind"
+        },
+        "label": {
+          "type": "string"
+        },
+        "lost": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "node": {
+          "$ref": "#/definitions/NodeId"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "label",
+        "node",
+        "before",
+        "after",
+        "gained",
+        "lost"
+      ],
+      "type": "object"
     },
     "Environment": {
       "properties": {
@@ -1820,6 +2030,14 @@
         "symbol"
       ],
       "type": "object"
+    },
+    "FileChange": {
+      "enum": [
+        "added",
+        "modified",
+        "deleted"
+      ],
+      "type": "string"
     },
     "FileDiff": {
       "description": "What a write to a committed file did, or would do.",
@@ -2292,6 +2510,13 @@
           },
           "type": "array"
         },
+        "routes": {
+          "description": "The way each affected node is reached, nearest first within a level: at most 1,000 per\nlevel, so a longer list has a path for its first 1,000 only.",
+          "items": {
+            "$ref": "#/definitions/ImpactRoute"
+          },
+          "type": "array"
+        },
         "services": {
           "description": "The services the affected nodes belong to.",
           "items": {
@@ -2302,6 +2527,13 @@
         "truncated": {
           "description": "A resource cap (50k visited nodes, depth 12, 5 s) stopped the walk.",
           "type": "boolean"
+        },
+        "unmatched": {
+          "description": "Changed paths that name no indexed file (new or untracked files, ignored ones): the first\n50. Nothing depends on them yet.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -2310,7 +2542,33 @@
         "likely",
         "guessed",
         "services",
+        "routes",
+        "unmatched",
         "truncated"
+      ],
+      "type": "object"
+    },
+    "ImpactRoute": {
+      "description": "The chain of links from a changed node to an affected one.",
+      "properties": {
+        "level": {
+          "$ref": "#/definitions/ConfidenceLevel"
+        },
+        "node": {
+          "$ref": "#/definitions/NodeId"
+        },
+        "path": {
+          "description": "The changed node first, then each dependent on the way, the affected node last.",
+          "items": {
+            "$ref": "#/definitions/NodeId"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "node",
+        "level",
+        "path"
       ],
       "type": "object"
     },
@@ -3468,6 +3726,38 @@
         }
       ]
     },
+    "OverlayPosition": {
+      "description": "Where a commit sits on a branch overlay.",
+      "properties": {
+        "base": {
+          "description": "The merge base's sha.",
+          "type": "string"
+        },
+        "n": {
+          "description": "1 for the first commit after the merge base.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reference": {
+          "description": "The ref the overlay was made for. Untrusted text.",
+          "type": "string"
+        },
+        "steps": {
+          "description": "Commits the overlay holds.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "reference",
+        "n",
+        "steps",
+        "base"
+      ],
+      "type": "object"
+    },
     "Owner": {
       "properties": {
         "id": {
@@ -3525,6 +3815,32 @@
           "type": "string"
         }
       ]
+    },
+    "PathLinkChange": {
+      "description": "A link between two paths that an overlay commit opens or closes.",
+      "properties": {
+        "dst": {
+          "type": "string"
+        },
+        "kind": {
+          "description": "`import` or `package`.",
+          "type": "string"
+        },
+        "opened": {
+          "description": "True when the change opens it, false when it closes it.",
+          "type": "boolean"
+        },
+        "src": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "src",
+        "dst",
+        "opened"
+      ],
+      "type": "object"
     },
     "PathResult": {
       "properties": {
@@ -5644,6 +5960,12 @@
     "Commit": {
       "$ref": "#/definitions/Commit"
     },
+    "CommitContractVersion": {
+      "$ref": "#/definitions/CommitContractVersion"
+    },
+    "CommitFile": {
+      "$ref": "#/definitions/CommitFile"
+    },
     "CommitImpact": {
       "$ref": "#/definitions/CommitImpact"
     },
@@ -5689,6 +6011,9 @@
     "CreatedWorkspace": {
       "$ref": "#/definitions/CreatedWorkspace"
     },
+    "CrossServiceCounts": {
+      "$ref": "#/definitions/CrossServiceCounts"
+    },
     "DiscoverRequest": {
       "$ref": "#/definitions/DiscoverRequest"
     },
@@ -5704,6 +6029,9 @@
     "EntrypointDetail": {
       "$ref": "#/definitions/EntrypointDetail"
     },
+    "EntrypointReachDelta": {
+      "$ref": "#/definitions/EntrypointReachDelta"
+    },
     "Environment": {
       "$ref": "#/definitions/Environment"
     },
@@ -5712,6 +6040,9 @@
     },
     "ExtractorInfo": {
       "$ref": "#/definitions/ExtractorInfo"
+    },
+    "FileChange": {
+      "$ref": "#/definitions/FileChange"
     },
     "FileDiff": {
       "$ref": "#/definitions/FileDiff"
@@ -5742,6 +6073,9 @@
     },
     "ImpactResult": {
       "$ref": "#/definitions/ImpactResult"
+    },
+    "ImpactRoute": {
+      "$ref": "#/definitions/ImpactRoute"
     },
     "IndexRun": {
       "$ref": "#/definitions/IndexRun"
@@ -5782,8 +6116,14 @@
     "NodeDetail": {
       "$ref": "#/definitions/NodeDetail"
     },
+    "OverlayPosition": {
+      "$ref": "#/definitions/OverlayPosition"
+    },
     "Owner": {
       "$ref": "#/definitions/Owner"
+    },
+    "PathLinkChange": {
+      "$ref": "#/definitions/PathLinkChange"
     },
     "PathResult": {
       "$ref": "#/definitions/PathResult"
@@ -5900,6 +6240,8 @@
     "AgentStatus",
     "AskCommand",
     "Commit",
+    "CommitContractVersion",
+    "CommitFile",
     "CommitImpact",
     "CommitSymbols",
     "Concept",
@@ -5915,14 +6257,17 @@
     "CoverageRow",
     "CreateWorkspace",
     "CreatedWorkspace",
+    "CrossServiceCounts",
     "DiscoverRequest",
     "Discovery",
     "Entrypoint",
     "EntrypointCounts",
     "EntrypointDetail",
+    "EntrypointReachDelta",
     "Environment",
     "ErrorBody",
     "ExtractorInfo",
+    "FileChange",
     "FileDiff",
     "FileHunks",
     "Freshness",
@@ -5933,6 +6278,7 @@
     "HunkStatus",
     "ImpactRequest",
     "ImpactResult",
+    "ImpactRoute",
     "IndexRun",
     "IndexingSettings",
     "Job",
@@ -5946,7 +6292,9 @@
     "Meta",
     "Node",
     "NodeDetail",
+    "OverlayPosition",
     "Owner",
+    "PathLinkChange",
     "PathResult",
     "Prefs",
     "Privacy",

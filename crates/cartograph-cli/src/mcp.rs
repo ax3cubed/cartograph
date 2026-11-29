@@ -95,24 +95,37 @@ fn print(o: cartograph_server::mcp::Output, format: Format) -> Result<(), Report
     Ok(())
 }
 
-/// `cartograph impact <ref>`: a commit range on the indexed branch (`A..B`, `A..`) is the files
-/// changed after A. A branch or the working tree is refused by name until branch overlays land
-/// (IDX-24, phase 5).
-pub fn impact(
-    reference: Option<&str>,
-    working_tree: bool,
-    format: Format,
-    dir: &Path,
-) -> Result<(), Report> {
-    let args = match (reference, working_tree) {
-        (_, true) => json!({"working_tree": true}),
-        (Some(r), false) => match r.split_once("..") {
+/// What `cartograph impact` was asked about.
+pub struct ImpactOpts {
+    pub reference: Option<String>,
+    pub working_tree: bool,
+    pub since: Option<String>,
+    pub paths: Vec<String>,
+    pub limit: Option<u32>,
+    pub cursor: Option<String>,
+}
+
+/// `cartograph impact`: a ref (a branch gets an overlay on its base, IDX-24; a commit range
+/// `A..` or `A..HEAD` is the files changed after A), the working tree, `--since`, or `--path`s.
+/// All of it goes through the `impact` tool, so the answer is the one the app and an agent get.
+pub fn impact(o: ImpactOpts, format: Format, dir: &Path) -> Result<(), Report> {
+    let mut args = match (o.reference.as_deref(), o.working_tree, o.since) {
+        (_, true, _) => json!({"working_tree": true}),
+        (_, _, Some(since)) => json!({"since": since}),
+        (Some(r), false, None) => match r.split_once("..") {
             Some((since, "")) | Some((since, "HEAD")) if !since.is_empty() => {
-                json!({"since": since, "limit": 200})
+                json!({"since": since})
             }
             _ => json!({"ref": r}),
         },
-        (None, false) => json!({}),
+        (None, false, None) if !o.paths.is_empty() => json!({"paths": o.paths}),
+        (None, false, None) => json!({}),
     };
+    if let Some(l) = o.limit {
+        args["limit"] = json!(l);
+    }
+    if let Some(c) = o.cursor {
+        args["cursor"] = json!(c);
+    }
     print(tools(dir)?.call("impact", args, None), format)
 }

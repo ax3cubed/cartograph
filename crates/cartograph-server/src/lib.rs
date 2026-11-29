@@ -16,6 +16,7 @@ mod adapters;
 pub mod agents;
 mod corrections;
 mod guard;
+mod impact;
 mod live;
 pub mod mcp;
 mod reads;

@@ -17,7 +17,7 @@ Commands:
   open      Serve the app on 127.0.0.1 and open it in the browser
   mcp       Run the MCP server over stdio
   tool      Run one MCP tool and print its JSON result
-  impact    What a branch, a commit range or your uncommitted changes would affect
+  impact    What a branch, a commit range, some paths or your uncommitted changes would affect
   check     Fail on stale corrections or broken architecture rules
   ask       Ask the map a question
   agents    Write MCP config for the coding agents on this machine

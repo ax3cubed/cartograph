@@ -373,10 +373,22 @@ async fn impact_get(
         Ok(x) => x,
         Err(e) => return e,
     };
-    read(app, ws, move |s| {
-        s.impact(&ImpactInput::Nodes(vec![node]), &at)
-    })
-    .await
+    let input = match resolved(&app, &ws, ImpactInput::Nodes(vec![node])).await {
+        Ok(i) => i,
+        Err(e) => return e,
+    };
+    read(app, ws, move |s| s.impact(&input, &at)).await
+}
+
+/// The input with its paths made safe and a ref or the working tree turned into files (XS-21),
+/// off the async threads: a ref may make an overlay, which reads git and writes the index.
+async fn resolved(app: &Arc<App>, ws: &str, input: ImpactInput) -> Result<ImpactInput, Response> {
+    let (data, ws) = (app.data_dir.clone(), ws.to_owned());
+    match tokio::task::spawn_blocking(move || crate::impact::resolve(&data, &ws, input)).await {
+        Ok(Ok(i)) => Ok(i),
+        Ok(Err(e)) => Err(bad(e)),
+        Err(_) => Err(bad(QueryError::Internal)),
+    }
 }
 
 /// The request's one input, checked: exactly one of paths, ref, working_tree or since.
@@ -416,6 +428,10 @@ async fn impact_post(
     let input = match impact_input(req) {
         Ok(i) => i,
         Err(e) => return bad(e),
+    };
+    let input = match resolved(&app, &ws, input).await {
+        Ok(i) => i,
+        Err(e) => return e,
     };
     read(app, ws, move |s| s.impact(&input, &At::Now)).await
 }

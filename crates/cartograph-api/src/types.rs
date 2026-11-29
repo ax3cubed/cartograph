@@ -836,15 +836,113 @@ pub struct SearchResults {
     pub near: Option<SearchResult>,
 }
 
+/// `GET …/commits/{sha}/impact` (XS-21): what one commit did to the links, the entrypoints, the
+/// contracts and the files, and where it sits on its first-parent line.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct CommitImpact {
+    /// The message and author are repo text: untrusted, shown as plain text.
     pub commit: Commit,
+    /// The commit before this one on its repo's first-parent line (on an overlay: the step before,
+    /// or the merge base for the first).
     pub prev: Option<String>,
+    /// The commit after it; none at the tip.
     pub next: Option<String>,
+    /// Set when the commit belongs to an open branch overlay instead of the indexed branch.
+    pub overlay: Option<OverlayPosition>,
+    /// Links that opened at this commit (valid_from).
     pub added_links: Vec<Link>,
+    /// Links that closed at it (valid_to).
     pub removed_links: Vec<Link>,
+    /// How many of those join two services.
+    pub cross_service: CrossServiceCounts,
+    /// Entrypoints whose reach differs from the commit's first parent, largest change first.
+    pub entrypoints: Vec<EntrypointReachDelta>,
+    /// Contract versions created at this commit.
+    pub contracts: Vec<CommitContractVersion>,
+    /// Files the commit touched, with line counts from its hunks.
+    pub files: Vec<CommitFile>,
+    /// Links an overlay commit opened and closed, by path (an overlay holds no nodes).
+    pub overlay_links: Vec<PathLinkChange>,
     /// Node ids that depend, directly or not, on what the commit touched.
     pub affected: Vec<NodeId>,
+    /// A cap (files listed, entrypoints listed, the walk) cut one of the lists.
+    pub truncated: bool,
+}
+
+/// Where a commit sits on a branch overlay.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct OverlayPosition {
+    /// The ref the overlay was made for. Untrusted text.
+    pub reference: String,
+    /// 1 for the first commit after the merge base.
+    pub n: u32,
+    /// Commits the overlay holds.
+    pub steps: u32,
+    /// The merge base's sha.
+    pub base: String,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, JsonSchema)]
+pub struct CrossServiceCounts {
+    pub added: u32,
+    pub removed: u32,
+}
+
+/// An entrypoint whose reach (what it reaches over live links) differs across a commit.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct EntrypointReachDelta {
+    pub id: String,
+    pub kind: EntrypointKind,
+    pub label: String,
+    pub node: NodeId,
+    /// Nodes reached at the first parent, and at the commit.
+    pub before: u32,
+    pub after: u32,
+    /// Nodes reached now and not before, and the other way round.
+    pub gained: u32,
+    pub lost: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct CommitContractVersion {
+    pub contract: String,
+    pub title: String,
+    /// The version's number within its contract, from 1.
+    pub n: u32,
+    pub changes: u32,
+    pub breaking_count: u32,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FileChange {
+    Added,
+    Modified,
+    Deleted,
+}
+
+/// One file a commit touched. Lines come from the stored hunks; a file with none (binary, over
+/// the size cap, or indexed before hunks were kept) says `counted: false` and counts 0.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct CommitFile {
+    pub file: NodeId,
+    pub path: String,
+    pub change: FileChange,
+    pub added: u32,
+    pub removed: u32,
+    pub counted: bool,
+}
+
+/// A link between two paths that an overlay commit opens or closes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PathLinkChange {
+    /// `import` or `package`.
+    pub kind: String,
+    pub src: String,
+    pub dst: String,
+    /// True when the change opens it, false when it closes it.
+    pub opened: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
@@ -909,8 +1007,23 @@ pub struct ImpactResult {
     pub guessed: Vec<NodeId>,
     /// The services the affected nodes belong to.
     pub services: Vec<NodeId>,
+    /// The way each affected node is reached, nearest first within a level: at most 1,000 per
+    /// level, so a longer list has a path for its first 1,000 only.
+    pub routes: Vec<ImpactRoute>,
+    /// Changed paths that name no indexed file (new or untracked files, ignored ones): the first
+    /// 50. Nothing depends on them yet.
+    pub unmatched: Vec<String>,
     /// A resource cap (50k visited nodes, depth 12, 5 s) stopped the walk.
     pub truncated: bool,
+}
+
+/// The chain of links from a changed node to an affected one.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct ImpactRoute {
+    pub node: NodeId,
+    pub level: ConfidenceLevel,
+    /// The changed node first, then each dependent on the way, the affected node last.
+    pub path: Vec<NodeId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
