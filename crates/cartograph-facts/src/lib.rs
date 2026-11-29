@@ -6,6 +6,7 @@ pub mod fs;
 pub mod lang;
 pub mod replay;
 pub mod schema;
+pub mod scip;
 pub mod symbols;
 
 pub use cache::FactCache;

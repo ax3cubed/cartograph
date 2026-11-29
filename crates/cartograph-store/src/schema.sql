@@ -667,3 +667,57 @@ CREATE TABLE overlay_interval (
 ) STRICT;
 CREATE INDEX overlay_interval_branch ON overlay_interval (branch, from_n);
 -- IDX-24 branch overlays (end)
+
+-- XS-27 scip (begin)
+-- Where each SCIP symbol is defined: one row per definition occurrence in an imported document, with
+-- the blob the document was attached to. The occurrences themselves are `fact` rows of the extractor
+-- `scip:<tool>`; this is their reverse index, so a reference finds its definition. Like
+-- `symbol_blob` it is derived and not in the fact hash; importing a blob again replaces its rows.
+CREATE TABLE scip_def (
+  symbol TEXT NOT NULL,
+  blob BLOB NOT NULL,
+  line INTEGER NOT NULL,
+  col INTEGER NOT NULL,
+  PRIMARY KEY (symbol, blob, line, col)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX scip_def_blob ON scip_def (blob);
+-- XS-27 scip (end)
+
+-- XS-29 schema mismatch (begin)
+-- Where a handler's declared response type disagrees with the spec's response schema, at the last
+-- run. schema_check has one row per operation that was checked, keyed by the contract file and the
+-- operation's template (operation ids are rebuilt with the contracts): spec_hash is the contract's
+-- latest canonical spec hash, handler_blob the handler file's blob, and inputs the hash of those
+-- two, the blobs of its consuming calls, the blobs of the files `deps` (a JSON array of file ids)
+-- gave its types, and the readers' version, so a row is rebuilt only when one of them changed. file is the handler's file,
+-- route its binding's template, symbol the handler function (untrusted text), line its first line. schema_mismatch has a row per finding: kind is
+-- removed (the handler still returns a field the spec's history removed), extra (a field the spec
+-- never had) or missing (a required field the handler lacks); field is the dotted path from the
+-- response schema; callers is a JSON array of {file, line, symbol} that read a removed field on the
+-- typed response of the operation's client call. Rows are untrusted text (F8).
+CREATE TABLE schema_check (
+  contract_file INTEGER NOT NULL REFERENCES file (id),
+  template TEXT NOT NULL,
+  spec_hash BLOB NOT NULL,
+  handler_blob BLOB NOT NULL,
+  inputs BLOB NOT NULL,
+  deps TEXT NOT NULL,
+  file INTEGER NOT NULL REFERENCES file (id),
+  route TEXT NOT NULL,
+  symbol TEXT NOT NULL,
+  line INTEGER NOT NULL,
+  PRIMARY KEY (contract_file, template)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX schema_check_file ON schema_check (file, route);
+CREATE TABLE schema_mismatch (
+  contract_file INTEGER NOT NULL REFERENCES file (id),
+  template TEXT NOT NULL,
+  schema TEXT NOT NULL,
+  field TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  level TEXT NOT NULL,
+  detail TEXT NOT NULL,
+  callers TEXT NOT NULL,
+  PRIMARY KEY (contract_file, template, schema, field)
+) STRICT, WITHOUT ROWID;
+-- XS-29 schema mismatch (end)

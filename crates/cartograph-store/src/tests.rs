@@ -211,12 +211,14 @@ fn quick_check_runs_once_per_file() {
     Connection::open(&p)
         .unwrap()
         .execute_batch(
-            "CREATE TABLE IF NOT EXISTS pad (x); PRAGMA wal_checkpoint(TRUNCATE);
+            "CREATE TABLE IF NOT EXISTS pad (x); INSERT INTO pad VALUES (zeroblob(9000));
+             PRAGMA wal_checkpoint(TRUNCATE);
              PRAGMA journal_mode = DELETE;",
         )
         .unwrap();
     drop(Index::open_read(&p).unwrap());
-    // Damage the last page in place, the same inode: this process already checked the file, so
+    // Damage the last page in place (the pad's overflow page: a data page, not part of the schema,
+    // which grows past one page as phase 5 adds tables), the same inode: this process already checked the file, so
     // the next connection doesn't read every page again.
     let mut bytes = std::fs::read(&p).unwrap();
     let n = bytes.len();
@@ -239,7 +241,8 @@ fn a_writer_s_deferred_check_still_finds_damage() {
     Connection::open(&p)
         .unwrap()
         .execute_batch(
-            "CREATE TABLE IF NOT EXISTS pad (x); PRAGMA wal_checkpoint(TRUNCATE);
+            "CREATE TABLE IF NOT EXISTS pad (x); INSERT INTO pad VALUES (zeroblob(9000));
+             PRAGMA wal_checkpoint(TRUNCATE);
              PRAGMA journal_mode = DELETE;",
         )
         .unwrap();

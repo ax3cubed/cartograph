@@ -1,0 +1,14 @@
+---
+source: crates/cartograph-query/tests/touched.rs
+expression: render(&r)
+---
+app/src/consts.ts [Mapped]
+  @@ -1,1 +1,1 @@ 
+app/src/lib.ts [Mapped]
+  @@ -2,5 +2,2 @@ a(). b().
+  @@ -10,1 +7,1 @@ c().
+  a Modified +2 -2
+  b Removed +0 -2
+  c Modified +1 -1
+unknown 0; touched SymbolTotals { symbols: 3, files: 1, services: 1 }; total SymbolTotals { symbols: 4, files: 2, services: 1 }
+reach main app/src/main.ts Exact depth 1

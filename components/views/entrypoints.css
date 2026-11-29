@@ -1,5 +1,5 @@
 /* ep-: entrypoints board */
-.ep-cols { grid-template-columns: minmax(0, 1.4fr) 150px 110px 120px; }
+.ep-cols { grid-template-columns: minmax(0, 1.4fr) 150px 110px 120px 130px; }
 .ep-label { display: flex; align-items: center; gap: 8px; }
 .ep-label .view-method { width: 44px; flex: none; }
 .ep-svc { display: flex; align-items: center; gap: 8px; }

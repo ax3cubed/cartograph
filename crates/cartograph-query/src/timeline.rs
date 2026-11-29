@@ -92,7 +92,10 @@ impl Snapshot<'_> {
     }
 
     /// A sha (or a prefix of one) on the indexed timeline; a date or `now` is refused.
-    fn commit_at(&self, sha: &str) -> Result<cartograph_api::types::CommitRef, QueryError> {
+    pub(crate) fn commit_at(
+        &self,
+        sha: &str,
+    ) -> Result<cartograph_api::types::CommitRef, QueryError> {
         match At::parse(sha)? {
             at @ At::Sha(_) => self.resolve_at(&at),
             _ => Err(QueryError::bad(

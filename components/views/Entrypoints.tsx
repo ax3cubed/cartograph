@@ -67,6 +67,7 @@ export default function Entrypoints() {
             <span role="columnheader">Entrypoint</span><span role="columnheader">Service</span>
             <span role="columnheader" aria-sort={sortOf("consumers")}><button type="button" className="view-sort" onClick={() => flip("consumers")}>Consumers{mark("consumers")}</button></span>
             <span role="columnheader" aria-sort={sortOf("reach")}><button type="button" className="view-sort" onClick={() => flip("reach")}>Files reached{mark("reach")}</button></span>
+            <span role="columnheader">Schema mismatch</span>
           </>}
           render={(e) => (
             <>
@@ -74,6 +75,7 @@ export default function Entrypoints() {
               <Cell className="ep-svc">{e.service ? names(e.service) : ""}</Cell>
               <Cell className={e.consumers ? "" : "view-warn"}>{e.consumers || "0 · none"}</Cell>
               <Cell>{e.reach}</Cell>
+              <Cell className={e.schema_mismatch ? "view-warn" : "view-muted"}>{e.schema_mismatch ? plural(e.schema_mismatch, "field") : "–"}</Cell>
             </>
           )} />
         <KeyHint t="traces the entrypoint on the map." />
@@ -87,6 +89,7 @@ function Detail({ ws, e, names }: { ws: string | undefined; e: Entrypoint; names
   const detail = d && d.entrypoint.id === e.id ? d : undefined;
   const consumers = detail?.consumers ?? [];
   const reach = detail?.reach;
+  const mismatches = detail?.mismatches ?? [];
   return (
     <>
       <AsideTop map={e.node} back={BACK}><Link className="btn view-btn" href={mapHref(e.node, BACK, "trace")}>Trace on the map</Link></AsideTop>
@@ -109,6 +112,23 @@ function Detail({ ws, e, names }: { ws: string | undefined; e: Entrypoint; names
           </div>
         ))}
       </div>
+      {mismatches.length > 0 && (
+        <div>
+          <span className="view-k">Schema mismatch · {mismatches.length}</span>
+          {mismatches.map((m) => (
+            <div key={`${m.schema}.${m.field}`} className="ep-con">
+              <span className="ep-con-t">
+                <b className="view-mono">{m.schema}.{m.field}</b>
+                <span className="view-muted">{m.detail}</span>
+                {m.callers.length > 0 && (
+                  <span className="view-sub">Still read by {m.callers.map((c, i) => <span key={`${c.node}:${c.line}`}>{i > 0 && ", "}<NodeLink id={c.node} back={BACK} label={`${c.symbol || names(c.node)}:${c.line}`} /></span>)}</span>
+                )}
+              </span>
+              <span className="view-chips"><Chip tone={m.kind === "removed" ? "warn" : "acc"}>{m.kind === "removed" ? "Removed" : m.kind === "missing" ? "Missing" : "Extra"}</Chip><Chip tone={levelTone(m.level)}>{levelLabel(m.level)}</Chip></span>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="view-slab">
         <span className="view-k">Reaches</span>
         {reach ? (

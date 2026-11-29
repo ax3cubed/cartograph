@@ -61,6 +61,10 @@ bstr = { version = "1.12.0", default-features = false, features = ["std"] }
 rustc-hash = "2.1.3"
 oxc_resolver = "=11.24.3"
 postcard = { version = "=1.2.0", default-features = false, features = ["use-std"] }
+# XS-27: SCIP import and export. The scip crate ships its protobuf code pre-generated (no protoc, no
+# build script); protobuf is its one dependency, used here for streaming decode by document.
+scip = "=0.10.0"
+protobuf = "=3.7.2"
 # Discovery (IDX-10, IDX-11): the committed cartograph.yaml and ~/.cartograph/registry.toml.
 # serde_norway is a maintained fork of the archived serde_yaml on a maintained libyaml port
 # (serde_yaml_ng pulls the unmaintained unsafe-libyaml, RUSTSEC-2024-0449); it bounds alias expansion.

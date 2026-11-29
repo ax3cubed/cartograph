@@ -68,7 +68,7 @@ fn parse_id(id: &str) -> Option<(i64, String)> {
     (!d.is_empty() && d.len() <= 512).then_some((file, d))
 }
 
-fn kind_of(k: DefKind) -> SymbolKind {
+pub(crate) fn kind_of(k: DefKind) -> SymbolKind {
     match k {
         DefKind::Function => SymbolKind::Function,
         DefKind::Method => SymbolKind::Method,
@@ -77,7 +77,7 @@ fn kind_of(k: DefKind) -> SymbolKind {
     }
 }
 
-fn level_of(l: Level) -> ConfidenceLevel {
+pub(crate) fn level_of(l: Level) -> ConfidenceLevel {
     match l {
         Level::Exact => ConfidenceLevel::Exact,
         Level::Likely => ConfidenceLevel::Likely,
@@ -86,15 +86,15 @@ fn level_of(l: Level) -> ConfidenceLevel {
 }
 
 /// The index as the resolver's world at one step: each file read once per request.
-struct Loader<'a, 's> {
-    snap: &'a Snapshot<'s>,
-    seq: i64,
+pub(crate) struct Loader<'a, 's> {
+    pub(crate) snap: &'a Snapshot<'s>,
+    pub(crate) seq: i64,
     files: RefCell<HashMap<i64, Option<Rc<FileCtx>>>>,
     edges: RefCell<HashMap<i64, Rc<Vec<Edge>>>>,
 }
 
 impl<'a, 's> Loader<'a, 's> {
-    fn new(snap: &'a Snapshot<'s>, seq: i64) -> Self {
+    pub(crate) fn new(snap: &'a Snapshot<'s>, seq: i64) -> Self {
         Self {
             snap,
             seq,
@@ -183,12 +183,13 @@ impl<'a, 's> Loader<'a, 's> {
             .collect()
     }
 
-    /// The calls a file makes, resolved once.
-    fn edges(&self, f: &FileCtx) -> Rc<Vec<Edge>> {
+    /// The calls a file makes, resolved once. A call a SCIP index names the definition of (XS-27)
+    /// is exact, whatever the tree-sitter resolution said.
+    pub(crate) fn edges(&self, f: &FileCtx) -> Rc<Vec<Edge>> {
         if let Some(e) = self.edges.borrow().get(&f.id) {
             return e.clone();
         }
-        let e = Rc::new(edges_of(self, f));
+        let e = Rc::new(crate::scip::upgrade(self, f, edges_of(self, f)));
         self.edges.borrow_mut().insert(f.id, e.clone());
         e
     }
@@ -220,15 +221,15 @@ impl World for Loader<'_, '_> {
 }
 
 /// Who calls what, for a set of symbols of one file.
-struct Calls {
-    callers: BTreeMap<SymId, Vec<Edge>>,
+pub(crate) struct Calls {
+    pub(crate) callers: BTreeMap<SymId, Vec<Edge>>,
     callees: BTreeMap<SymId, Vec<Edge>>,
-    truncated: bool,
+    pub(crate) truncated: bool,
 }
 
 impl Loader<'_, '_> {
     /// The calls into and out of `targets` (symbols of `file`).
-    fn calls(&self, file: &FileCtx, targets: &[SymId]) -> Result<Calls, QueryError> {
+    pub(crate) fn calls(&self, file: &FileCtx, targets: &[SymId]) -> Result<Calls, QueryError> {
         let mine: BTreeSet<&SymId> = targets.iter().collect();
         let mut callees: BTreeMap<SymId, Vec<Edge>> = BTreeMap::new();
         for e in self.edges(file).iter() {
@@ -358,7 +359,7 @@ fn group(
     Ok((out, hidden.len() as u32))
 }
 
-fn file_row(snap: &Snapshot<'_>, file: i64) -> Result<i64, QueryError> {
+pub(crate) fn file_row(snap: &Snapshot<'_>, file: i64) -> Result<i64, QueryError> {
     Ok(snap
         .conn()
         .prepare_cached("SELECT id FROM node WHERE file = ?1 AND kind = 'file'")?
@@ -379,7 +380,7 @@ impl Snapshot<'_> {
     }
 
     /// The service (or repo) a file's symbols are named under, and the file's first path.
-    fn moniker_of(&self, ctx: &FileCtx, descriptor: &str) -> Result<String, QueryError> {
+    pub(crate) fn naming(&self, ctx: &FileCtx) -> Result<(String, String), QueryError> {
         let c = self.conn();
         let package: Option<String> = match ctx.package {
             Some(p) => c
@@ -400,6 +401,11 @@ impl Snapshot<'_> {
         let first: String = c
             .prepare_cached("SELECT path FROM file_path WHERE file = ?1 ORDER BY from_seq LIMIT 1")?
             .query_row([ctx.id], |r| r.get(0))?;
+        Ok((package, first))
+    }
+
+    fn moniker_of(&self, ctx: &FileCtx, descriptor: &str) -> Result<String, QueryError> {
+        let (package, first) = self.naming(ctx)?;
         Ok(moniker(
             manager(&ctx.path),
             &package,

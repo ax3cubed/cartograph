@@ -23,15 +23,30 @@ impl FactCache {
                 .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
         }
         let conn = Connection::open(path)?;
-        conn.execute_batch(&format!(
+        conn.busy_timeout(std::time::Duration::from_millis(5000))?;
+        let setup = format!(
             "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA trusted_schema = OFF;
              PRAGMA application_id = {APPLICATION_ID};
              CREATE TABLE IF NOT EXISTS fact (
                blob BLOB NOT NULL, extractor TEXT NOT NULL, version TEXT NOT NULL, payload BLOB NOT NULL,
                PRIMARY KEY (blob, extractor, version)
              ) STRICT, WITHOUT ROWID;"
-        ))?;
-        conn.busy_timeout(std::time::Duration::from_millis(5000))?;
+        );
+        // Several syncs opening a new cache at once race on the WAL switch and the CREATE. SQLite
+        // returns SQLITE_BUSY there without calling the busy handler (it would deadlock), so retry.
+        // ponytail: fixed 50 x 20 ms back-off, enough for a handful of concurrent first opens.
+        let mut tries = 0;
+        loop {
+            match conn.execute_batch(&setup) {
+                Err(rusqlite::Error::SqliteFailure(e, _))
+                    if e.code == rusqlite::ErrorCode::DatabaseBusy && tries < 50 =>
+                {
+                    tries += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                r => break r?,
+            }
+        }
         Ok(Self { conn })
     }
 

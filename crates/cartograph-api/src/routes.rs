@@ -121,6 +121,7 @@ pub fn routes() -> Vec<Route> {
         r("GET", w!("/commits"), R, READ, None, Json(s::<Vec<Commit>>), "SRV-10", "Commits, paged"),
         r("GET", w!("/commits/{sha}"), R, &[], None, Json(s::<Commit>), "SRV-10", "One commit"),
         r("GET", w!("/commits/{sha}/impact"), R, &[], None, Json(s::<CommitImpact>), "XS-21", "Commit impact with prev and next"),
+        r("GET", w!("/commits/{sha}/symbols"), R, &[], None, Json(s::<CommitSymbols>), "XS-26", "The symbols a commit's hunks touch, and what calls them"),
         r("GET", w!("/commits/{sha}/impact/markdown"), R, &[], None, Text, "SRV-12", "A commit's impact as the Markdown `cartograph impact` prints"),
         r("GET", w!("/timeline/density"), R, &["bin", "from", "to"], None, Json(s::<TimelineDensity>), "SRV-10", "Commit and link density bins"),
         r("GET", w!("/timeline/markers"), R, &["from", "to"], None, Json(s::<Vec<TimelineMarker>>), "SRV-10", "Renames and rewrites"),

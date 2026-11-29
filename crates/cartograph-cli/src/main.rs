@@ -15,6 +15,7 @@ mod link;
 mod mcp;
 mod output;
 mod schedule;
+mod scip;
 mod status;
 mod sync;
 mod verify;
@@ -88,6 +89,39 @@ impl Dir {
             .or(self.dir_flag)
             .unwrap_or_else(|| PathBuf::from("."))
     }
+}
+
+#[derive(Subcommand)]
+enum ScipCommand {
+    /// Attach a SCIP index (from scip-typescript, scip-go and others) to the repo's files.
+    Import {
+        /// The index.scip an indexer wrote.
+        file: PathBuf,
+        /// The repo of the workspace the documents belong to.
+        #[arg(long)]
+        repo: String,
+        /// The commit whose tree the paths are looked up in [default: the indexed HEAD].
+        #[arg(long)]
+        commit: Option<String>,
+        /// The folder to work on [default: the current folder].
+        #[arg(long = "dir", value_name = "DIR")]
+        dir: Option<PathBuf>,
+    },
+    /// Write the map's symbols and calls as a SCIP index.
+    Export {
+        /// The repo of the workspace to export.
+        #[arg(long)]
+        repo: String,
+        /// A commit, a date or now [default: now].
+        #[arg(long)]
+        at: Option<String>,
+        /// Where to write the index.
+        #[arg(short, long, value_name = "FILE")]
+        out: PathBuf,
+        /// The folder to work on [default: the current folder].
+        #[arg(long = "dir", value_name = "DIR")]
+        dir: Option<PathBuf>,
+    },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -334,6 +368,11 @@ enum Command {
         all: bool,
     },
 
+    /// Import a SCIP index into the map, or export the map as one (XS-27).
+    // Hidden: help lists the seventeen commands of the spec's section 4, and these two aren't in it.
+    #[command(hide = true, subcommand)]
+    Scip(ScipCommand),
+
     /// Print where Cartograph keeps its data (B1).
     #[command(hide = true)]
     Paths,
@@ -506,6 +545,30 @@ fn run(cli: Cli, out: &Out, name: &str) -> Result<(), Report> {
             dir,
             update_baseline,
         } => check::run(out, &named(&g, dir.or_cwd()), update_baseline)?,
+        Command::Scip(ScipCommand::Import {
+            file,
+            repo,
+            commit,
+            dir,
+        }) => scip::import(
+            out,
+            &named(&g, dir.unwrap_or_else(|| PathBuf::from("."))),
+            &file,
+            &repo,
+            commit.as_deref(),
+        )?,
+        Command::Scip(ScipCommand::Export {
+            repo,
+            at,
+            out: file,
+            dir,
+        }) => scip::export(
+            out,
+            &named(&g, dir.unwrap_or_else(|| PathBuf::from("."))),
+            &repo,
+            at.as_deref(),
+            &file,
+        )?,
         Command::Doctor { dir, fix } => doctor::run(out, &named(&g, dir.or_cwd()), fix)?,
         _ => return Err(not_built(name)),
     }
