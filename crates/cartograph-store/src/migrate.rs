@@ -46,17 +46,18 @@ pub const MIGRATIONS: &[Step] = &[
     (4, V5),
 ];
 
-/// Takes a current file back to format 4 (test support): each item's undo is its own block, in the
-/// reverse order of `V5`.
+/// Takes a format 5 file back to format 4 (test support): each item's undo is its own block, in
+/// the reverse order of `V5`.
 #[doc(hidden)]
 pub const UNDO_V5: &str = concat!(
+    // ---- IDX-24 branch overlays: begin ----
+    "DROP TABLE overlay_interval; DROP TABLE overlay_commit; DROP TABLE branch;\n",
+    // ---- IDX-24 branch overlays: end ----
     // ---- IDX-29 hunks: begin ----
-    "DROP TABLE hunk;
-",
+    "DROP TABLE hunk;\n",
     // ---- IDX-29 hunks: end ----
     // ---- XS-25 symbols: begin ----
-    "DROP TABLE symbol_name; DROP TABLE symbol_blob;
-",
+    "DROP TABLE symbol_name; DROP TABLE symbol_blob;\n",
     // ---- XS-25 symbols: end ----
 );
 
@@ -67,16 +68,26 @@ const V5: &str = concat!(
        defs INTEGER NOT NULL, refs INTEGER NOT NULL, payload BLOB NOT NULL) STRICT, WITHOUT ROWID;
      CREATE TABLE symbol_name (name TEXT NOT NULL, blob BLOB NOT NULL, defs INTEGER NOT NULL,
        refs INTEGER NOT NULL, PRIMARY KEY (name, blob)) STRICT, WITHOUT ROWID;
-     CREATE INDEX symbol_name_blob ON symbol_name (blob);
-",
+     CREATE INDEX symbol_name_blob ON symbol_name (blob);\n",
     // ---- XS-25 symbols: end ----
     // ---- IDX-29 hunks: begin ----
     "CREATE TABLE hunk (seq INTEGER NOT NULL, file_id INTEGER NOT NULL REFERENCES file (id),
        old_start INTEGER NOT NULL, old_len INTEGER NOT NULL, new_start INTEGER NOT NULL,
        new_len INTEGER NOT NULL, PRIMARY KEY (seq, file_id, new_start, old_start))
-       STRICT, WITHOUT ROWID;
-",
+       STRICT, WITHOUT ROWID;\n",
     // ---- IDX-29 hunks: end ----
+    // ---- IDX-24 branch overlays: begin ----
+    "CREATE TABLE branch (id INTEGER PRIMARY KEY, repo INTEGER NOT NULL REFERENCES repo (id),
+       ref TEXT NOT NULL, head BLOB NOT NULL, base BLOB NOT NULL, base_seq INTEGER NOT NULL,
+       steps INTEGER NOT NULL, used INTEGER NOT NULL, UNIQUE (repo, ref)) STRICT;
+     CREATE TABLE overlay_commit (branch INTEGER NOT NULL REFERENCES branch (id),
+       n INTEGER NOT NULL, sha BLOB NOT NULL, time INTEGER NOT NULL, author TEXT NOT NULL,
+       summary TEXT NOT NULL, PRIMARY KEY (branch, n)) STRICT, WITHOUT ROWID;
+     CREATE TABLE overlay_interval (branch INTEGER NOT NULL REFERENCES branch (id),
+       kind TEXT NOT NULL, src TEXT NOT NULL, dst TEXT NOT NULL, link INTEGER REFERENCES link (id),
+       mask INTEGER NOT NULL, from_n INTEGER NOT NULL, to_n INTEGER) STRICT;
+     CREATE INDEX overlay_interval_branch ON overlay_interval (branch, from_n);\n",
+    // ---- IDX-24 branch overlays: end ----
 );
 
 /// Takes a format 4 file back to format 3 (test support): each item's undo is its own block, in the

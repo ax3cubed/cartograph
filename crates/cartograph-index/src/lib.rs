@@ -16,6 +16,7 @@ pub mod hunks;
 pub mod ifaces;
 pub mod layout;
 pub mod links;
+pub mod overlay;
 pub mod owners;
 mod rows;
 pub mod rules;
@@ -24,6 +25,7 @@ pub mod symbols;
 pub mod sync;
 mod tables;
 pub mod timeline;
+pub mod worktree;
 
 use std::path::Path;
 

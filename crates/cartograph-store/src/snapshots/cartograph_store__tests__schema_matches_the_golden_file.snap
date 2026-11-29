@@ -23,6 +23,17 @@ CREATE TABLE blob_ref (
   version TEXT NOT NULL,
   payload BLOB NOT NULL
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE branch (
+  id INTEGER PRIMARY KEY,
+  repo INTEGER NOT NULL REFERENCES repo (id),
+  ref TEXT NOT NULL,
+  head BLOB NOT NULL,
+  base BLOB NOT NULL,
+  base_seq INTEGER NOT NULL,
+  steps INTEGER NOT NULL,
+  used INTEGER NOT NULL,
+  UNIQUE (repo, ref)
+) STRICT;
 CREATE TABLE channel_edge (
   broker TEXT NOT NULL,
   name TEXT NOT NULL,
@@ -313,6 +324,25 @@ CREATE TABLE operation (
   from_seq INTEGER NOT NULL,
   to_seq INTEGER
 ) STRICT;
+CREATE TABLE overlay_commit (
+  branch INTEGER NOT NULL REFERENCES branch (id),
+  n INTEGER NOT NULL,
+  sha BLOB NOT NULL,
+  time INTEGER NOT NULL,
+  author TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  PRIMARY KEY (branch, n)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE overlay_interval (
+  branch INTEGER NOT NULL REFERENCES branch (id),
+  kind TEXT NOT NULL,
+  src TEXT NOT NULL,
+  dst TEXT NOT NULL,
+  link INTEGER REFERENCES link (id),
+  mask INTEGER NOT NULL,
+  from_n INTEGER NOT NULL,
+  to_n INTEGER
+) STRICT;
 CREATE TABLE ownership (
   file INTEGER NOT NULL REFERENCES file (id),
   owner TEXT NOT NULL,
@@ -440,6 +470,7 @@ CREATE INDEX node_service ON node (service);
 CREATE INDEX node_span_node ON node_span (node);
 CREATE INDEX note_seq ON note (seq);
 CREATE INDEX operation_contract ON operation (contract);
+CREATE INDEX overlay_interval_branch ON overlay_interval (branch, from_n);
 CREATE INDEX ownership_file ON ownership (file, from_seq);
 CREATE INDEX ownership_owner ON ownership (owner);
 CREATE INDEX symbol_name_blob ON symbol_name (blob);

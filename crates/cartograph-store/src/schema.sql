@@ -622,3 +622,48 @@ CREATE TABLE hunk (
   PRIMARY KEY (seq, file_id, new_start, old_start)
 ) STRICT, WITHOUT ROWID;
 -- IDX-29 hunks (end)
+
+-- IDX-24 branch overlays (begin)
+-- A branch overlay is what a ref's first-parent commits after its merge base with the indexed
+-- branch change in the import and package links, so "main as of base_seq plus the overlay" is the
+-- links of a from-scratch index of the ref's head. base is the merge base's sha and base_seq its
+-- step on the timeline; head is the commit the overlay covers and steps how many commits lie
+-- between. ref is untrusted text, as the user gave it. used is a counter, bumped on every use; the
+-- smallest is evicted past 20 overlays per repo. The rows are a cache: deleting any is safe, and
+-- the next request makes them again.
+CREATE TABLE branch (
+  id INTEGER PRIMARY KEY,
+  repo INTEGER NOT NULL REFERENCES repo (id),
+  ref TEXT NOT NULL,
+  head BLOB NOT NULL,
+  base BLOB NOT NULL,
+  base_seq INTEGER NOT NULL,
+  steps INTEGER NOT NULL,
+  used INTEGER NOT NULL,
+  UNIQUE (repo, ref)
+) STRICT;
+-- The overlay's own steps: n counts from 1 along the ref's first-parent chain after the base.
+CREATE TABLE overlay_commit (
+  branch INTEGER NOT NULL REFERENCES branch (id),
+  n INTEGER NOT NULL,
+  sha BLOB NOT NULL,
+  time INTEGER NOT NULL,
+  author TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  PRIMARY KEY (branch, n)
+) STRICT, WITHOUT ROWID;
+-- A link (kind import or package, between two tracked paths, `dir/` for a Go package folder) over
+-- the overlay's steps: mask 0 opens it during [from_n, to_n) (to_n NULL: through the head); mask 1
+-- hides a link main has at base_seq (link is its id) during [from_n, to_n). Step 0 is the base.
+CREATE TABLE overlay_interval (
+  branch INTEGER NOT NULL REFERENCES branch (id),
+  kind TEXT NOT NULL,
+  src TEXT NOT NULL,
+  dst TEXT NOT NULL,
+  link INTEGER REFERENCES link (id),
+  mask INTEGER NOT NULL,
+  from_n INTEGER NOT NULL,
+  to_n INTEGER
+) STRICT;
+CREATE INDEX overlay_interval_branch ON overlay_interval (branch, from_n);
+-- IDX-24 branch overlays (end)

@@ -342,7 +342,7 @@ pub fn migrate_if_needed(ws: &Workspace) -> Result<Upgrade, SyncError> {
 }
 
 /// Takes the writer lock (IDX-13), polling every 50 ms when `wait`.
-fn acquire(ws: &Workspace, wait: bool) -> Result<Option<WriterLock>, SyncError> {
+pub(crate) fn acquire(ws: &Workspace, wait: bool) -> Result<Option<WriterLock>, SyncError> {
     loop {
         match WriterLock::try_acquire(&ws.dir).map_err(io(&ws.lock_path()))? {
             None if wait => std::thread::sleep(Duration::from_millis(50)),
@@ -538,12 +538,15 @@ struct Part {
     base: usize,
 }
 
-fn oid(bytes: &[u8]) -> Option<ObjectId> {
+pub(crate) fn oid(bytes: &[u8]) -> Option<ObjectId> {
     ObjectId::try_from(bytes).ok()
 }
 
 /// The commits of `tip`'s first-parent chain.
-fn first_parent_chain(repo: &Repo, tip: ObjectId) -> Result<HashSet<ObjectId>, GitError> {
+pub(crate) fn first_parent_chain(
+    repo: &Repo,
+    tip: ObjectId,
+) -> Result<HashSet<ObjectId>, GitError> {
     let obj = |e: Box<dyn std::error::Error + Send + Sync>| GitError::Object(e);
     let mut out = HashSet::new();
     for info in repo
@@ -1121,6 +1124,13 @@ fn round_on(
     s.derived.counts += d.counts;
     s.derived.search_rows += d.search_rows;
     s.derived.layouts += d.layouts;
+    // Overlays whose ref is gone or merged are dropped (IDX-24): one row lookup when there are none.
+    let branch_tips: Vec<(i64, &Repo, ObjectId)> = parts
+        .iter()
+        .zip(&ids)
+        .map(|(p, id)| (*id, &p.repo, p.tip))
+        .collect();
+    crate::overlay::reconcile(conn, &branch_tips)?;
     batches.finish(conn)?;
     if let Ok(Some(body)) = snapshot_body.join() {
         put_snapshot(ws, &hash.to_string(), seq, &body);
@@ -1309,6 +1319,25 @@ fn take_snapshot(
     if std::fs::remove_file(&path).is_err() {
         return Ok(None);
     }
+    Ok(match_snapshot(&bytes, conn)?)
+}
+
+/// [`take_snapshot`] without removing the file: what an overlay or the working tree (IDX-24) reads
+/// to start from the state at the watermark. Only the next sync removes it.
+pub(crate) fn peek_snapshot(
+    ws: &Workspace,
+    conn: &rusqlite::Connection,
+) -> rusqlite::Result<Option<(i64, Vec<u8>)>> {
+    let Ok(bytes) = std::fs::read(ws.snapshot_path()) else {
+        return Ok(None);
+    };
+    match_snapshot(&bytes, conn)
+}
+
+fn match_snapshot(
+    bytes: &[u8],
+    conn: &rusqlite::Connection,
+) -> rusqlite::Result<Option<(i64, Vec<u8>)>> {
     let meta = |k: &str| -> rusqlite::Result<Option<String>> {
         conn.query_row(
             "SELECT CAST(value AS TEXT) FROM meta WHERE key = ?1",
@@ -1617,13 +1646,32 @@ fn truncate(conn: &rusqlite::Connection, floor: i64) -> rusqlite::Result<()> {
 /// The tree live at the watermark with each file's facts, read from the index: open
 /// `file_version` rows and their `fact` rows, in one ordered pass.
 fn rehydrate(conn: &rusqlite::Connection, facts: &mut Facts) -> rusqlite::Result<Vec<Change>> {
-    let mut st = conn.prepare(
+    rehydrate_at(conn, facts, None)
+}
+
+/// [`rehydrate`], or with `at` the tree as of that step: the rows live there, read by range
+/// (IDX-24).
+pub(crate) fn rehydrate_at(
+    conn: &rusqlite::Connection,
+    facts: &mut Facts,
+    at: Option<i64>,
+) -> rusqlite::Result<Vec<Change>> {
+    let mut st = conn.prepare(if at.is_none() {
         "SELECT fp.path, fv.blob, e.name, f.payload FROM file_version fv
          JOIN file_path fp ON fp.file = fv.file AND fp.to_seq IS NULL
          JOIN fact f ON f.blob = fv.blob JOIN extractor e ON e.id = f.extractor
-         WHERE fv.to_seq IS NULL ORDER BY fp.path",
-    )?;
-    let mut rows = st.query([])?;
+         WHERE fv.to_seq IS NULL ORDER BY fp.path"
+    } else {
+        "SELECT fp.path, fv.blob, e.name, f.payload FROM file_version fv
+         JOIN file_path fp ON fp.file = fv.file AND fp.from_seq <= ?1
+           AND (fp.to_seq IS NULL OR fp.to_seq > ?1)
+         JOIN fact f ON f.blob = fv.blob JOIN extractor e ON e.id = f.extractor
+         WHERE fv.from_seq <= ?1 AND (fv.to_seq IS NULL OR fv.to_seq > ?1) ORDER BY fp.path"
+    })?;
+    let mut rows = match at {
+        None => st.query([])?,
+        Some(at) => st.query([at])?,
+    };
     let mut tree = Vec::new();
     while let Some(r) = rows.next()? {
         let path: String = r.get(0)?;

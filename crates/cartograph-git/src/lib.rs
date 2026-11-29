@@ -146,6 +146,48 @@ impl Repo {
             .id)
     }
 
+    /// Whether `a` is `b` or one of its ancestors, by any parent (IDX-24: a ref whose head is an
+    /// ancestor of the indexed branch has been merged).
+    pub fn is_ancestor(&self, a: ObjectId, b: ObjectId) -> Result<bool, GitError> {
+        if a == b {
+            return Ok(true);
+        }
+        let local = self.local();
+        let base = local.merge_base(a, b).map_err(obj)?;
+        Ok(base.is_some_and(|base| base.detach() == a))
+    }
+
+    /// The first-parent chain of `tip`, newest first, up to and including the first commit for
+    /// which `stop` is true, or all of it when none is. The commits before the stop, then the stop.
+    pub fn first_parent_until(
+        &self,
+        tip: ObjectId,
+        stop: impl Fn(&ObjectId) -> bool,
+    ) -> Result<(Vec<ObjectId>, Option<ObjectId>), GitError> {
+        let mut out = Vec::new();
+        for info in self
+            .local()
+            .rev_walk([tip])
+            .first_parent_only()
+            .all()
+            .map_err(obj)?
+        {
+            let id = info.map_err(obj)?.id;
+            if stop(&id) {
+                return Ok((out, Some(id)));
+            }
+            out.push(id);
+        }
+        Ok((out, None))
+    }
+
+    /// The id git gives a blob with these bytes: what `git hash-object` prints, and what a file of
+    /// the working tree is compared by (IDX-24). Nothing is written to the object database.
+    pub fn blob_id(&self, bytes: &[u8]) -> Result<ObjectId, GitError> {
+        let kind = self.local().object_hash();
+        gix::objs::compute_hash(kind, gix::objs::Kind::Blob, bytes).map_err(obj)
+    }
+
     pub fn is_shallow(&self) -> bool {
         self.local().is_shallow().unwrap_or(false)
     }
