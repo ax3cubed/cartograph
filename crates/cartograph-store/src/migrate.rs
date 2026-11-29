@@ -50,6 +50,9 @@ pub const MIGRATIONS: &[Step] = &[
 /// the reverse order of `V5`.
 #[doc(hidden)]
 pub const UNDO_V5: &str = concat!(
+    // ---- XS-27 scip: begin ----
+    "DROP TABLE scip_def;\n",
+    // ---- XS-27 scip: end ----
     // ---- IDX-24 branch overlays: begin ----
     "DROP TABLE overlay_interval; DROP TABLE overlay_commit; DROP TABLE branch;\n",
     // ---- IDX-24 branch overlays: end ----
@@ -88,6 +91,11 @@ const V5: &str = concat!(
        mask INTEGER NOT NULL, from_n INTEGER NOT NULL, to_n INTEGER) STRICT;
      CREATE INDEX overlay_interval_branch ON overlay_interval (branch, from_n);\n",
     // ---- IDX-24 branch overlays: end ----
+    // ---- XS-27 scip: begin ----
+    "CREATE TABLE scip_def (symbol TEXT NOT NULL, blob BLOB NOT NULL, line INTEGER NOT NULL,
+       col INTEGER NOT NULL, PRIMARY KEY (symbol, blob, line, col)) STRICT, WITHOUT ROWID;
+     CREATE INDEX scip_def_blob ON scip_def (blob);\n",
+    // ---- XS-27 scip: end ----
 );
 
 /// Takes a format 4 file back to format 3 (test support): each item's undo is its own block, in the

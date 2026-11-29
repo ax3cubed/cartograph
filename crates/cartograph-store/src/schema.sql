@@ -667,3 +667,18 @@ CREATE TABLE overlay_interval (
 ) STRICT;
 CREATE INDEX overlay_interval_branch ON overlay_interval (branch, from_n);
 -- IDX-24 branch overlays (end)
+
+-- XS-27 scip (begin)
+-- Where each SCIP symbol is defined: one row per definition occurrence in an imported document, with
+-- the blob the document was attached to. The occurrences themselves are `fact` rows of the extractor
+-- `scip:<tool>`; this is their reverse index, so a reference finds its definition. Like
+-- `symbol_blob` it is derived and not in the fact hash; importing a blob again replaces its rows.
+CREATE TABLE scip_def (
+  symbol TEXT NOT NULL,
+  blob BLOB NOT NULL,
+  line INTEGER NOT NULL,
+  col INTEGER NOT NULL,
+  PRIMARY KEY (symbol, blob, line, col)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX scip_def_blob ON scip_def (blob);
+-- XS-27 scip (end)

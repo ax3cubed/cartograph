@@ -20,6 +20,7 @@ pub mod overlay;
 pub mod owners;
 mod rows;
 pub mod rules;
+pub mod scip;
 pub mod structure;
 pub mod symbols;
 pub mod sync;

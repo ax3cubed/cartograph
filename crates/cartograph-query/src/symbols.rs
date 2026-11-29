@@ -87,8 +87,8 @@ pub(crate) fn level_of(l: Level) -> ConfidenceLevel {
 
 /// The index as the resolver's world at one step: each file read once per request.
 pub(crate) struct Loader<'a, 's> {
-    snap: &'a Snapshot<'s>,
-    seq: i64,
+    pub(crate) snap: &'a Snapshot<'s>,
+    pub(crate) seq: i64,
     files: RefCell<HashMap<i64, Option<Rc<FileCtx>>>>,
     edges: RefCell<HashMap<i64, Rc<Vec<Edge>>>>,
 }
@@ -183,12 +183,13 @@ impl<'a, 's> Loader<'a, 's> {
             .collect()
     }
 
-    /// The calls a file makes, resolved once.
-    fn edges(&self, f: &FileCtx) -> Rc<Vec<Edge>> {
+    /// The calls a file makes, resolved once. A call a SCIP index names the definition of (XS-27)
+    /// is exact, whatever the tree-sitter resolution said.
+    pub(crate) fn edges(&self, f: &FileCtx) -> Rc<Vec<Edge>> {
         if let Some(e) = self.edges.borrow().get(&f.id) {
             return e.clone();
         }
-        let e = Rc::new(edges_of(self, f));
+        let e = Rc::new(crate::scip::upgrade(self, f, edges_of(self, f)));
         self.edges.borrow_mut().insert(f.id, e.clone());
         e
     }
@@ -379,7 +380,7 @@ impl Snapshot<'_> {
     }
 
     /// The service (or repo) a file's symbols are named under, and the file's first path.
-    fn moniker_of(&self, ctx: &FileCtx, descriptor: &str) -> Result<String, QueryError> {
+    pub(crate) fn naming(&self, ctx: &FileCtx) -> Result<(String, String), QueryError> {
         let c = self.conn();
         let package: Option<String> = match ctx.package {
             Some(p) => c
@@ -400,6 +401,11 @@ impl Snapshot<'_> {
         let first: String = c
             .prepare_cached("SELECT path FROM file_path WHERE file = ?1 ORDER BY from_seq LIMIT 1")?
             .query_row([ctx.id], |r| r.get(0))?;
+        Ok((package, first))
+    }
+
+    fn moniker_of(&self, ctx: &FileCtx, descriptor: &str) -> Result<String, QueryError> {
+        let (package, first) = self.naming(ctx)?;
         Ok(moniker(
             manager(&ctx.path),
             &package,
