@@ -119,6 +119,56 @@
       ],
       "type": "string"
     },
+    "AffectedSymbol": {
+      "description": "A symbol that depends on a touched one: it calls it, directly or through others.",
+      "properties": {
+        "depth": {
+          "description": "Calls between it and a touched symbol (1 is a direct caller).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "level": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ConfidenceLevel"
+            }
+          ],
+          "description": "The weakest call on the best path that reaches it."
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "symbol": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/NodeId"
+            }
+          ],
+          "description": "A symbol id, or the file's id for code at the top of a file."
+        },
+        "via": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/NodeId"
+            }
+          ],
+          "description": "The symbol it calls on that path."
+        }
+      },
+      "required": [
+        "symbol",
+        "name",
+        "path",
+        "level",
+        "depth",
+        "via"
+      ],
+      "type": "object"
+    },
     "AgentInstall": {
       "additionalProperties": false,
       "properties": {
@@ -542,6 +592,71 @@
       "required": [
         "sha",
         "seq"
+      ],
+      "type": "object"
+    },
+    "CommitSymbols": {
+      "description": "`GET …/commits/{sha}/symbols`: what a commit changed, by symbol, and what calls it (XS-26).",
+      "properties": {
+        "commit": {
+          "$ref": "#/definitions/Commit"
+        },
+        "entrypoints": {
+          "description": "Entrypoints (their ids) that start in a touched or reached file.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "files": {
+          "items": {
+            "$ref": "#/definitions/FileHunks"
+          },
+          "type": "array"
+        },
+        "reach": {
+          "description": "Callers, direct and indirect, of the touched symbols, best level first.",
+          "items": {
+            "$ref": "#/definitions/AffectedSymbol"
+          },
+          "type": "array"
+        },
+        "total": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/SymbolTotals"
+            }
+          ],
+          "description": "Touched plus reached."
+        },
+        "touched": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/SymbolTotals"
+            }
+          ],
+          "description": "Symbols the hunks touch, and the files and services they are in."
+        },
+        "truncated": {
+          "description": "True when the reach walk was cut at its caps.",
+          "type": "boolean"
+        },
+        "unknown_files": {
+          "description": "Changed files with no stored hunks: not mapped, and not \"touched nothing\".",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "commit",
+        "files",
+        "unknown_files",
+        "touched",
+        "reach",
+        "total",
+        "entrypoints",
+        "truncated"
       ],
       "type": "object"
     },
@@ -1733,6 +1848,40 @@
       ],
       "type": "object"
     },
+    "FileHunks": {
+      "description": "A changed file of a commit and the symbols its hunks touch.",
+      "properties": {
+        "file": {
+          "$ref": "#/definitions/NodeId"
+        },
+        "hunks": {
+          "items": {
+            "$ref": "#/definitions/HunkRange"
+          },
+          "type": "array"
+        },
+        "path": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/HunkStatus"
+        },
+        "symbols": {
+          "items": {
+            "$ref": "#/definitions/TouchedSymbol"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "file",
+        "path",
+        "status",
+        "hunks",
+        "symbols"
+      ],
+      "type": "object"
+    },
     "FolderResult": {
       "enum": [
         "repo",
@@ -1980,6 +2129,63 @@
         "safe"
       ],
       "type": "string"
+    },
+    "HunkRange": {
+      "description": "One hunk with the symbols it touches, on either side of the diff.",
+      "properties": {
+        "new_len": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "new_start": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "old_len": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "old_start": {
+          "description": "git's `@@ -old_start,old_len +new_start,new_len @@` numbers.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "symbols": {
+          "items": {
+            "$ref": "#/definitions/NodeId"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "old_start",
+        "old_len",
+        "new_start",
+        "new_len",
+        "symbols"
+      ],
+      "type": "object"
+    },
+    "HunkStatus": {
+      "description": "Whether a file's hunks were mapped to symbols (XS-26). A file with no stored hunks is `unknown`,\nnever \"no symbols touched\": it can be unchanged text, binary, over the size cap, or indexed\nbefore hunks were kept.",
+      "oneOf": [
+        {
+          "enum": [
+            "mapped",
+            "unknown"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "too_large",
+          "description": "More changed lines than the cap (5,000): the hunks are listed, not mapped.",
+          "type": "string"
+        }
+      ]
     },
     "ImpactRequest": {
       "additionalProperties": false,
@@ -4842,6 +5048,15 @@
       ],
       "type": "object"
     },
+    "SymbolChange": {
+      "description": "How a touched symbol changed: it is new, it is gone, or its lines changed.",
+      "enum": [
+        "added",
+        "removed",
+        "modified"
+      ],
+      "type": "string"
+    },
     "SymbolEntry": {
       "description": "A definition of a file, as the focus view lists it (`GET …/nodes/{id}/symbols`).",
       "properties": {
@@ -4919,6 +5134,32 @@
         "type"
       ],
       "type": "string"
+    },
+    "SymbolTotals": {
+      "description": "The totals the Impact view heads with: \"46 symbols in 19 files across 3 services\".",
+      "properties": {
+        "files": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "services": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "symbols": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "symbols",
+        "files",
+        "services"
+      ],
+      "type": "object"
     },
     "Theme": {
       "enum": [
@@ -5032,6 +5273,43 @@
         "rows",
         "handles",
         "ms"
+      ],
+      "type": "object"
+    },
+    "TouchedSymbol": {
+      "description": "A symbol a commit touched, with the lines changed inside it and not inside a symbol nested in it.",
+      "properties": {
+        "added": {
+          "description": "Lines added and removed.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "change": {
+          "$ref": "#/definitions/SymbolChange"
+        },
+        "kind": {
+          "$ref": "#/definitions/SymbolKind"
+        },
+        "name": {
+          "type": "string"
+        },
+        "removed": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "symbol": {
+          "$ref": "#/definitions/NodeId"
+        }
+      },
+      "required": [
+        "symbol",
+        "name",
+        "kind",
+        "change",
+        "added",
+        "removed"
       ],
       "type": "object"
     },
@@ -5238,6 +5516,9 @@
     "Adapter": {
       "$ref": "#/definitions/Adapter"
     },
+    "AffectedSymbol": {
+      "$ref": "#/definitions/AffectedSymbol"
+    },
     "AgentInstall": {
       "$ref": "#/definitions/AgentInstall"
     },
@@ -5252,6 +5533,9 @@
     },
     "CommitImpact": {
       "$ref": "#/definitions/CommitImpact"
+    },
+    "CommitSymbols": {
+      "$ref": "#/definitions/CommitSymbols"
     },
     "Concept": {
       "$ref": "#/definitions/Concept"
@@ -5319,6 +5603,9 @@
     "FileDiff": {
       "$ref": "#/definitions/FileDiff"
     },
+    "FileHunks": {
+      "$ref": "#/definitions/FileHunks"
+    },
     "Freshness": {
       "$ref": "#/definitions/Freshness"
     },
@@ -5330,6 +5617,12 @@
     },
     "GraphSlice": {
       "$ref": "#/definitions/GraphSlice"
+    },
+    "HunkRange": {
+      "$ref": "#/definitions/HunkRange"
+    },
+    "HunkStatus": {
+      "$ref": "#/definitions/HunkStatus"
     },
     "ImpactRequest": {
       "$ref": "#/definitions/ImpactRequest"
@@ -5448,11 +5741,17 @@
     "SymbolCalls": {
       "$ref": "#/definitions/SymbolCalls"
     },
+    "SymbolChange": {
+      "$ref": "#/definitions/SymbolChange"
+    },
     "SymbolEntry": {
       "$ref": "#/definitions/SymbolEntry"
     },
     "SymbolKind": {
       "$ref": "#/definitions/SymbolKind"
+    },
+    "SymbolTotals": {
+      "$ref": "#/definitions/SymbolTotals"
     },
     "Thread": {
       "$ref": "#/definitions/Thread"
@@ -5462,6 +5761,9 @@
     },
     "TimelineMarker": {
       "$ref": "#/definitions/TimelineMarker"
+    },
+    "TouchedSymbol": {
+      "$ref": "#/definitions/TouchedSymbol"
     },
     "TurnContext": {
       "$ref": "#/definitions/TurnContext"
@@ -5480,11 +5782,13 @@
     "ActivityItem",
     "ActivityRead",
     "Adapter",
+    "AffectedSymbol",
     "AgentInstall",
     "AgentStatus",
     "AskCommand",
     "Commit",
     "CommitImpact",
+    "CommitSymbols",
     "Concept",
     "ConceptDecision",
     "ConfigFile",
@@ -5507,10 +5811,13 @@
     "ErrorBody",
     "ExtractorInfo",
     "FileDiff",
+    "FileHunks",
     "Freshness",
     "FsEntry",
     "GraphParams",
     "GraphSlice",
+    "HunkRange",
+    "HunkStatus",
     "ImpactRequest",
     "ImpactResult",
     "IndexRun",
@@ -5550,11 +5857,14 @@
     "Service",
     "ServiceReach",
     "SymbolCalls",
+    "SymbolChange",
     "SymbolEntry",
     "SymbolKind",
+    "SymbolTotals",
     "Thread",
     "TimelineDensity",
     "TimelineMarker",
+    "TouchedSymbol",
     "TurnContext",
     "Unresolved",
     "Version",

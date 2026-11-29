@@ -130,6 +130,27 @@ fn reached(g: &Adjacency, node: u32, seq: u32, env: u32) -> Reached {
 }
 
 impl Snapshot<'_> {
+    /// The ids of the entrypoints live at `seq` that start in one of `files` (lineages).
+    pub(crate) fn entrypoints_in_files(
+        &self,
+        seq: i64,
+        files: &std::collections::BTreeSet<i64>,
+    ) -> Result<Vec<String>, QueryError> {
+        let mut out = Vec::new();
+        for r in self.entry_rows(seq, None)? {
+            let file: Option<Option<i64>> = self
+                .conn()
+                .prepare_cached("SELECT file FROM node WHERE id = ?1")?
+                .query_row([r.node], |x| x.get(0))
+                .optional()?;
+            if file.flatten().is_some_and(|f| files.contains(&f)) {
+                out.push(r.uid);
+            }
+        }
+        out.sort();
+        Ok(out)
+    }
+
     fn entry_rows(&self, seq: i64, uid: Option<&str>) -> Result<Vec<Row>, QueryError> {
         let rows: Vec<Row> = self
             .conn()

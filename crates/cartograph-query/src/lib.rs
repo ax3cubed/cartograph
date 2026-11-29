@@ -35,6 +35,7 @@ mod snippet;
 mod store;
 mod symbols;
 mod timeline;
+mod touched;
 mod traverse;
 mod versions;
 

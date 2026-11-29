@@ -42,6 +42,7 @@ pub(crate) fn router() -> Router<Arc<App>> {
         .route("/api/v1/w/{ws}/commits", get(commits))
         .route("/api/v1/w/{ws}/commits/{sha}", get(commit))
         .route("/api/v1/w/{ws}/commits/{sha}/impact", get(commit_impact))
+        .route("/api/v1/w/{ws}/commits/{sha}/symbols", get(commit_symbols))
         .route("/api/v1/w/{ws}/timeline/density", get(density))
         .route("/api/v1/w/{ws}/timeline/markers", get(markers))
         .route("/api/v1/w/{ws}/impact", get(impact_get).post(impact_post))
@@ -233,6 +234,13 @@ async fn commits(
 
 async fn commit(State(app): State<Arc<App>>, Path((ws, sha)): Path<(String, String)>) -> Response {
     read(app, ws, move |s| s.commit_by_sha(&sha)).await
+}
+
+async fn commit_symbols(
+    State(app): State<Arc<App>>,
+    Path((ws, sha)): Path<(String, String)>,
+) -> Response {
+    read(app, ws, move |s| s.commit_symbols(&sha)).await
 }
 
 async fn commit_impact(

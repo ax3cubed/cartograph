@@ -11,6 +11,18 @@ export type ActivityKind = "index" | "sync" | "correction" | "warning";
  */
 export type AdapterKind = "built_in" | "query" | "subprocess";
 /**
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "ConfidenceLevel".
+ */
+export type ConfidenceLevel = "exact" | "likely" | "guessed";
+/**
+ * A node: workspace, service, module, file, operation, channel, table, entrypoint, symbol.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "NodeId".
+ */
+export type NodeId = string;
+/**
  * A repository in a workspace: its canonical path's registry key.
  *
  * This interface was referenced by `CartographApi`'s JSON-Schema
@@ -25,18 +37,6 @@ export type RepoId = string;
  */
 export type EvidenceKind = "parsed" | "contract" | "name_match" | "env" | "history" | "model";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
- * via the `definition` "ConfidenceLevel".
- */
-export type ConfidenceLevel = "exact" | "likely" | "guessed";
-/**
- * A node: workspace, service, module, file, operation, channel, table, entrypoint, symbol.
- *
- * This interface was referenced by `CartographApi`'s JSON-Schema
- * via the `definition` "NodeId".
- */
-export type NodeId = string;
-/**
  * A link between two nodes.
  *
  * This interface was referenced by `CartographApi`'s JSON-Schema
@@ -50,6 +50,29 @@ export type LinkId = string;
  * via the `definition` "LinkKind".
  */
 export type LinkKind = "imports" | "calls" | "http" | "event" | "db";
+/**
+ * Whether a file's hunks were mapped to symbols (XS-26). A file with no stored hunks is `unknown`,
+ * never "no symbols touched": it can be unchanged text, binary, over the size cap, or indexed
+ * before hunks were kept.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "HunkStatus".
+ */
+export type HunkStatus = ("mapped" | "unknown") | "too_large";
+/**
+ * How a touched symbol changed: it is new, it is gone, or its lines changed.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "SymbolChange".
+ */
+export type SymbolChange = "added" | "removed" | "modified";
+/**
+ * What a symbol is (XS-25).
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "SymbolKind".
+ */
+export type SymbolKind = "function" | "method" | "class" | "type";
 /**
  * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "ConceptDecisionKind".
@@ -422,13 +445,6 @@ export type ServerEvent =
       event: "workspaces.changed";
     };
 /**
- * What a symbol is (XS-25).
- *
- * This interface was referenced by `CartographApi`'s JSON-Schema
- * via the `definition` "SymbolKind".
- */
-export type SymbolKind = "function" | "method" | "class" | "type";
-/**
  * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "Bin".
  */
@@ -446,11 +462,13 @@ export interface CartographApi {
   ActivityItem: ActivityItem;
   ActivityRead: ActivityRead;
   Adapter: Adapter;
+  AffectedSymbol: AffectedSymbol;
   AgentInstall: AgentInstall;
   AgentStatus: AgentStatus;
   AskCommand: AskCommand;
   Commit: Commit;
   CommitImpact: CommitImpact;
+  CommitSymbols: CommitSymbols;
   Concept: Concept;
   ConceptDecision: ConceptDecision;
   ConfigFile: ConfigFile;
@@ -473,10 +491,13 @@ export interface CartographApi {
   ErrorBody: ErrorBody;
   ExtractorInfo: ExtractorInfo;
   FileDiff: FileDiff;
+  FileHunks: FileHunks;
   Freshness: Freshness;
   FsEntry: FsEntry;
   GraphParams: GraphParams;
   GraphSlice: GraphSlice;
+  HunkRange: HunkRange;
+  HunkStatus: HunkStatus;
   ImpactRequest: ImpactRequest;
   ImpactResult: ImpactResult;
   IndexRun: IndexRun;
@@ -516,11 +537,14 @@ export interface CartographApi {
   Service: Service;
   ServiceReach: ServiceReach;
   SymbolCalls: SymbolCalls;
+  SymbolChange: SymbolChange;
   SymbolEntry: SymbolEntry;
   SymbolKind: SymbolKind;
+  SymbolTotals: SymbolTotals;
   Thread: Thread;
   TimelineDensity: TimelineDensity;
   TimelineMarker: TimelineMarker;
+  TouchedSymbol: TouchedSymbol;
   TurnContext: TurnContext;
   Unresolved: Unresolved;
   Version: Version;
@@ -575,6 +599,32 @@ export interface Adapter {
   kind: AdapterKind;
   name: string;
   version: string;
+}
+/**
+ * A symbol that depends on a touched one: it calls it, directly or through others.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "AffectedSymbol".
+ */
+export interface AffectedSymbol {
+  /**
+   * Calls between it and a touched symbol (1 is a direct caller).
+   */
+  depth: number;
+  /**
+   * The weakest call on the best path that reaches it.
+   */
+  level: ConfidenceLevel;
+  name: string;
+  path: string;
+  /**
+   * A symbol id, or the file's id for code at the top of a file.
+   */
+  symbol: NodeId;
+  /**
+   * The symbol it calls on that path.
+   */
+  via: NodeId;
 }
 /**
  * This interface was referenced by `CartographApi`'s JSON-Schema
@@ -682,6 +732,97 @@ export interface Evidence {
    */
   line?: number | null;
   note: string;
+}
+/**
+ * `GET …/commits/{sha}/symbols`: what a commit changed, by symbol, and what calls it (XS-26).
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "CommitSymbols".
+ */
+export interface CommitSymbols {
+  commit: Commit;
+  /**
+   * Entrypoints (their ids) that start in a touched or reached file.
+   */
+  entrypoints: string[];
+  files: FileHunks[];
+  /**
+   * Callers, direct and indirect, of the touched symbols, best level first.
+   */
+  reach: AffectedSymbol[];
+  /**
+   * Touched plus reached.
+   */
+  total: SymbolTotals;
+  /**
+   * Symbols the hunks touch, and the files and services they are in.
+   */
+  touched: SymbolTotals;
+  /**
+   * True when the reach walk was cut at its caps.
+   */
+  truncated: boolean;
+  /**
+   * Changed files with no stored hunks: not mapped, and not "touched nothing".
+   */
+  unknown_files: number;
+}
+/**
+ * A changed file of a commit and the symbols its hunks touch.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "FileHunks".
+ */
+export interface FileHunks {
+  file: NodeId;
+  hunks: HunkRange[];
+  path: string;
+  status: HunkStatus;
+  symbols: TouchedSymbol[];
+}
+/**
+ * One hunk with the symbols it touches, on either side of the diff.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "HunkRange".
+ */
+export interface HunkRange {
+  new_len: number;
+  new_start: number;
+  old_len: number;
+  /**
+   * git's `@@ -old_start,old_len +new_start,new_len @@` numbers.
+   */
+  old_start: number;
+  symbols: NodeId[];
+}
+/**
+ * A symbol a commit touched, with the lines changed inside it and not inside a symbol nested in it.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "TouchedSymbol".
+ */
+export interface TouchedSymbol {
+  /**
+   * Lines added and removed.
+   */
+  added: number;
+  change: SymbolChange;
+  kind: SymbolKind;
+  name: string;
+  removed: number;
+  symbol: NodeId;
+}
+/**
+ * The totals the Impact view heads with: "46 symbols in 19 files across 3 services".
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "SymbolTotals".
+ */
+export interface SymbolTotals {
+  files: number;
+  services: number;
+  symbols: number;
 }
 /**
  * This interface was referenced by `CartographApi`'s JSON-Schema

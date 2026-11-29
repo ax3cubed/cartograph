@@ -669,6 +669,102 @@ pub struct SymbolEntry {
     pub callees: u32,
 }
 
+/// Whether a file's hunks were mapped to symbols (XS-26). A file with no stored hunks is `unknown`,
+/// never "no symbols touched": it can be unchanged text, binary, over the size cap, or indexed
+/// before hunks were kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum HunkStatus {
+    Mapped,
+    Unknown,
+    /// More changed lines than the cap (5,000): the hunks are listed, not mapped.
+    TooLarge,
+}
+
+/// How a touched symbol changed: it is new, it is gone, or its lines changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SymbolChange {
+    Added,
+    Removed,
+    Modified,
+}
+
+/// One hunk with the symbols it touches, on either side of the diff.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HunkRange {
+    /// git's `@@ -old_start,old_len +new_start,new_len @@` numbers.
+    pub old_start: u32,
+    pub old_len: u32,
+    pub new_start: u32,
+    pub new_len: u32,
+    pub symbols: Vec<NodeId>,
+}
+
+/// A symbol a commit touched, with the lines changed inside it and not inside a symbol nested in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TouchedSymbol {
+    pub symbol: NodeId,
+    pub name: String,
+    pub kind: SymbolKind,
+    pub change: SymbolChange,
+    /// Lines added and removed.
+    pub added: u32,
+    pub removed: u32,
+}
+
+/// A changed file of a commit and the symbols its hunks touch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FileHunks {
+    pub file: NodeId,
+    pub path: String,
+    pub status: HunkStatus,
+    pub hunks: Vec<HunkRange>,
+    pub symbols: Vec<TouchedSymbol>,
+}
+
+/// A symbol that depends on a touched one: it calls it, directly or through others.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AffectedSymbol {
+    /// A symbol id, or the file's id for code at the top of a file.
+    pub symbol: NodeId,
+    pub name: String,
+    pub path: String,
+    /// The weakest call on the best path that reaches it.
+    pub level: ConfidenceLevel,
+    /// Calls between it and a touched symbol (1 is a direct caller).
+    pub depth: u32,
+    /// The symbol it calls on that path.
+    pub via: NodeId,
+}
+
+/// The totals the Impact view heads with: "46 symbols in 19 files across 3 services".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SymbolTotals {
+    pub symbols: u32,
+    pub files: u32,
+    pub services: u32,
+}
+
+/// `GET …/commits/{sha}/symbols`: what a commit changed, by symbol, and what calls it (XS-26).
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct CommitSymbols {
+    pub commit: Commit,
+    pub files: Vec<FileHunks>,
+    /// Changed files with no stored hunks: not mapped, and not "touched nothing".
+    pub unknown_files: u32,
+    /// Symbols the hunks touch, and the files and services they are in.
+    pub touched: SymbolTotals,
+    /// Callers, direct and indirect, of the touched symbols, best level first.
+    pub reach: Vec<AffectedSymbol>,
+    /// Touched plus reached.
+    pub total: SymbolTotals,
+    /// Entrypoints (their ids) that start in a touched or reached file.
+    pub entrypoints: Vec<String>,
+    /// True when the reach walk was cut at its caps.
+    pub truncated: bool,
+}
+
 /// `GET …/symbols/{id}`: the callers and callees of one symbol, grouped by file. The first three
 /// files of each side are expanded; guessed calls are counted in `hidden_guessed` and listed only
 /// with `include=guessed`.
