@@ -567,15 +567,6 @@ impl Snapshot<'_> {
             .collect()
     }
 
-    /// `GET …/nodes/{id}/symbols`.
-    // ponytail: no symbols are indexed until stage 5 (XS-25); the route answers an empty list so
-    // the panel can render its empty state against the real API.
-    pub fn symbols(&self, reference: &str) -> Result<Vec<Node>, QueryError> {
-        let (c, _) = self.step(&At::Now)?;
-        self.resolve_row(reference, c.seq)?;
-        Ok(Vec::new())
-    }
-
     /// `GET …/nodes/{id}/reading-order`: the scope's live files, each after the files in the scope
     /// it depends on (a cycle is broken at its most used file), most used first among equals.
     pub fn reading_order(

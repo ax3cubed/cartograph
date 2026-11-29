@@ -64,8 +64,9 @@ impl SearchQuery {
     }
 }
 
-/// The `node.kind` values a search kind covers. Symbols, concepts and operations aren't indexed
-/// yet (stage 5 and the XS items), so they match nothing.
+/// The `node.kind` values a search kind covers. Symbols are found by their own search
+/// ([`Snapshot::search_symbols`], XS-25); concepts and operations aren't indexed yet, so they match
+/// nothing.
 fn db_kinds(kinds: &[SearchKind]) -> Vec<&'static str> {
     let mut out = Vec::new();
     for k in kinds {
@@ -83,7 +84,12 @@ impl Snapshot<'_> {
     pub fn search(&self, q: &SearchQuery) -> Result<SearchResults, QueryError> {
         let (c, _) = self.step(&q.at)?;
         let kinds = q.kinds.as_deref().map(db_kinds);
-        if kinds.as_ref().is_some_and(Vec::is_empty) || q.q.trim().is_empty() {
+        // Symbols come when asked for, and fill what the other kinds leave of the page.
+        let symbols = q
+            .kinds
+            .as_deref()
+            .is_none_or(|k| k.iter().any(|k| matches!(k, SearchKind::Symbol)));
+        if (kinds.as_ref().is_some_and(Vec::is_empty) && !symbols) || q.q.trim().is_empty() {
             return Ok(SearchResults {
                 results: Vec::new(),
                 near: None,
@@ -100,11 +106,16 @@ impl Snapshot<'_> {
             kinds: kinds.as_deref().unwrap_or(&[]),
             scope,
         };
-        let mut hits: Vec<i64> = search_in(self.conn(), &q.q, &f, q.limit)?
-            .into_iter()
-            .map(|h| h.node)
-            .collect();
-        if hits.len() < q.limit {
+        let only_symbols = kinds.as_ref().is_some_and(Vec::is_empty);
+        let mut hits: Vec<i64> = if only_symbols {
+            Vec::new()
+        } else {
+            search_in(self.conn(), &q.q, &f, q.limit)?
+                .into_iter()
+                .map(|h| h.node)
+                .collect()
+        };
+        if hits.len() < q.limit && !only_symbols {
             for h in substring(self.conn(), &q.q, &f, q.limit)? {
                 if hits.len() == q.limit {
                     break;
@@ -114,7 +125,14 @@ impl Snapshot<'_> {
                 }
             }
         }
-        let near = if hits.is_empty() {
+        let mut results: Vec<SearchResult> = hits
+            .iter()
+            .map(|&n| self.search_result(n, c.seq))
+            .collect::<Result<_, _>>()?;
+        if symbols && results.len() < q.limit {
+            results.extend(self.search_symbols(&q.q, c.seq, scope, q.limit - results.len())?);
+        }
+        let near = if results.is_empty() && !only_symbols {
             let first: String =
                 q.q.split(|c: char| !c.is_alphanumeric())
                     .find(|w| !w.is_empty())
@@ -129,13 +147,7 @@ impl Snapshot<'_> {
         } else {
             None
         };
-        Ok(SearchResults {
-            results: hits
-                .into_iter()
-                .map(|n| self.search_result(n, c.seq))
-                .collect::<Result<_, _>>()?,
-            near,
-        })
+        Ok(SearchResults { results, near })
     }
 
     fn search_result(&self, row: i64, seq: u64) -> Result<SearchResult, QueryError> {
