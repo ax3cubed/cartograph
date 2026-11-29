@@ -279,6 +279,22 @@ pub fn read_blob(repo: &gix::Repository, oid: ObjectId, max: u64) -> Result<Vec<
     Ok(repo.find_blob(oid).map_err(obj)?.take_data())
 }
 
+/// A blob's text for a diff: `Some(empty)` for an absent side, `None` when the blob is over `max`.
+pub fn read_text(
+    repo: &gix::Repository,
+    oid: Option<ObjectId>,
+    max: u64,
+) -> Result<Option<Vec<u8>>, GitError> {
+    let Some(oid) = oid else {
+        return Ok(Some(Vec::new()));
+    };
+    match read_blob(repo, oid, max) {
+        Ok(b) => Ok(Some(b)),
+        Err(GitError::TooLarge { .. }) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 /// The iterator [`Repo::walk_first_parent`] returns.
 pub struct Walk<F> {
     repo: gix::Repository,

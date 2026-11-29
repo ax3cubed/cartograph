@@ -16,6 +16,7 @@ cartograph-facts.workspace = true
 cartograph-store.workspace = true
 cartograph-parse.workspace = true
 globset.workspace = true
+imara-diff.workspace = true
 rayon.workspace = true
 regex.workspace = true
 serde.workspace = true

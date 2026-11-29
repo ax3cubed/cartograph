@@ -12,6 +12,7 @@ pub mod events;
 pub mod extract;
 pub mod freshness;
 pub mod http;
+pub mod hunks;
 pub mod ifaces;
 pub mod layout;
 pub mod links;

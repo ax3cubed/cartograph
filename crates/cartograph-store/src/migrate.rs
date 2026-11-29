@@ -49,27 +49,37 @@ pub const MIGRATIONS: &[Step] = &[
 /// Takes a current file back to format 4 (test support): each item's undo is its own block, in the
 /// reverse order of `V5`.
 #[doc(hidden)]
-// One item's block so far; each phase-5 item adds its own, and then the concat is needed.
-#[allow(clippy::useless_concat)]
 pub const UNDO_V5: &str = concat!(
+    // ---- IDX-29 hunks: begin ----
+    "DROP TABLE hunk;
+",
+    // ---- IDX-29 hunks: end ----
     // ---- XS-25 symbols: begin ----
-    "DROP TABLE symbol_name; DROP TABLE symbol_blob;\n",
+    "DROP TABLE symbol_name; DROP TABLE symbol_blob;
+",
     // ---- XS-25 symbols: end ----
 );
 
 /// The tables format 5 adds, as `schema.sql` declares them; one delimited block per phase-5 item.
-#[allow(clippy::useless_concat)] // as UNDO_V5
 const V5: &str = concat!(
     // ---- XS-25 symbols: begin ----
     "CREATE TABLE symbol_blob (blob BLOB PRIMARY KEY, version TEXT NOT NULL,
        defs INTEGER NOT NULL, refs INTEGER NOT NULL, payload BLOB NOT NULL) STRICT, WITHOUT ROWID;
      CREATE TABLE symbol_name (name TEXT NOT NULL, blob BLOB NOT NULL, defs INTEGER NOT NULL,
        refs INTEGER NOT NULL, PRIMARY KEY (name, blob)) STRICT, WITHOUT ROWID;
-     CREATE INDEX symbol_name_blob ON symbol_name (blob);\n",
+     CREATE INDEX symbol_name_blob ON symbol_name (blob);
+",
     // ---- XS-25 symbols: end ----
+    // ---- IDX-29 hunks: begin ----
+    "CREATE TABLE hunk (seq INTEGER NOT NULL, file_id INTEGER NOT NULL REFERENCES file (id),
+       old_start INTEGER NOT NULL, old_len INTEGER NOT NULL, new_start INTEGER NOT NULL,
+       new_len INTEGER NOT NULL, PRIMARY KEY (seq, file_id, new_start, old_start))
+       STRICT, WITHOUT ROWID;
+",
+    // ---- IDX-29 hunks: end ----
 );
 
-/// Takes a current file back to format 3 (test support): each item's undo is its own block, in the
+/// Takes a format 4 file back to format 3 (test support): each item's undo is its own block, in the
 /// reverse order of `V4`.
 #[doc(hidden)]
 pub const UNDO_V4: &str = concat!(

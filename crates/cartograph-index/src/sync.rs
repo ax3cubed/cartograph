@@ -48,6 +48,7 @@ use cartograph_store::{Index, PendingCheck, StoreError};
 
 use crate::derive::{DerivedStats, Inputs, RepoInput, coverage, refresh};
 use crate::extract::{ExtractStats, Facts, extract};
+use crate::hunks::StepHunks;
 use crate::ifaces;
 use crate::rows::Rows;
 use crate::structure::ServiceSpec;
@@ -97,11 +98,12 @@ impl Workspace {
         ex.sort();
         // `deploy` marks the compose and k8s files the walk tracks (XS-02): an index from before
         // them has none of their history, so it is walked again. `config` marks the value-source
-        // files (XS-09), `contracts` the spec files (XS-08) and the manifest's globs for more.
+        // files (XS-09), `contracts` the spec files (XS-08), `hunks` the line ranges (IDX-29) and the manifest's globs for
+        // more.
         let mut globs: Vec<&str> = self.contracts.iter().map(|c| c.path.as_str()).collect();
         globs.sort_unstable();
         let mut lines = vec![format!(
-            "{}\0deploy\0config\0contracts\0{}",
+            "{}\0deploy\0config\0contracts\0hunks\0{}",
             ex.join("\0"),
             globs.join("\0")
         )];
@@ -813,6 +815,8 @@ fn round_on(
     // rest: its history is kept, and a new exclude applies to it as to every other repo.
     let t = Instant::now();
     let mut kept: Vec<(i64, Vec<CommitStep>)> = Vec::new();
+    // Their stored hunks, read before the truncation takes them (IDX-29).
+    let mut kept_hunks: Vec<HashMap<ObjectId, StepHunks>> = Vec::new();
     let mut kept_facts = Facts::new();
     if floor < watermark {
         if was_prefixed == Some(true) {
@@ -820,6 +824,7 @@ fn round_on(
                 if !ws.repos.iter().any(|r| &r.name == name) {
                     let steps = removed_history(conn, *id, floor, &ws.exclude, &mut kept_facts)?;
                     if !steps.is_empty() {
+                        kept_hunks.push(crate::hunks::kept(conn, *id, floor)?);
                         kept.push((*id, steps));
                     }
                 }
@@ -881,7 +886,9 @@ fn round_on(
     let mut ids = Vec::new();
     let mut ifs = ifaces::Ifaces::new();
     let mut ifs_seen = HashSet::new();
+    let mut hunk_maps: Vec<HashMap<ObjectId, StepHunks>> = Vec::new();
     for (p, n) in parts.iter().zip(&new) {
+        hunk_maps.push(crate::hunks::compute(&p.repo, n, &pool)?);
         let items = n
             .iter()
             .flat_map(|s| &s.changes)
@@ -929,6 +936,7 @@ fn round_on(
         .map(|p| prefixed.then_some(p.spec.name.as_str()))
         .collect();
     // A removed folder's steps carry their namespaced paths already.
+    hunk_maps.extend(kept_hunks);
     for (id, steps) in kept {
         new.push(steps);
         ids.push(id);
@@ -959,6 +967,9 @@ fn round_on(
             rows.commit(seq, ids[r], &step)?;
         }
         rows.step(seq, ids[r], &step, &path, &changes, &mut replay)?;
+        if let Some(h) = hunk_maps[r].get(&step.sha) {
+            rows.hunks(seq, &step, &path, h)?;
+        }
         s.steps += 1;
         done += 1;
         progress(done, total);
@@ -1583,6 +1594,7 @@ fn truncate(conn: &rusqlite::Connection, floor: i64) -> rusqlite::Result<()> {
             [floor],
         )?;
     }
+    conn.execute("DELETE FROM hunk WHERE seq > ?1", [floor])?;
     conn.execute("DELETE FROM commits WHERE seq > ?1", [floor])?;
     conn.execute("DELETE FROM note WHERE seq > ?1", [floor])?;
     // Facts of blobs only the removed steps had, as a full build would never have seen them.

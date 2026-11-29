@@ -221,6 +221,15 @@ CREATE TABLE host_alias (
   valid_from INTEGER NOT NULL,
   valid_to INTEGER
 ) STRICT;
+CREATE TABLE hunk (
+  seq INTEGER NOT NULL,
+  file_id INTEGER NOT NULL REFERENCES file (id),
+  old_start INTEGER NOT NULL,
+  old_len INTEGER NOT NULL,
+  new_start INTEGER NOT NULL,
+  new_len INTEGER NOT NULL,
+  PRIMARY KEY (seq, file_id, new_start, old_start)
+) STRICT, WITHOUT ROWID;
 CREATE TABLE interval (
   link INTEGER NOT NULL REFERENCES link (id),
   from_seq INTEGER NOT NULL,

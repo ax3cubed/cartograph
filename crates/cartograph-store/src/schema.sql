@@ -1,7 +1,7 @@
 -- Index schema, format version 5 (IDX-03; v2 adds the repo's indexed commit, IDX-13; v3 adds lineage
 -- across renames, rewrites, structure nodes, derived rows, coverage, layout and search, phase 3; v4
 -- adds the cross-service tables, phase 4; v5 adds phase 5's tables: one block per item, each marked
--- XS-nn).
+-- XS-nn or IDX-nn).
 -- Every table is STRICT. Everything that changes over time
 -- is an interval [from_seq, to_seq) on the first-parent timeline; to_seq NULL means still open.
 -- No triggers and no views: an index file is untrusted input (board G01).
@@ -606,3 +606,19 @@ CREATE TABLE symbol_name (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX symbol_name_blob ON symbol_name (blob);
 -- XS-25 symbols (end)
+
+-- IDX-29 hunks (begin)
+-- The line ranges a commit changed in a file, as `git diff --first-parent -U0` gives them (never
+-- the diff text). Numbers are git's: 1-based starts, and for an empty range the line before it
+-- (0 at the top). An added file is one hunk 0,0 -> 1,n; a deleted one 1,n -> 0,0. Text files of at
+-- most 1 MB only, at most 200 hunks per file and commit.
+CREATE TABLE hunk (
+  seq INTEGER NOT NULL,
+  file_id INTEGER NOT NULL REFERENCES file (id),
+  old_start INTEGER NOT NULL,
+  old_len INTEGER NOT NULL,
+  new_start INTEGER NOT NULL,
+  new_len INTEGER NOT NULL,
+  PRIMARY KEY (seq, file_id, new_start, old_start)
+) STRICT, WITHOUT ROWID;
+-- IDX-29 hunks (end)

@@ -34,6 +34,8 @@ tracing-appender = "0.2.5"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 
 # Indexer (phase 1). gix without network features (B7).
+# IDX-29: line diffs for the hunk rows.
+imara-diff = "=0.2.0"
 gix = { version = "=0.90.0", default-features = false, features = ["max-performance", "blob-diff", "revision", "sha1", "sha256"] }
 # hooks: the query layer's deadline runs in a progress handler (SRV-02).
 rusqlite = { version = "=0.43.0", features = ["bundled", "hooks"] }

@@ -16,6 +16,7 @@ use cartograph_parse::BlobFacts;
 use cartograph_store::rusqlite::{self, Connection, params};
 
 use crate::extract::extractor_of;
+use crate::hunks::StepHunks;
 
 /// (kind, source node, target node).
 pub(crate) type NodeLink = (&'static str, i64, i64);
@@ -242,6 +243,41 @@ impl<'c> Rows<'c> {
                      VALUES (?1, ?2, ?3, 'resolve', 'not-found', ?4)",
                 )?
                 .execute(params![file, cut(spec), line, seq])?;
+        }
+        Ok(())
+    }
+
+    /// The hunk rows of a step (IDX-29), after [`Rows::step`] has placed every lineage: each
+    /// changed path's hunks go to the lineage that holds the path now (a deleted file's, the one
+    /// that held it). Only paths the step changed are looked up, so a path a scope left out gets
+    /// none.
+    pub(crate) fn hunks(
+        &self,
+        seq: i64,
+        step: &CommitStep,
+        path: &dyn Fn(&str) -> String,
+        hunks: &StepHunks,
+    ) -> rusqlite::Result<()> {
+        let mut st = self.conn.prepare_cached(
+            "INSERT INTO hunk (seq, file_id, old_start, old_len, new_start, new_len)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )?;
+        for c in &step.changes {
+            let (Some(hs), Some((file, _))) =
+                (hunks.get(&c.path), self.at_path.get(&path(&c.path)))
+            else {
+                continue;
+            };
+            for h in hs {
+                st.execute(params![
+                    seq,
+                    file,
+                    h.old_start,
+                    h.old_len,
+                    h.new_start,
+                    h.new_len
+                ])?;
+            }
         }
         Ok(())
     }
