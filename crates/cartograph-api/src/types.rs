@@ -985,7 +985,8 @@ pub enum MarkerKind {
     Rewrite,
 }
 
-/// `POST …/impact` carries exactly one of these; it changes nothing.
+/// `POST …/impact` carries exactly one of these. A `ref` refreshes that branch overlay (IDX-24);
+/// nothing else writes, and the working tree is never written to the index.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ImpactRequest {

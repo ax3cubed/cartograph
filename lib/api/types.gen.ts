@@ -1736,7 +1736,8 @@ export interface NodeColumns {
   y: number[];
 }
 /**
- * `POST …/impact` carries exactly one of these; it changes nothing.
+ * `POST …/impact` carries exactly one of these. A `ref` refreshes that branch overlay (IDX-24);
+ * nothing else writes, and the working tree is never written to the index.
  *
  * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "ImpactRequest".

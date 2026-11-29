@@ -2450,7 +2450,7 @@
     },
     "ImpactRequest": {
       "additionalProperties": false,
-      "description": "`POST …/impact` carries exactly one of these; it changes nothing.",
+      "description": "`POST …/impact` carries exactly one of these. A `ref` refreshes that branch overlay (IDX-24);\nnothing else writes, and the working tree is never written to the index.",
       "properties": {
         "paths": {
           "items": {
