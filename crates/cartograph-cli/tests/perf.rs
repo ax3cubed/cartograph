@@ -480,3 +480,99 @@ fn perf_reads_on_60k_files_and_200k_links() {
         "impact over {reached} dependents took {impact:.1} ms"
     );
 }
+
+/// AI-03: the engine's answer, for every plan, on I1's fixture: under 150 ms at the 95th percentile,
+/// so it still shows "instantly" before a model words it. The graph is built first, as a server
+/// does when it sees a generation. Counts hold everywhere; wall clock only in an optimised build.
+#[test]
+fn perf_ask_engine_answers_in_150_ms_on_60k_files_and_200k_links() {
+    use cartograph_query::{At, Limits, Store};
+    use cartograph_server::ask::engine::{Opts, Plan, ToolId, ask};
+    use cartograph_server::ask::tools::AskTools;
+    use cartograph_server::mcp::Tools;
+    let d = tempfile::tempdir().unwrap();
+    let repo = d.path().join("scale");
+    std::fs::create_dir_all(&repo).unwrap();
+    let built = d.path().join("scale.cartograph");
+    drop(cartograph_fixtures::scale::indexed(&built));
+    let data = d.path().join("data");
+    let ws = cartograph_index::workspace_id(&std::fs::canonicalize(&repo).unwrap());
+    let dir = cartograph_core::paths::workspace_dir(&data, &ws);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(&built, dir.join("index.cartograph")).unwrap();
+    let store = Store::open(&data, &ws).unwrap();
+    let mut tools = Tools::new(data, repo);
+    tools.ensure_fresh = false;
+    let snap = store.snapshot(Limits::default()).unwrap();
+    let fresh = snap.freshness().unwrap();
+    snap.metrics("n1", &At::Now).unwrap();
+    let hub = "n14242";
+    // (question, picked nodes, the tool that forces the plan, the plan expected)
+    type Case<'a> = (&'a str, Vec<&'a str>, Option<ToolId>, Plan);
+    let cases: [Case; 8] = [
+        (
+            "What breaks if I change InvoiceRepo.ts?",
+            vec![],
+            None,
+            Plan::Impact,
+        ),
+        ("impact", vec![hub], Some(ToolId::Impact), Plan::Impact),
+        ("impact", vec!["n1"], Some(ToolId::Impact), Plan::Impact),
+        ("path", vec![hub, "n20000"], Some(ToolId::Path), Plan::Path),
+        (
+            "describe",
+            vec![hub],
+            Some(ToolId::Describe),
+            Plan::Describe,
+        ),
+        (
+            "describe",
+            vec!["n1000"],
+            Some(ToolId::Describe),
+            Plan::Describe,
+        ),
+        (
+            "What changed around InvoiceRepo.ts since June?",
+            vec![],
+            None,
+            Plan::History,
+        ),
+        (
+            "What changed in the last week?",
+            vec![],
+            None,
+            Plan::History,
+        ),
+    ];
+    let mut times: Vec<f64> = Vec::new();
+    for (q, ids, tool, plan) in cases {
+        let mut slowest = 0f64;
+        for _ in 0..20 {
+            let mut a = AskTools::new(&tools, &snap, &ws, fresh.clone(), None);
+            let t = Instant::now();
+            let ans = ask(
+                &mut a,
+                q,
+                &Opts {
+                    ids: ids.iter().map(|s| (*s).to_owned()).collect(),
+                    tool,
+                    now_ms: 1_794_052_800_000,
+                    t_ms: None,
+                },
+                &mut |_| {},
+            );
+            let took = t.elapsed().as_secs_f64() * 1e3;
+            assert_eq!(ans.plan, plan, "{q}");
+            assert!(a.table.rows().len() <= 2_000);
+            slowest = slowest.max(took);
+            times.push(took);
+        }
+        println!("ask {q:?} {ids:?}: slowest of 20 {slowest:.1} ms");
+    }
+    times.sort_by(f64::total_cmp);
+    let p95 = times[(times.len() * 95 / 100).min(times.len() - 1)];
+    record("ask_engine_p95_ms", p95, 150.0, "ms");
+    if optimised() {
+        assert!(p95 < 150.0, "the engine's p95 was {p95:.1} ms");
+    }
+}

@@ -7,6 +7,9 @@
 //! stays where the tool put it (`untrusted_text`, F8); handles carry names and paths only.
 
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 use cartograph_api::types::Freshness;
 use cartograph_query::{At, Snapshot, parse_instant};
@@ -128,6 +131,21 @@ pub struct AskTools<'a, 's> {
     /// Commit dates (ms) and node names read so far, so a row costs one lookup.
     dates: HashMap<String, i64>,
     names: HashMap<String, String>,
+    /// Every call of the turn, in order: what the run API reports as tool.call and tool.result.
+    pub log: Vec<CallLog>,
+    /// Set by Stop; a call that finds it refuses to start.
+    cancel: Option<Arc<AtomicBool>>,
+}
+
+/// One call, as the run's events tell it.
+#[derive(Debug, Clone)]
+pub struct CallLog {
+    pub call_id: String,
+    pub tool: String,
+    pub args: Value,
+    pub rows: u32,
+    pub handles: Vec<String>,
+    pub ms: u32,
 }
 
 impl<'a, 's> AskTools<'a, 's> {
@@ -145,7 +163,44 @@ impl<'a, 's> AskTools<'a, 's> {
             table: HandleTable::new(),
             dates: HashMap::new(),
             names: HashMap::new(),
+            log: Vec::new(),
+            cancel: None,
         }
+    }
+
+    /// Lets Stop end the turn between calls.
+    pub fn cancel_on(mut self, flag: Arc<AtomicBool>) -> Self {
+        self.cancel = Some(flag);
+        self
+    }
+
+    pub fn cancelled(&self) -> bool {
+        self.cancel
+            .as_ref()
+            .is_some_and(|c| c.load(Ordering::Relaxed))
+    }
+
+    /// A node the engine read itself (not through a tool) and cites.
+    pub fn adopt_node(&mut self, id: &str, label: &str) -> Option<String> {
+        self.names.insert(id.to_owned(), label.to_owned());
+        self.table.intern(HandleKind::Node, id, label, 0, None)
+    }
+
+    pub fn adopt_link(&mut self, link: &cartograph_api::types::Link) -> Option<String> {
+        let mut v = serde_json::to_value(link).unwrap_or_default();
+        let (mut rows, mut out) = (0, Vec::new());
+        self.link(&mut v, &mut rows, &mut out);
+        out.pop()
+    }
+
+    pub fn adopt_commit(&mut self, sha: &str, label: &str, date_ms: i64) -> Option<String> {
+        self.table
+            .intern(HandleKind::Commit, sha, label, date_ms, None)
+    }
+
+    /// A commit's date in ms, 0 when the index doesn't know it.
+    pub fn commit_ms(&mut self, sha: &str) -> i64 {
+        self.ms(sha)
     }
 
     /// The snapshot the turn reads, for the engine's own reads that are not model tools.
@@ -188,11 +243,32 @@ impl<'a, 's> AskTools<'a, 's> {
                 o.insert("at".into(), json!(at));
             }
         }
+        if self.cancelled() {
+            return ToolOut {
+                output: Output {
+                    structured: None,
+                    content: "Error: stopped. The run was stopped. Try: ask again.".into(),
+                    is_error: true,
+                },
+                rows: 0,
+                handles: Vec::new(),
+            };
+        }
+        let started = Instant::now();
+        let logged = args.clone();
         let mut output = self.tools.call_pinned(&self.pin, name, args);
         let (mut rows, mut handles) = (0u32, Vec::new());
         if let Some(v) = output.structured.as_mut() {
             self.stamp(name, v, &mut rows, &mut handles);
         }
+        self.log.push(CallLog {
+            call_id: format!("c{}", self.log.len() + 1),
+            tool: name.to_owned(),
+            args: logged,
+            rows,
+            handles: handles.clone(),
+            ms: started.elapsed().as_millis() as u32,
+        });
         ToolOut {
             output,
             rows,

@@ -891,7 +891,7 @@ impl Tools {
                 .into_iter()
                 .map(|n| {
                     Ok(NeighborRow {
-                        node: node_ref(&s.node_detail(&n.node.0, &At::Now)?.node),
+                        node: node_ref(&s.node(&n.node.0, &At::Now)?),
                         link: n.link,
                         layer: Layer::Base,
                         direction: if n.inbound { Side::In } else { Side::Out },
@@ -929,7 +929,7 @@ impl Tools {
             }
             let nodes = ids
                 .iter()
-                .map(|id| Ok(node_ref(&s.node_detail(id, &At::Now)?.node)))
+                .map(|id| Ok(node_ref(&s.node(id, &At::Now)?)))
                 .collect::<Result<Vec<_>, QueryError>>()?;
             Ok(PathData { paths, nodes })
         });
@@ -1302,9 +1302,7 @@ fn impact_page(
         .collect();
     let total = rows.len() as u32;
     let p = page.take(rows);
-    let named = |id: &str| -> Result<NodeRef, QueryError> {
-        Ok(node_ref(&s.node_detail(id, &At::Now)?.node))
-    };
+    let named = |id: &str| -> Result<NodeRef, QueryError> { Ok(node_ref(&s.node(id, &At::Now)?)) };
     // The path of each node a route passes through, read once.
     let mut names: HashMap<String, String> = HashMap::new();
     let mut label = |id: &str| -> Result<String, QueryError> {

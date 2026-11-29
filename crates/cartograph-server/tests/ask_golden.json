@@ -1,0 +1,202 @@
+{
+  "now_ms": 1794052800000,
+  "cases": [
+    {
+      "name": "What breaks if I change schema.ts?",
+      "q": "What breaks if I change schema.ts?",
+      "ids": [],
+      "tool": null,
+      "plan": "impact",
+      "title": "If you change schema.ts",
+      "nodes": [
+        "billing-service/src/events/publisher.ts",
+        "billing-service/src/invoices/createInvoice.ts",
+        "billing-service/src/payments/charge.ts",
+        "billing-service/src/payments/refund.ts",
+        "notifications/src/consumers/paymentEvents.ts",
+        "notifications/src/consumers/userEvents.ts",
+        "shared-libs/src/events/bus.ts",
+        "shared-libs/src/events/schema.ts"
+      ],
+      "links": [
+        "billing-service/src/events/publisher.ts>shared-libs/src/events/schema.ts",
+        "billing-service/src/invoices/createInvoice.ts>billing-service/src/payments/charge.ts",
+        "billing-service/src/payments/charge.ts>billing-service/src/events/publisher.ts",
+        "billing-service/src/payments/refund.ts>billing-service/src/events/publisher.ts",
+        "notifications/src/consumers/paymentEvents.ts>shared-libs/src/events/schema.ts",
+        "notifications/src/consumers/userEvents.ts>shared-libs/src/events/bus.ts",
+        "shared-libs/src/events/bus.ts>shared-libs/src/events/schema.ts"
+      ]
+    },
+    {
+      "name": "How does checkout reach stripeAdapter?",
+      "q": "How does checkout reach stripeAdapter?",
+      "ids": [],
+      "tool": null,
+      "plan": "path",
+      "title": "How checkout.ts reaches stripeAdapter.ts",
+      "nodes": [
+        "api-gateway/src/middleware/authGuard.ts",
+        "api-gateway/src/routes/checkout.ts",
+        "billing-service/src/events/publisher.ts",
+        "billing-service/src/payments/charge.ts",
+        "billing-service/src/payments/stripeAdapter.ts",
+        "shared-libs/src/events/bus.ts",
+        "shared-libs/src/logger/index.ts"
+      ],
+      "links": [
+        "api-gateway/src/middleware/authGuard.ts>shared-libs/src/logger/index.ts",
+        "api-gateway/src/routes/checkout.ts>api-gateway/src/middleware/authGuard.ts",
+        "billing-service/src/events/publisher.ts>shared-libs/src/events/bus.ts",
+        "billing-service/src/payments/charge.ts>billing-service/src/events/publisher.ts",
+        "billing-service/src/payments/charge.ts>billing-service/src/payments/stripeAdapter.ts",
+        "shared-libs/src/events/bus.ts>shared-libs/src/logger/index.ts"
+      ]
+    },
+    {
+      "name": "What changed in billing since June?",
+      "q": "What changed in billing since June?",
+      "ids": [],
+      "tool": null,
+      "plan": "history",
+      "title": "What changed around billing-service since 1 Jun 2026",
+      "nodes": [
+        "billing-service/src/payments/charge.ts",
+        "shared-libs/src/money/currency.ts"
+      ],
+      "links": [
+        "billing-service/src/payments/charge.ts>shared-libs/src/money/currency.ts"
+      ]
+    },
+    {
+      "name": "What does auth-service do?",
+      "q": "What does auth-service do?",
+      "ids": [],
+      "tool": null,
+      "plan": "describe",
+      "title": "What auth-service does",
+      "nodes": [
+        "auth-service"
+      ],
+      "links": []
+    },
+    {
+      "name": "/impact",
+      "q": "impact",
+      "ids": [
+        "billing-service/src/invoices/createInvoice.ts"
+      ],
+      "tool": "impact",
+      "plan": "impact",
+      "title": "If you change createInvoice.ts",
+      "nodes": [
+        "billing-service/src/invoices/createInvoice.ts"
+      ],
+      "links": []
+    },
+    {
+      "name": "/impact service",
+      "q": "impact",
+      "ids": [
+        "auth-service"
+      ],
+      "tool": "impact",
+      "plan": "impact",
+      "title": "If you change auth-service",
+      "nodes": [
+        "auth-service"
+      ],
+      "links": []
+    },
+    {
+      "name": "/path",
+      "q": "path",
+      "ids": [
+        "api-gateway/src/routes/checkout.ts",
+        "billing-service/src/payments/stripeAdapter.ts"
+      ],
+      "tool": "path",
+      "plan": "path",
+      "title": "How checkout.ts reaches stripeAdapter.ts",
+      "nodes": [
+        "api-gateway/src/middleware/authGuard.ts",
+        "api-gateway/src/routes/checkout.ts",
+        "billing-service/src/events/publisher.ts",
+        "billing-service/src/payments/charge.ts",
+        "billing-service/src/payments/stripeAdapter.ts",
+        "shared-libs/src/events/bus.ts",
+        "shared-libs/src/logger/index.ts"
+      ],
+      "links": [
+        "api-gateway/src/middleware/authGuard.ts>shared-libs/src/logger/index.ts",
+        "api-gateway/src/routes/checkout.ts>api-gateway/src/middleware/authGuard.ts",
+        "billing-service/src/events/publisher.ts>shared-libs/src/events/bus.ts",
+        "billing-service/src/payments/charge.ts>billing-service/src/events/publisher.ts",
+        "billing-service/src/payments/charge.ts>billing-service/src/payments/stripeAdapter.ts",
+        "shared-libs/src/events/bus.ts>shared-libs/src/logger/index.ts"
+      ]
+    },
+    {
+      "name": "/describe",
+      "q": "describe",
+      "ids": [
+        "auth-service"
+      ],
+      "tool": "describe",
+      "plan": "describe",
+      "title": "What auth-service does",
+      "nodes": [
+        "auth-service"
+      ],
+      "links": []
+    },
+    {
+      "name": "/describe file",
+      "q": "describe",
+      "ids": [
+        "billing-service/src/invoices/createInvoice.ts"
+      ],
+      "tool": "describe",
+      "plan": "describe",
+      "title": "What createInvoice.ts does",
+      "nodes": [
+        "billing-service/src/invoices/createInvoice.ts",
+        "billing-service/src/invoices/pdf.ts",
+        "billing-service/src/payments/charge.ts",
+        "shared-libs/src/money/currency.ts"
+      ],
+      "links": [
+        "billing-service/src/invoices/createInvoice.ts>billing-service/src/invoices/pdf.ts",
+        "billing-service/src/invoices/createInvoice.ts>billing-service/src/payments/charge.ts",
+        "billing-service/src/invoices/createInvoice.ts>shared-libs/src/money/currency.ts"
+      ]
+    },
+    {
+      "name": "/changes",
+      "q": "changes since June",
+      "ids": [
+        "billing-service"
+      ],
+      "tool": "changes",
+      "plan": "history",
+      "title": "What changed around billing-service since 1 Jun 2026",
+      "nodes": [
+        "billing-service/src/payments/charge.ts",
+        "shared-libs/src/money/currency.ts"
+      ],
+      "links": [
+        "billing-service/src/payments/charge.ts>shared-libs/src/money/currency.ts"
+      ]
+    },
+    {
+      "name": "nothing",
+      "q": "what is the weather",
+      "ids": [],
+      "tool": null,
+      "plan": "none",
+      "title": "Try naming a service, module or file",
+      "nodes": [],
+      "links": []
+    }
+  ]
+}
