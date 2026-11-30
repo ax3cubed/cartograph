@@ -161,6 +161,7 @@ jobs:
 
   # HD-09: the performance gates, on every pull request that touches Rust. Counts gate exactly; wall
   # clock gates take the best of several interleaved runs, so a noisy runner doesn't fail a PR.
+  # One test at a time: side by side, the two 60k/200k tests slowed each other 4-5x on CI.
   perf:
     name: Performance gates (HD-09)
     needs: changes
@@ -181,7 +182,7 @@ jobs:
       - name: Gates
         env:
           CARTOGRAPH_PERF_CSV: ${{ github.workspace }}/perf.csv
-        run: cargo nextest run --locked --cargo-profile perf -p cartograph-fixtures -p cartograph-cli -p cartograph-index -E 'test(/^perf_/)' --no-tests=warn
+        run: cargo nextest run --locked --cargo-profile perf --test-threads 1 -p cartograph-fixtures -p cartograph-cli -p cartograph-index -E 'test(/^perf_/)' --no-tests=warn
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

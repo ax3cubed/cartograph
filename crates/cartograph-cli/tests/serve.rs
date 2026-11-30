@@ -377,6 +377,9 @@ fn only_the_listed_write_routes_accept_a_state_changing_method() {
         "POST /api/v1/agents/install".into(),
         // FE-16: read state is on the server, so every tab agrees.
         "POST /api/v1/activity/read".into(),
+        // AI-04: start a run (no base URL, no key in the body) and Stop it.
+        format!("POST /api/v1/w/{ws}/ask/runs"),
+        format!("DELETE /api/v1/w/{ws}/ask/runs/x"),
     ];
     want.sort();
     served.sort();

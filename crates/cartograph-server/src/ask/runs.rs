@@ -1,0 +1,672 @@
+//! AI-04: the run API. `POST /api/v1/w/{ws}/ask/runs` starts a run and answers with its event
+//! stream; `GET …/runs/{id}/events?after=` reattaches; `DELETE …/runs/{id}` stops it.
+//!
+//! A run is a task of its own that appends its events to a log; every stream is a reader of that
+//! log. Ruling N8, recommended default: only Stop cancels. A dropped connection ends a reader, not
+//! the run, which is bounded by its limits and can be reattached to (FE-20). With no provider the
+//! run is the engine's answer: run.started, plan, tool.call and tool.result for each tool, answer,
+//! done. The request carries no base URL and no key, ever: the body is a closed schema.
+
+use std::collections::{HashMap, VecDeque};
+use std::convert::Infallible;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use axum::body::Bytes;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
+use cartograph_api::events::{RunActor, RunEvent, RunStatus};
+use cartograph_api::types::{ApiError, AskCommand, ErrorCode, McpToolName, Problem, RunRequest};
+use cartograph_core::{LinkId, NodeId};
+use cartograph_query::{At, Limits, parse_instant};
+use serde::Deserialize;
+use serde_json::json;
+use tokio::sync::watch;
+
+use super::engine::{self, Opts};
+use super::tools::{AskTools, at_arg};
+use crate::mcp::Tools;
+use crate::routes::{App, body, error, json as json_response};
+
+/// Two runs at once in a process; a third is refused (SRV-19 proposed four per workspace).
+pub const MAX_RUNS: usize = 2;
+/// The question, in characters.
+pub const MAX_QUESTION: usize = 4_000;
+/// The request body, in bytes.
+pub const MAX_BODY: usize = 64 * 1024;
+/// `@` picks per question.
+const MAX_MENTIONS: usize = 20;
+/// A run ends at this wall-clock time, however far it got.
+pub const WALL_CLOCK: Duration = Duration::from_secs(120);
+/// Model round trips and output tokens per run. ponytail: nothing counts them until a provider
+/// can run (AI-08); the engine makes none.
+pub const MAX_ROUND_TRIPS: u32 = 6;
+pub const MAX_OUTPUT_TOKENS: u32 = 2_000;
+/// Finished runs kept for a late reattach.
+const KEEP: usize = 16;
+const HEARTBEAT: Duration = Duration::from_secs(15);
+
+/// One run: its events so far, and what ends it.
+pub struct Run {
+    pub id: String,
+    cancel: Arc<AtomicBool>,
+    timed_out: AtomicBool,
+    /// SSE `(event, data)` in order; an event's id is its position, counting from 1.
+    log: Mutex<Vec<(String, String)>>,
+    done: AtomicBool,
+    tx: watch::Sender<usize>,
+}
+
+impl Run {
+    fn push(&self, e: &RunEvent) {
+        let v = serde_json::to_value(e).unwrap_or_default();
+        let name = v["event"].as_str().unwrap_or("message").to_owned();
+        let terminal = matches!(e, RunEvent::Done { .. });
+        let mut log = self.log.lock().unwrap_or_else(|p| p.into_inner());
+        log.push((name, v["data"].to_string()));
+        if terminal {
+            self.done.store(true, Ordering::SeqCst);
+        }
+        let n = log.len();
+        drop(log);
+        self.tx.send_replace(n);
+    }
+
+    pub fn is_done(&self) -> bool {
+        self.done.load(Ordering::SeqCst)
+    }
+
+    /// Stop: the run ends at its next step and says `stopped`.
+    pub fn stop(&self) {
+        self.cancel.store(true, Ordering::SeqCst);
+    }
+
+    /// The events from position `after` on, as `(event, data)`; for tests and reattaching.
+    pub fn events(&self, after: usize) -> Vec<(String, String)> {
+        let log = self.log.lock().unwrap_or_else(|p| p.into_inner());
+        log.iter().skip(after).cloned().collect()
+    }
+}
+
+#[derive(Default)]
+pub struct Runs {
+    /// Tests: a run waits here, as a long one would, until it is stopped or this is cleared.
+    #[cfg(test)]
+    hold: AtomicBool,
+    live: AtomicUsize,
+    next: AtomicU64,
+    map: Mutex<Kept>,
+}
+
+/// The runs by id, and their ids oldest first.
+type Kept = (HashMap<String, Arc<Run>>, VecDeque<String>);
+
+/// Decrements the live count when the run's thread ends, however it ends.
+struct Live(Arc<App>);
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        self.0.ask.live.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+impl Runs {
+    /// Runs whose thread is still working: the number Stop must bring down within a second.
+    pub fn live(&self) -> usize {
+        self.live.load(Ordering::SeqCst)
+    }
+
+    pub fn get(&self, id: &str) -> Option<Arc<Run>> {
+        self.map
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .0
+            .get(id)
+            .cloned()
+    }
+
+    fn reserve(&self) -> bool {
+        let mut n = self.live.load(Ordering::SeqCst);
+        while n < MAX_RUNS {
+            match self
+                .live
+                .compare_exchange(n, n + 1, Ordering::SeqCst, Ordering::SeqCst)
+            {
+                Ok(_) => return true,
+                Err(now) => n = now,
+            }
+        }
+        false
+    }
+
+    fn remember(&self, run: Arc<Run>) {
+        let mut m = self.map.lock().unwrap_or_else(|p| p.into_inner());
+        m.1.push_back(run.id.clone());
+        m.0.insert(run.id.clone(), run);
+        // Only finished runs are forgotten, oldest first.
+        while m.1.len() > KEEP {
+            let Some(i) =
+                m.1.iter()
+                    .position(|id| m.0.get(id).is_none_or(|r| r.is_done()))
+            else {
+                break;
+            };
+            if let Some(id) = m.1.remove(i) {
+                m.0.remove(&id);
+            }
+        }
+    }
+
+    fn id(&self) -> String {
+        let mut b = [0u8; 6];
+        getrandom::fill(&mut b).expect("the OS random source");
+        let hex: String = b.iter().map(|x| format!("{x:02x}")).collect();
+        format!("r{}-{hex}", self.next.fetch_add(1, Ordering::SeqCst) + 1)
+    }
+}
+
+fn problem(e: &ApiError) -> Problem {
+    Problem {
+        what: e.what.clone(),
+        why: e.why.clone(),
+        action: e.action.clone(),
+    }
+}
+
+fn tool_name(s: &str) -> McpToolName {
+    match s {
+        "find" => McpToolName::Find,
+        "describe" => McpToolName::Describe,
+        "neighbors" => McpToolName::Neighbors,
+        "path" => McpToolName::Path,
+        _ => McpToolName::Impact,
+    }
+}
+
+/// Everything the run does, on a blocking thread: the engine is synchronous and reads one snapshot.
+fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
+    let started = Instant::now();
+    run.push(&RunEvent::RunStarted {
+        run_id: run.id.clone(),
+        thread_id: thread,
+        turn_id: format!("{}-t1", run.id),
+        model: None,
+    });
+    let fail = |p: Problem, status: RunStatus| {
+        run.push(&RunEvent::Error(p));
+        run.push(&RunEvent::Done {
+            status,
+            stats: json!({}),
+        });
+    };
+    let store = match app.store(ws) {
+        Ok(s) => s,
+        Err(e) => return fail(problem(&e.to_api()), RunStatus::Failed),
+    };
+    let snap = match store.snapshot(Limits::default()) {
+        Ok(s) => s,
+        Err(e) => return fail(problem(&e.to_api()), RunStatus::Failed),
+    };
+    let fresh = match crate::sync::freshness(&app.data_dir, ws, &snap) {
+        Ok(f) => f,
+        Err(e) => return fail(problem(&e.to_api()), RunStatus::Failed),
+    };
+    // The date asked about: now, a time, or a commit's own.
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64);
+    let t_ms = match req.at.as_deref().map(At::parse) {
+        None | Some(Ok(At::Now)) => None,
+        Some(Ok(At::Time(s))) => Some(s * 1000),
+        Some(Ok(At::Sha(sha))) => match snap.commit_by_sha(&sha) {
+            Ok(c) => parse_instant(&c.date).map(|s| s * 1000),
+            Err(e) => return fail(problem(&e.to_api()), RunStatus::Failed),
+        },
+        Some(Err(e)) => return fail(problem(&e.to_api()), RunStatus::Failed),
+    };
+    #[cfg(test)]
+    while app.ask.hold.load(Ordering::SeqCst) && !run.cancel.load(Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let mut tools = Tools::new(app.data_dir.clone(), app.data_dir.clone());
+    tools.ensure_fresh = false;
+    let mut ask =
+        AskTools::new(&tools, &snap, ws, fresh, at_arg(t_ms)).cancel_on(run.cancel.clone());
+    let (tool, question) = engine::parse_command(&req.question);
+    let answer = engine::ask(
+        &mut ask,
+        question,
+        &Opts {
+            ids: req.mentions.iter().map(|n| n.0.clone()).collect(),
+            tool,
+            now_ms,
+            t_ms,
+        },
+        &mut |plan| {
+            run.push(&RunEvent::Plan {
+                steps: engine::plan_steps(plan),
+            });
+        },
+    );
+    if run.timed_out.load(Ordering::SeqCst) {
+        return fail(
+            Problem {
+                what: "the run ran past 120 s".into(),
+                why: "each run has a time limit".into(),
+                action: "ask a narrower question".into(),
+            },
+            RunStatus::Failed,
+        );
+    }
+    if run.cancel.load(Ordering::SeqCst) {
+        return run.push(&RunEvent::Done {
+            status: RunStatus::Stopped,
+            stats: json!({"tool_calls": ask.log.len()}),
+        });
+    }
+    for c in &ask.log {
+        run.push(&RunEvent::ToolCall {
+            call_id: c.call_id.clone(),
+            tool: tool_name(&c.tool),
+            args: c.args.clone(),
+            by: RunActor::Engine,
+        });
+        run.push(&RunEvent::ToolResult {
+            call_id: c.call_id.clone(),
+            rows: c.rows,
+            handles: c.handles.clone(),
+            ms: c.ms,
+        });
+    }
+    run.push(&RunEvent::Answer {
+        sentences: answer.sentences.clone(),
+        nodes: answer.nodes.iter().cloned().map(NodeId).collect(),
+        links: answer.links.iter().cloned().map(LinkId).collect(),
+    });
+    let table = ask.table.to_json();
+    run.push(&RunEvent::Done {
+        status: RunStatus::Done,
+        stats: json!({
+            "plan": answer.plan,
+            "title": answer.title,
+            "steps": answer.steps,
+            "tool_calls": ask.log.len(),
+            "handles": table["handles"],
+            "left_out": table["left_out"],
+            "ms": started.elapsed().as_millis() as u64,
+        }),
+    });
+}
+
+/// Starts a run of `req` on workspace `ws`; `None` when two are already running.
+pub fn start(app: &Arc<App>, ws: &str, req: RunRequest) -> Option<Arc<Run>> {
+    if !app.ask.reserve() {
+        return None;
+    }
+    let (tx, _) = watch::channel(0);
+    let run = Arc::new(Run {
+        id: app.ask.id(),
+        cancel: Arc::new(AtomicBool::new(false)),
+        timed_out: AtomicBool::new(false),
+        log: Mutex::new(Vec::new()),
+        done: AtomicBool::new(false),
+        tx,
+    });
+    app.ask.remember(run.clone());
+    let thread = req
+        .thread_id
+        .clone()
+        .unwrap_or_else(|| format!("th-{}", run.id));
+    let (a, r, ws) = (app.clone(), run.clone(), ws.to_owned());
+    let live = Live(app.clone());
+    let work = tokio::task::spawn_blocking(move || {
+        let _live = live;
+        execute(&a, &r, &ws, &req, thread);
+    });
+    // The watchdog: past the wall clock the run is told to stop; a panic is an error, not silence.
+    let r = run.clone();
+    tokio::spawn(async move {
+        let mut work = work;
+        let res = tokio::select! {
+            res = &mut work => res,
+            () = tokio::time::sleep(WALL_CLOCK) => {
+                r.timed_out.store(true, Ordering::SeqCst);
+                r.cancel.store(true, Ordering::SeqCst);
+                work.await
+            }
+        };
+        if res.is_err() && !r.is_done() {
+            tracing::error!("an ask run panicked");
+            r.push(&RunEvent::Error(problem(&ApiError::new(
+                ErrorCode::Internal,
+                "the run failed",
+                "something went wrong inside the server",
+                "ask again",
+            ))));
+            r.push(&RunEvent::Done {
+                status: RunStatus::Failed,
+                stats: json!({}),
+            });
+        }
+    });
+    Some(run)
+}
+
+/// A reader of the run's log from position `after`: it ends when the run's `done` has been sent.
+fn stream(run: Arc<Run>, after: usize) -> Response {
+    let rx = run.tx.subscribe();
+    let s = futures_util::stream::unfold((run, after, rx), |(run, idx, mut rx)| async move {
+        loop {
+            {
+                let log = run.log.lock().unwrap_or_else(|p| p.into_inner());
+                if let Some((name, data)) = log.get(idx) {
+                    let e = Event::default()
+                        .id((idx + 1).to_string())
+                        .event(name)
+                        .data(data);
+                    drop(log);
+                    return Some((Ok::<_, Infallible>(e), (run, idx + 1, rx)));
+                }
+                if run.is_done() {
+                    return None;
+                }
+            }
+            if rx.changed().await.is_err() {
+                return None;
+            }
+        }
+    });
+    Sse::new(s)
+        .keep_alive(KeepAlive::new().interval(HEARTBEAT).text(""))
+        .into_response()
+}
+
+fn refuse(code: ErrorCode, what: &str, why: &str, action: &str) -> Response {
+    error(&ApiError::new(code, what, why, action))
+}
+
+/// `POST /api/v1/w/{ws}/ask/runs`.
+pub async fn post(State(app): State<Arc<App>>, Path(ws): Path<String>, bytes: Bytes) -> Response {
+    let req: RunRequest = match body(&bytes) {
+        Ok(r) => r,
+        Err(e) => return e,
+    };
+    let q = req.question.trim();
+    if q.is_empty() || req.question.chars().count() > MAX_QUESTION {
+        return refuse(
+            ErrorCode::BadRequest,
+            "the question is empty or too long",
+            &format!("a question is 1 to {MAX_QUESTION} characters"),
+            "shorten it",
+        );
+    }
+    if req.mentions.len() > MAX_MENTIONS
+        || req.thread_id.as_deref().is_some_and(|t| {
+            t.len() > 64
+                || !t
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        })
+    {
+        return refuse(
+            ErrorCode::BadRequest,
+            "the mentions or the thread id are not valid",
+            &format!(
+                "a question names at most {MAX_MENTIONS} nodes, and a thread id is up to 64 letters, digits, - and _"
+            ),
+            "pick fewer nodes, or start a new thread",
+        );
+    }
+    if let Some(Err(e)) = req.at.as_deref().map(At::parse) {
+        return error(&e.to_api());
+    }
+    if !app.workspace_ids().contains(&ws) {
+        return refuse(
+            ErrorCode::NotFound,
+            "no such workspace",
+            "the workspace isn't registered here",
+            "pick one from GET /api/v1/workspaces",
+        );
+    }
+    match start(&app, &ws, req) {
+        Some(run) => stream(run, 0),
+        None => refuse(
+            ErrorCode::TooManyRequests,
+            "two questions are already running",
+            &format!("the server runs {MAX_RUNS} Ask runs at a time"),
+            "wait for one to finish, or stop it",
+        ),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct After {
+    after: Option<usize>,
+}
+
+fn no_run() -> Response {
+    refuse(
+        ErrorCode::NotFound,
+        "no such run",
+        "it never started here, or it finished long ago",
+        "ask again",
+    )
+}
+
+/// `GET /api/v1/w/{ws}/ask/runs/{id}/events?after=`: reattach to a run, from the event after `after`.
+pub async fn events(
+    State(app): State<Arc<App>>,
+    Path((_ws, id)): Path<(String, String)>,
+    Query(q): Query<After>,
+) -> Response {
+    match app.ask.get(&id) {
+        Some(run) => stream(run, q.after.unwrap_or(0)),
+        None => no_run(),
+    }
+}
+
+/// `DELETE /api/v1/w/{ws}/ask/runs/{id}`: Stop.
+pub async fn stop(
+    State(app): State<Arc<App>>,
+    Path((_ws, id)): Path<(String, String)>,
+) -> Response {
+    match app.ask.get(&id) {
+        Some(run) => {
+            run.stop();
+            let mut res = Response::new(axum::body::Body::empty());
+            *res.status_mut() = StatusCode::NO_CONTENT;
+            res
+        }
+        None => no_run(),
+    }
+}
+
+/// `GET /api/v1/w/{ws}/ask/commands`.
+pub async fn commands() -> Response {
+    let rows: Vec<AskCommand> = engine::COMMANDS
+        .iter()
+        .map(|(name, summary)| AskCommand {
+            name: format!("/{name}"),
+            summary: (*summary).to_owned(),
+        })
+        .collect();
+    json_response(
+        StatusCode::OK,
+        &cartograph_api::types::Envelope::new(0, rows),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Value;
+
+    const WS: &str = "northwind";
+
+    /// An app over the northwind fixture, and the runtime its runs live on.
+    fn app() -> (tempfile::TempDir, Arc<App>, tokio::runtime::Runtime) {
+        let d = tempfile::tempdir().unwrap();
+        let data = d.path().join("data");
+        let dir = cartograph_core::paths::workspace_dir(&data, WS);
+        std::fs::create_dir_all(&dir).unwrap();
+        let built = tempfile::tempdir().unwrap();
+        let ix = cartograph_fixtures::index(&cartograph_fixtures::northwind(), built.path());
+        std::fs::copy(ix, dir.join("index.cartograph")).unwrap();
+        let info = crate::ServerInfo {
+            pid: 1,
+            host: std::net::Ipv4Addr::LOCALHOST.into(),
+            port: 1,
+            token: "t".into(),
+            version: "t".into(),
+        };
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        (d, Arc::new(App::new(data, None, &info)), rt)
+    }
+
+    fn req(q: &str) -> RunRequest {
+        RunRequest {
+            question: q.into(),
+            at: None,
+            thread_id: None,
+            mentions: vec![],
+            ultra: false,
+        }
+    }
+
+    fn wait(run: &Run, secs: u64) {
+        let end = Instant::now() + Duration::from_secs(secs);
+        while !run.is_done() {
+            assert!(Instant::now() < end, "the run didn't finish");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn names(run: &Run) -> Vec<String> {
+        run.events(0).into_iter().map(|e| e.0).collect()
+    }
+
+    #[test]
+    fn with_no_provider_a_question_streams_the_engine_answer() {
+        let (_d, app, rt) = app();
+        let run = rt.block_on(async { start(&app, WS, req("What breaks if I change schema.ts?")) });
+        let run = run.unwrap();
+        wait(&run, 20);
+        assert_eq!(
+            names(&run),
+            [
+                "run.started",
+                "plan",
+                "tool.call",
+                "tool.result",
+                "answer",
+                "done"
+            ]
+        );
+        let ev = run.events(0);
+        let done: Value = serde_json::from_str(&ev[5].1).unwrap();
+        assert_eq!(done["status"], "done");
+        assert_eq!(done["stats"]["plan"], "impact");
+        let answer: Value = serde_json::from_str(&ev[4].1).unwrap();
+        let cites: Vec<&str> = answer["sentences"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|s| s["cites"].as_array().unwrap())
+            .map(|c| c.as_str().unwrap())
+            .collect();
+        assert!(!cites.is_empty());
+        let handles = done["stats"]["handles"].as_array().unwrap();
+        for c in cites {
+            assert!(handles.iter().any(|h| h["handle"] == c), "{c}");
+        }
+        // The call and its result agree, and the call says the engine made it.
+        let call: Value = serde_json::from_str(&ev[2].1).unwrap();
+        let result: Value = serde_json::from_str(&ev[3].1).unwrap();
+        assert_eq!(
+            (call["by"].as_str(), call["tool"].as_str()),
+            (Some("engine"), Some("impact"))
+        );
+        assert_eq!(call["call_id"], result["call_id"]);
+        // A finished run frees its slot.
+        let end = Instant::now() + Duration::from_secs(1);
+        while app.ask.live() > 0 {
+            assert!(Instant::now() < end);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn stop_frees_the_run_within_a_second_and_the_third_run_is_refused() {
+        let (_d, app, rt) = app();
+        app.ask.hold.store(true, Ordering::SeqCst);
+        let a = rt.block_on(async { start(&app, WS, req("what does checkout.ts do")) });
+        let b = rt.block_on(async { start(&app, WS, req("what does checkout.ts do")) });
+        let (a, b) = (a.unwrap(), b.unwrap());
+        assert_eq!(app.ask.live(), 2);
+        assert!(
+            rt.block_on(async { start(&app, WS, req("a third")) })
+                .is_none(),
+            "two at a time"
+        );
+        let t = Instant::now();
+        a.stop();
+        b.stop();
+        while app.ask.live() > 0 {
+            assert!(t.elapsed() < Duration::from_secs(1), "still live after 1 s");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        wait(&a, 1);
+        wait(&b, 1);
+        let done: Value = serde_json::from_str(&a.events(0).last().unwrap().1).unwrap();
+        assert_eq!(done["status"], "stopped");
+        // The slot is free again.
+        app.ask.hold.store(false, Ordering::SeqCst);
+        let c = rt.block_on(async { start(&app, WS, req("what does checkout.ts do")) });
+        wait(&c.unwrap(), 20);
+    }
+
+    #[test]
+    fn a_dropped_connection_does_not_cancel_and_a_reader_can_reattach() {
+        let (_d, app, rt) = app();
+        app.ask.hold.store(true, Ordering::SeqCst);
+        let run = rt
+            .block_on(async { start(&app, WS, req("what does checkout.ts do")) })
+            .unwrap();
+        // A reader that came and went (the stream is only a view of the log).
+        rt.block_on(async { drop(stream(run.clone(), 0)) });
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(!run.is_done() && !run.cancel.load(Ordering::SeqCst));
+        app.ask.hold.store(false, Ordering::SeqCst);
+        wait(&run, 20);
+        let all = run.events(0);
+        assert_eq!(run.events(2), all[2..], "after=2 gives the rest");
+        assert_eq!(all[0].0, "run.started");
+        assert_eq!(all.last().unwrap().0, "done");
+        assert!(app.ask.get(&run.id).is_some());
+        assert!(app.ask.get("nope").is_none());
+    }
+
+    #[test]
+    fn a_missing_workspace_and_a_bad_date_end_as_a_failed_run_not_a_panic() {
+        let (_d, app, rt) = app();
+        let run = rt
+            .block_on(async { start(&app, "00000000", req("what does checkout.ts do")) })
+            .unwrap();
+        wait(&run, 20);
+        let last: Value = serde_json::from_str(&run.events(0).last().unwrap().1).unwrap();
+        assert_eq!(last["status"], "failed");
+        assert!(names(&run).contains(&"error".to_owned()));
+        let mut r = req("what does checkout.ts do");
+        r.at = Some("2026-02-30".into());
+        let run = rt.block_on(async { start(&app, WS, r) }).unwrap();
+        wait(&run, 20);
+        assert_eq!(names(&run).last().unwrap(), "done");
+    }
+}

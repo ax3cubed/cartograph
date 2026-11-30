@@ -257,6 +257,17 @@ impl Snapshot<'_> {
         })
     }
 
+    /// The node alone, as [`Self::node_detail`] names it, without its metrics, owners or span: for
+    /// a row that only needs to say what it is (a tool's rows, an Ask sentence).
+    pub fn node(&self, reference: &str, at: &At) -> Result<Node, QueryError> {
+        let (c, _) = self.step(at)?;
+        let g = self.adjacency()?;
+        match self.scope(&g, reference, c.seq)?.row {
+            Some(row) => self.wire_node(row, c.seq),
+            None => self.workspace_node(),
+        }
+    }
+
     /// `GET …/nodes/{id}`: the node, its metrics, and the steps it appeared and went.
     pub fn node_detail(&self, reference: &str, at: &At) -> Result<NodeDetail, QueryError> {
         let (c, t) = self.step(at)?;

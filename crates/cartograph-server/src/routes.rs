@@ -33,6 +33,7 @@ pub struct App {
     /// The bound address (`127.0.0.1:<port>` by default), `localhost:<port>`, `[::1]:<port>`.
     pub(crate) hosts: [String; 3],
     pub(crate) slots: Arc<Semaphore>,
+    pub(crate) ask: crate::ask::runs::Runs,
     stores: Mutex<HashMap<String, Arc<Store>>>,
 }
 
@@ -53,6 +54,7 @@ impl App {
                 format!("[::1]:{p}"),
             ],
             slots: Arc::new(Semaphore::new(CONCURRENCY)),
+            ask: crate::ask::runs::Runs::default(),
             stores: Mutex::new(HashMap::new()),
         }
     }
@@ -238,6 +240,24 @@ pub fn router(app: Arc<App>) -> Router {
             get(crate::rules::violations),
         )
         .route("/api/v1/w/{ws}/rules/commits", get(crate::rules::commits))
+        .route(
+            "/api/v1/w/{ws}/ask/runs",
+            post(crate::ask::runs::post).layer(axum::extract::DefaultBodyLimit::max(
+                crate::ask::runs::MAX_BODY,
+            )),
+        )
+        .route(
+            "/api/v1/w/{ws}/ask/runs/{id}",
+            axum::routing::delete(crate::ask::runs::stop),
+        )
+        .route(
+            "/api/v1/w/{ws}/ask/runs/{id}/events",
+            get(crate::ask::runs::events),
+        )
+        .route(
+            "/api/v1/w/{ws}/ask/commands",
+            get(crate::ask::runs::commands),
+        )
         .route(
             "/api/v1/w/{ws}/corrections/{id}",
             axum::routing::delete(crate::corrections::delete),
