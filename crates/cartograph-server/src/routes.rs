@@ -259,6 +259,14 @@ pub fn router(app: Arc<App>) -> Router {
             get(crate::ask::runs::commands),
         )
         .route(
+            "/api/v1/w/{ws}/ask/threads",
+            get(crate::ask::history::get_threads).delete(crate::ask::history::forget_all),
+        )
+        .route(
+            "/api/v1/w/{ws}/ask/threads/{id}",
+            get(crate::ask::history::get_thread).delete(crate::ask::history::delete_thread),
+        )
+        .route(
             "/api/v1/w/{ws}/corrections/{id}",
             axum::routing::delete(crate::corrections::delete),
         )

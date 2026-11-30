@@ -380,6 +380,9 @@ fn only_the_listed_write_routes_accept_a_state_changing_method() {
         // AI-04: start a run (no base URL, no key in the body) and Stop it.
         format!("POST /api/v1/w/{ws}/ask/runs"),
         format!("DELETE /api/v1/w/{ws}/ask/runs/x"),
+        // AI-06: forget one thread, or the workspace's Ask history.
+        format!("DELETE /api/v1/w/{ws}/ask/threads/x"),
+        format!("DELETE /api/v1/w/{ws}/ask/threads"),
     ];
     want.sort();
     served.sort();

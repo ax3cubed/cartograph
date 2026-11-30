@@ -2,5 +2,6 @@
 //! without a model (AI-03) and the run API that streams it (AI-04).
 
 pub mod engine;
+pub mod history;
 pub mod runs;
 pub mod tools;
