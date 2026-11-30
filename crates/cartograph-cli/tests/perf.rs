@@ -503,7 +503,15 @@ fn perf_ask_engine_answers_in_150_ms_on_60k_files_and_200k_links() {
     let store = Store::open(&data, &ws).unwrap();
     let mut tools = Tools::new(data, repo);
     tools.ensure_fresh = false;
-    let snap = store.snapshot(Limits::default()).unwrap();
+    // A server takes one snapshot per turn, each with the 5 s deadline; this test reuses one for
+    // 160 turns, so in a debug build on a busy machine the default deadline ran out mid-test and
+    // the searches failed quietly. Each turn is still timed against the 150 ms gate below.
+    let snap = store
+        .snapshot(Limits {
+            deadline: std::time::Duration::from_secs(600),
+            ..Limits::default()
+        })
+        .unwrap();
     let fresh = snap.freshness().unwrap();
     snap.metrics("n1", &At::Now).unwrap();
     let hub = "n14242";
