@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { SquarePen } from "lucide-react";
 import { getAskHistory } from "@/lib/source";
+import { useLive, useWorkspaces } from "@/lib/api/live";
 import Ask from "../Ask";
 import ChatMenu from "./ChatMenu";
 import ModeSwitch from "./ModeSwitch";
@@ -29,6 +30,8 @@ const RECAP = 6;
 export default function AskPage() {
   const s = useAsk();
   const router = useRouter();
+  const live = useLive();
+  const ws = useWorkspaces().current?.id;
   const past = useMemo(() => getAskHistory(), []);
   const thread = activeThread(s);
   const newChat = () => { askStore.newChat(); focusComposer(); };
@@ -40,7 +43,7 @@ export default function AskPage() {
         <header className="ask-page-head">
           <h1 className="ask-sr">Ask</h1>
           <ChatMenu threads={s.threads} active={thread} live={!!s.live} onOpen={askStore.openThread} onDelete={askStore.deleteThread}
-            past={past} onRerun={(question, asOf) => { askStore.newChat(); run(question, asOf ?? LATEST); }} />
+            past={past} onRerun={(question, asOf) => { askStore.newChat(); run(question, live ? ws : undefined, { at: asOf }); }} />
           <span className="ask-page-gap" />
           <button type="button" className="ask-icon" aria-label="New chat" title="New chat" disabled={!thread} onClick={newChat}><SquarePen size={15} aria-hidden /></button>
           <ModeSwitch current="page" />

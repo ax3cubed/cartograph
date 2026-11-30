@@ -13,8 +13,8 @@ const shared = metrics("shared", dayMs("2026-11-07"));
 assert.ok(shared.fanIn > 10 && shared.fanOut === 0, "shared libs are depended on, depend on nothing outside");
 console.log("workspace ok", shared);
 
-// ask engine
-import { ask, mentions } from "./ask.ts";
+// ask engine: the TypeScript one, now only the oracle for the Rust engine (scripts/export-ask-golden.ts)
+import { ask, mentions } from "../scripts/ask-engine.ts";
 const now = dayMs("2026-11-07");
 const text = (a: ReturnType<typeof ask>) => a.lines.map((l) => l.map((p) => (typeof p === "string" ? p : "node" in p ? `[${p.node.split("/").pop()}]` : `#${p.commit}`)).join("")).join("\n  ");
 assert.deepEqual(mentions("how does checkout reach stripeAdapter?"), ["gateway/routes/checkout.ts", "billing/payments/stripeAdapter.ts"]);
@@ -23,16 +23,6 @@ for (const q of ["What breaks if I change schema.ts?", "How does checkout reach 
   console.log(`\n> ${q}\n${a.title}\n  ${text(a)}`);
 }
 assert.ok(ask("What breaks if I change schema.ts?", now).nodes.length > 3);
-
-// ai layer
-import { buildMessages, linkify, sseDeltas } from "./ai.ts";
-const sse = sseDeltas('data: {"choices":[{"delta":{"content":"Hel"}}]}\n\ndata: {"choices":[{"delta":{"content":"lo"}}]}\n: keep-alive\ndata: [DONE]\ndata: {"choi');
-assert.deepEqual(sse, { text: "Hello", rest: 'data: {"choi' }, "sse deltas joined, partial frame kept for the next chunk");
-assert.deepEqual(linkify("checkout.ts was linked in a1f3c09."), [{ node: "gateway/routes/checkout.ts" }, " was linked in a1f3c09."].map((p) => p), "known names become evidence");
-const msgs = buildMessages(ask("What breaks if I change schema.ts?", now), now, false);
-assert.ok(msgs[1].content.includes("schema.ts") && msgs[1].content.includes("<map>"), "prompt carries the evidence");
-assert.ok(buildMessages(ask("hello", now), now, true)[1].content.length > msgs[1].content.length, "ultra sends the whole map");
-console.log("ai ok");
 
 // demo data reconciles
 import { getFreshness, getOwners, getRepos, getWorkspaces, search } from "./source.ts";
@@ -48,37 +38,6 @@ assert.equal(chipText({ level: "likely", score: 0.62, evidence: [] }), "Likely Â
 assert.ok(LINKS.some((l) => l.confidence), "some links carry a confidence");
 assert.ok(search("checkout").length > 0 && search("zzzz").length === 0);
 console.log("demo ok");
-
-// citations (decision G5) and the retrieval budget (G8)
-import { checkCitations } from "./ask.ts";
-import { buildContext } from "./ai.ts";
-{
-  const t0 = dayMs("2026-11-07");
-  const hs = [
-    { handle: "e1", from: dayMs("2025-01-01"), to: null },
-    { handle: "e2", from: dayMs("2025-01-01"), to: dayMs("2026-06-02") }, // removed before t0
-    { handle: "e3", from: dayMs("2027-01-01"), to: null }, // not yet true at t0
-  ];
-  const r = checkCitations("A calls B [e1]. It used to call C [e2]. Nothing backs this. Made up [e9].\nSecond paragraph. [e1] [e3]", hs, t0);
-  const flat = r.paragraphs.flat();
-  assert.equal(r.paragraphs.length, 2);
-  assert.deepEqual(flat.map((s) => s.supported), [true, false, false, false, true], "only sentences with a surviving citation are supported");
-  assert.equal(flat[0].text, "A calls B.", "citation markers are stripped from the text");
-  assert.equal(flat[1].cites[0].why, "not true on the date asked about");
-  assert.equal(flat[3].cites[0].why, "not in this turn's results");
-  assert.equal(flat[4].text, "Second paragraph.", "a citation after the full stop joins the sentence before it");
-  assert.deepEqual(r.stats, { sentences: 5, unsupported: 3, cited: 4, kept: 1, dropped: 3 });
-  assert.equal(checkCitations("A calls B [e1].", hs, dayMs("2024-01-01")).stats.dropped, 1, "interval must cover the asked date");
-  assert.equal(checkCitations("", hs, t0).stats.sentences, 0);
-
-  const base = ask("What breaks if I change schema.ts?", t0);
-  const small = buildContext(base, t0, false), big = buildContext(base, t0, true);
-  assert.ok(small.handles.every((h, i) => h.handle === `e${i + 1}`) && small.handles.length > 3, "every row has a handle");
-  assert.ok(small.messages[1].content.includes("[e1]"), "the prompt lists handles");
-  assert.ok(big.tokens <= big.budget && big.leftOut <= small.leftOut, "ultra stays inside its budget and leaves out fewer nodes");
-  assert.ok(small.tools.some((x) => x.tool === "impact") && small.tools[0].tool === "find", "tool calls are derived from the plan");
-  console.log("citations ok", r.stats, `ultra left out ${big.leftOut}, base ${small.leftOut}`);
-}
 
 // ---- composer: "@" picks and "/" tools ----
 import { parseComposer } from "./ask.ts";

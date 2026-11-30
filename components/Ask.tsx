@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import Link from "next/link";
 import { BookOpen, ChevronDown, GitCompareArrows, Info, List, Route, Server, SquarePen, Zap } from "lucide-react";
-import { SUGGESTIONS, mentions, type Answer, type Part, type ToolId } from "@/lib/ask";
-import { DEFAULT_AI, PROVIDER_NAMES, canAsk, loadAi, modelName, saveAi, type AiSettings } from "@/lib/ai";
+import { SUGGESTIONS, type Answer } from "@/lib/ask";
+import { DEFAULT_AI, loadAi, modelName, saveAi, type AiSettings } from "@/lib/ai";
 import { getAskHistory } from "@/lib/source";
+import { useLive, useWorkspaces, useWsRead } from "@/lib/api/live";
+import type { Node as ApiNode } from "@/lib/api/types.gen";
 import { AiMark } from "@/components/brand/AiMark";
 import { ModelPicker, defaultModelProviders, type ModelPickerProvider, type ThinkingEffort } from "./ui/model-picker";
 import History from "./ask/History";
@@ -13,35 +15,13 @@ import Composer from "./ask/Composer";
 import Inspector from "./ask/Inspector";
 import { TurnView, type Nav } from "./ask/Message";
 import ModeSwitch, { useMoveAsk } from "./ask/ModeSwitch";
-import { activeThread, askStore, focusComposer, run, stop, useAsk, type Thread } from "./ask/store";
-import { LINKS, WORKSPACE, byId, commitBySha, serviceColor } from "@/lib/workspace";
+import { activeThread, askStore, focusComposer, resume, run, stop, useAsk, type Thread } from "./ask/store";
 import "./ask/ask.css";
 
 const TIER_OF: Record<ThinkingEffort, number> = { none: 0, low: 0, medium: 1, high: 2, max: 4 };
 const EFFORT_OF: ThinkingEffort[] = ["low", "medium", "high", "high", "max"];
 /** The composer's id, so the sidebar and the floating panel can focus it. Only one composer is mounted at a time. */
 export const ASK_INPUT_ID = "ask-input";
-
-/** Renders engine answer text with nodes and commits as clickable evidence. Only used for text the graph engine wrote. */
-export function Parts({ parts, onOpen }: { parts: Part[]; onOpen: (id: string) => void }) {
-  return (
-    <>
-      {parts.map((p, i) => {
-        if (typeof p === "string") return <span key={i}>{p}</span>;
-        if ("node" in p) {
-          const n = byId.get(p.node)!;
-          return (
-            <button type="button" key={i} className="ref" style={{ ["--c" as string]: serviceColor(n.service) }} onClick={() => onOpen(n.id)} title={n.path}>
-              {n.name}
-            </button>
-          );
-        }
-        const c = commitBySha.get(p.commit)!;
-        return <code key={i} className="ref-commit" title={`${c.message} · ${c.author} · ${c.date}`}>{c.sha}</code>;
-      })}
-    </>
-  );
-}
 
 export interface AskProps {
   t: number;
@@ -60,21 +40,16 @@ export interface AskProps {
   answerHref?: (turnId: string) => string;
 }
 
-type Starter = { q: string; ids?: string[]; icon: typeof Zap };
+type Starter = { q: string; icon: typeof Zap };
 const SUGGESTION_ICONS = [Zap, Route, GitCompareArrows, BookOpen];
 
-/** Four questions about the selected node, or the general ones when nothing is selected. */
-function startersFor(id: string | null): Starter[] {
-  const n = id ? byId.get(id) : null;
+/** Questions about the selected node, or the general ones when nothing is selected. */
+function startersFor(n: { id: string; name: string } | null): Starter[] {
   if (!n) return SUGGESTIONS.map((q, i) => ({ q, icon: SUGGESTION_ICONS[i] ?? BookOpen }));
-  const inside = (x: string) => x === n.id || x.startsWith(`${n.id}/`);
-  const out = LINKS.find((l) => !l.removed && inside(l.from) && !inside(l.to) && byId.has(l.to));
-  const to = out ? byId.get(out.to)! : null;
   return [
-    { q: `What does ${n.name} do?`, ids: [n.id], icon: BookOpen },
-    { q: `What breaks if I change ${n.name}?`, ids: [n.id], icon: Zap },
-    to ? { q: `How does ${n.name} reach ${to.name}?`, ids: [n.id, to.id], icon: Route } : { q: SUGGESTIONS[1], icon: Route },
-    { q: `What changed in ${n.name} in the last 3 months?`, ids: [n.id], icon: GitCompareArrows },
+    { q: `What does ${n.name} do?`, icon: BookOpen },
+    { q: `What breaks if I change ${n.name}?`, icon: Zap },
+    { q: `What changed in ${n.name} in the last 3 months?`, icon: GitCompareArrows },
   ];
 }
 
@@ -120,8 +95,8 @@ let appliedQuestion: string | undefined; // a remount after a mode switch must n
 
 /**
  * The chat. One thread state (components/ask/store.ts) shown in three places: `docked` in the map's sidebar,
- * `floating` over any route, and `page` at /ask. Answers come from the graph engine first, then a model
- * words them with checked citations if one is set up.
+ * `floating` over any route, and `page` at /ask. Every answer is a run on the binary (AI-04): with no model set up it
+ * is the graph engine's answer, otherwise a model words it with checked citations.
  */
 export default function Ask({ t, answer, onAnswer, onOpen, onCitation, context, initialQuestion, hrefFor, answerHref, variant = "docked" }: AskProps & { variant?: "docked" | "floating" | "page" }) {
   const s = useAsk();
@@ -131,10 +106,17 @@ export default function Ask({ t, answer, onAnswer, onOpen, onCitation, context, 
   const [ai, setAi] = useState<AiSettings>(DEFAULT_AI);
   const [inspecting, setInspecting] = useState<Answer | null>(null);
   const [removed, setRemoved] = useState<string | null>(null); // the context chip the person dismissed
+  const live = useLive();
+  const { current: workspace } = useWorkspaces();
+  const ws = live ? workspace?.id : undefined;
+  // The selected node's name, for the chip: one read of the binary, not a list of every node.
+  const selected = useWsRead<ApiNode>(ws, context && context !== "workspace" && context !== removed ? `nodes/${encodeURIComponent(context)}` : null);
   // a remount after a mode switch must not refill the composer with a question already handed over
   const handed = initialQuestion?.trim() && initialQuestion !== appliedQuestion ? initialQuestion : undefined;
 
   useEffect(() => setAi(loadAi()), []);
+  // After a reload, reattach to the answer that was still running (ruling N8).
+  useEffect(() => { if (live) resume(onAnswer); }, [live, onAnswer]);
   useEffect(() => { if (handed) appliedQuestion = handed; }, [handed]);
   useEffect(() => { if (!initialQuestion) appliedQuestion = undefined; }, [initialQuestion]);
   const update = useCallback((patch: Partial<AiSettings>) => setAi((x) => { const next = { ...x, ...patch }; saveAi(next); return next; }), []);
@@ -142,11 +124,10 @@ export default function Ask({ t, answer, onAnswer, onOpen, onCitation, context, 
     update({ model, provider, ...(effort ? { tier: TIER_OF[effort] } : {}) }), [update]);
   // Claude, OpenAI, Gemini and Grok are always offered; models added in settings appear as one more provider.
   const providers = useMemo<ModelPickerProvider[]>(() => ai.models.length
-    ? [...defaultModelProviders, { id: "custom", name: "Your endpoint", icon: <Server aria-hidden />, models: ai.models.map((id) => ({ id, name: modelName(id), description: ai.baseUrl })) }]
-    : [...defaultModelProviders], [ai.models, ai.baseUrl]);
-  const ready = canAsk(ai);
+    ? [...defaultModelProviders, { id: "custom", name: "Your endpoint", icon: <Server aria-hidden />, models: ai.models.map((id) => ({ id, name: modelName(id), description: "Your endpoint" })) }]
+    : [...defaultModelProviders], [ai.models]);
   const past = useMemo(() => getAskHistory(), []);
-  const ctx = context && context !== WORKSPACE && context !== removed && byId.has(context) ? byId.get(context)! : null;
+  const ctx = selected.data && selected.data.id === context && selected.data.kind !== "workspace" ? selected.data : null;
   const nav: Nav = { onOpen: onCitation ?? onOpen, hrefFor };
   const working = !!s.live && turns.some((x) => x.id === s.live);
 
@@ -156,15 +137,15 @@ export default function Ask({ t, answer, onAnswer, onOpen, onCitation, context, 
     if (el && last) el.scrollTop = last.offsetTop - 12;
   }, [turns.length, thread?.id]);
 
-  const ask = (text: string, asOf = t, opts: { ids?: string[]; tool?: ToolId } = {}) =>
-    run(text, asOf, opts, ai, onAnswer);
-  const submit = (text: string, opts: { ids?: string[]; tool?: ToolId }) => {
-    // The context chip is the subject only when the question names nothing itself.
-    const ids = opts.ids?.length || !ctx || mentions(text).length ? opts.ids : [ctx.id];
-    ask(text, t, { ids, tool: opts.tool });
+  const ask = (text: string, opts: { ids?: string[]; at?: number } = {}) =>
+    run(text, ws, { ...opts, ultra: ai.ultra }, onAnswer);
+  const submit = (text: string, opts: { ids?: string[] }) => {
+    // The context chip is the subject only when the question names nothing itself ("@" or a typed name is the question's own).
+    const ids = opts.ids?.length || !ctx || text.includes("@") ? opts.ids : [ctx.id];
+    ask(text, { ids });
   };
   const empty = turns.length === 0;
-  const starters = startersFor(ctx?.id ?? null);
+  const starters = startersFor(ctx);
   const page = variant === "page";
 
   return (
@@ -180,15 +161,16 @@ export default function Ask({ t, answer, onAnswer, onOpen, onCitation, context, 
       )}
       <div className="ask-scroll" ref={scroll}>
         <div className="ask-col">
-          {!page && <History turns={past} t={t} onRerun={(question, asOf) => ask(question, asOf)} />}
+          {!page && <History turns={past} t={t} onRerun={(question, asOf) => ask(question, { at: asOf })} />}
           {empty ? (
             <div className="ask-empty">
               <AiMark size={page ? 36 : 28} />
               <h2>{ctx ? `Ask about ${ctx.name}` : "Ask about this codebase"}</h2>
               <p>Answers come from the map and cite the files they use, so you can check each one. Type @ to name a file, or / for a tool.</p>
+              {!live && <p className="ask-notice" role="status">Ask needs the local Cartograph server. Open this page from cartograph open.</p>}
               <div className="ask-starters" aria-label="Suggested questions" role="group">
-                {starters.map(({ q, ids, icon: Icon }) => (
-                  <button type="button" key={q} className="ask-starter" onClick={() => ask(q, t, ids ? { ids } : {})}>
+                {starters.map(({ q, icon: Icon }) => (
+                  <button type="button" key={q} className="ask-starter" onClick={() => ask(q, ctx ? { ids: [ctx.id] } : {})}>
                     <span className="ask-starter-ic"><Icon size={15} aria-hidden /></span>{q}
                   </button>
                 ))}
@@ -198,16 +180,16 @@ export default function Ask({ t, answer, onAnswer, onOpen, onCitation, context, 
             <ol className="ask-thread" aria-live="polite">
               {turns.map((x) => (
                 <TurnView
-                  key={x.id} a={x.a} model={x.model} working={s.live === x.id} lit={answer === x.a} t={t} nav={nav}
+                  key={x.id} a={x.a} working={s.live === x.id} lit={answer === x.a} t={t} nav={nav}
                   onShow={() => onAnswer(x.a)} showHref={answerHref?.(x.id)} onInspect={() => setInspecting(x.a)}
-                  onReask={(asOf) => ask(x.a.q, asOf)}
+                  onReask={(asOf) => ask(x.a.q, { at: asOf, ids: x.a.req?.mentions })}
                 />
               ))}
             </ol>
           )}
         </div>
       </div>
-      {inspecting?.context && <Inspector answer={inspecting} onClose={() => setInspecting(null)} />}
+      {inspecting && <Inspector answer={inspecting} onClose={() => setInspecting(null)} />}
 
       <div className="ask-composer">
         <div className="ask-col">
@@ -237,8 +219,8 @@ export default function Ask({ t, answer, onAnswer, onOpen, onCitation, context, 
                   <button type="button" role="switch" aria-checked={ai.ultra} className="ask-switch" onClick={() => update({ ultra: !ai.ultra })}>
                     <span className="ask-switch-track" aria-hidden /> Ultra <span className="ask-switch-hint">sends more of the map</span>
                   </button>
-                  <Link href="/settings/models" className="ask-manage">{ready ? "Manage models" : "Add a key"}</Link>
-                  {!ready && <p className="ask-keynote">No key for {PROVIDER_NAMES[ai.provider] ?? "this endpoint"} yet, so answers come from the map only.</p>}
+                  <Link href="/settings/models" className="ask-manage">Manage models</Link>
+                  <p className="ask-keynote">No model is set up yet, so answers come from the map only.</p>
                 </>}
               />
             }

@@ -2,33 +2,24 @@
 
 import { useEffect, useRef } from "react";
 import { ChevronLeft } from "lucide-react";
-import type { Answer, Handle } from "@/lib/ask";
+import type { Answer } from "@/lib/ask";
 import { fmtDay } from "./format";
-import "./ask.css";
 import { fmtNum } from "@/lib/date";
+import "./ask.css";
 
-const WHY: Record<string, string> = {
-  impact: "the question asks what breaks if something changes",
-  path: "the question names two things and asks how they connect",
-  describe: "the question names one thing and asks what it is",
-  history: "the question asks what changed over time",
-  none: "no file, module or service was named",
-};
-
-/** Board A06: every tool call, the tokens per block against the budget, which handles were cited or dropped, and the system prompt. */
+/**
+ * Every tool call of the run, the evidence rows each returned and which of them the answer cites. What is shown
+ * is what the run's events carried; the full context sent to a model is fetched when this opens (AI-17), not kept
+ * inside every turn. All text here came from the server and is shown as text.
+ */
 export default function Inspector({ answer, onClose }: { answer: Answer; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const ctx = answer.context!;
   useEffect(() => { ref.current?.showModal(); }, []);
 
-  const cited = new Map(answer.checked?.paragraphs.flat().flatMap((s) => s.cites).map((c) => [c.handle, c]) ?? []);
-  const outcome = (h: Handle) => (!answer.checked ? "Context" : cited.get(h.handle)?.ok ? "Cited" : cited.has(h.handle) ? "Dropped" : "Context");
-  const chipClass = (o: string) => (o === "Cited" ? "ok" : o === "Dropped" ? "warn" : "");
-  const stray = [...cited.values()].filter((c) => !ctx.handles.some((h) => h.handle === c.handle));
-  const reachedBy = (handle: string) => ctx.tools.find((t) => t.rows.includes(handle))?.tool ?? "";
-  const nodes = ctx.handles.filter((h) => h.kind === "node").length;
-  const links = ctx.handles.filter((h) => h.kind === "link").length;
-  const st = answer.checked?.stats;
+  const cited = new Set(answer.sentences.flatMap((s) => s.cites));
+  const reachedBy = (handle: string) => answer.tools.find((t) => t.handles.includes(handle))?.tool ?? "";
+  const nodes = answer.handles.filter((h) => h.kind === "node").length;
+  const links = answer.handles.filter((h) => h.kind === "link").length;
 
   return (
     <dialog ref={ref} className="ask-insp" aria-labelledby="ask-insp-h" onClose={onClose}>
@@ -39,9 +30,9 @@ export default function Inspector({ answer, onClose }: { answer: Answer; onClose
             <h1 id="ask-insp-h">{answer.q}</h1>
             <div className="ask-meta">
               <span className="ask-chip acc">Plan: {answer.plan ?? "none"}</span>
-              <span className="ask-chip">As of {fmtDay(answer.asOf ?? 0)}</span>
+              <span className="ask-chip">As of {fmtDay(answer.asOf)}</span>
               {answer.by && <span className="ask-chip">{answer.by}</span>}
-              {st && <span className="ask-chip ok">{st.kept} of {st.cited} citations kept</span>}
+              {answer.ms !== undefined && <span className="ask-chip">{fmtNum(answer.ms)} ms</span>}
             </div>
           </div>
           <button type="button" className="btn" onClick={() => ref.current?.close()}><ChevronLeft size={14} aria-hidden /> Back to the answer</button>
@@ -50,69 +41,45 @@ export default function Inspector({ answer, onClose }: { answer: Answer; onClose
         <div className="ask-grid">
           <section className="ask-sec" aria-labelledby="ask-i-steps">
             <h2 id="ask-i-steps">Steps</h2>
-            <div className="ask-step"><span>1</span><span><b>Plan.</b> Classed as {answer.plan ?? "none"}, because {WHY[answer.plan ?? "none"]}.</span></div>
-            <div className="ask-step"><span>2</span><span><b>Seed.</b> {ctx.seeds.length ? `${ctx.seeds.length} named in the question, matched by exact name.` : "Nothing in the question matched a name."}</span></div>
-            <div className="ask-step"><span>3</span><span><b>Expand.</b> {ctx.tools.length ? ctx.tools.map((t) => t.tool).join(", ") : "No tools ran"}. Found {nodes} nodes and {links} links.</span></div>
-            <div className="ask-step"><span>4</span><span><b>Assemble.</b> Sent {fmtNum(ctx.tokens)} of {fmtNum(ctx.budget)} tokens. {ctx.leftOut} nodes left out.</span></div>
-            <div className="ask-step"><span>5</span><span><b>Check.</b> {st ? `${st.kept} citations kept, ${st.dropped} dropped, ${st.unsupported} of ${st.sentences} sentences with no checked source.` : "Not run. This is the map's own wording."}</span></div>
+            {answer.steps.map((s, i) => <div key={i} className="ask-step"><span>{i + 1}</span><span>{s}</span></div>)}
+            <div className="ask-step"><span>{answer.steps.length + 1}</span><span><b>Found</b> {nodes} nodes and {links} links across {answer.tools.length} tool call{answer.tools.length === 1 ? "" : "s"}.</span></div>
+            {answer.budget && <div className="ask-step"><span>{answer.steps.length + 2}</span><span><b>Assembled</b> {fmtNum(answer.budget.used)} of {fmtNum(answer.budget.limit)} tokens. {answer.leftOut ?? 0} nodes left out.</span></div>}
           </section>
 
           <section className="ask-sec" aria-labelledby="ask-i-tools">
             <h2 id="ask-i-tools">Tool calls</h2>
-            {ctx.tools.length === 0 && <p className="ask-text">No tool returned rows for this question.</p>}
+            {answer.tools.length === 0 && <p className="ask-text">No tool returned rows for this question.</p>}
             <table className="ask-tab">
-              <thead><tr><th className="ask-k">Tool</th><th className="ask-k">Arguments</th><th className="ask-k">Rows</th></tr></thead>
+              <thead><tr><th className="ask-k">Tool</th><th className="ask-k">Arguments</th><th className="ask-k">Rows</th><th className="ask-k">By</th></tr></thead>
               <tbody>
-                {ctx.tools.map((t, i) => (
-                  <tr key={i}>
+                {answer.tools.map((t) => (
+                  <tr key={t.callId}>
                     <td className="ask-mono">{t.tool}</td>
                     <td className="ask-mono" style={{ overflowWrap: "anywhere" }}>{t.args}</td>
-                    <td className="ask-mono">{t.rows.length}</td>
+                    <td className="ask-mono">{t.rows ?? ""}</td>
+                    <td>{t.by}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <h2 style={{ marginTop: 8 }}>Budget (tokens)</h2>
-            <div className="ask-bud" role="progressbar" aria-label="Context budget used, in tokens" aria-valuemin={0} aria-valuemax={ctx.budget} aria-valuenow={ctx.tokens}>
-              {ctx.blocks.map((b, i) => <span key={b.name} className={`ask-b${i}`} style={{ width: `${(b.tokens / ctx.budget) * 100}%` }} />)}
-            </div>
-            <ul className="ask-legend">
-              {ctx.blocks.map((b, i) => <li key={b.name}><span className={`ask-sw ask-b${i}`} />{b.name} {fmtNum(b.tokens)}</li>)}
-              <li>{fmtNum(ctx.tokens)} of {fmtNum(ctx.budget)} tokens</li>
-            </ul>
-            <details>
-              <summary>System prompt</summary>
-              <pre className="ask-prompt">{ctx.system}</pre>
-            </details>
           </section>
 
           <section className="ask-sec" aria-labelledby="ask-i-ctx">
-            <h2 id="ask-i-ctx">Context sent to the model</h2>
+            <h2 id="ask-i-ctx">Evidence</h2>
             <table className="ask-tab">
               <thead><tr><th className="ask-k">Handle</th><th className="ask-k">Row</th><th className="ask-k">Reached by</th><th className="ask-k">Outcome</th></tr></thead>
               <tbody>
-                {ctx.handles.map((h) => {
-                  const o = outcome(h);
-                  return (
-                    <tr key={h.handle}>
-                      <td className="ask-mono">[{h.handle}]</td>
-                      <td className="l" title={`${h.kind}: ${h.label}`}>{h.label}</td>
-                      <td>{reachedBy(h.handle)}</td>
-                      <td><span className={`ask-chip ${chipClass(o)}`}>{o}</span></td>
-                    </tr>
-                  );
-                })}
-                {stray.map((c) => (
-                  <tr key={c.handle}>
-                    <td className="ask-mono">[{c.handle}]</td>
-                    <td className="l">{c.why}</td>
-                    <td />
-                    <td><span className="ask-chip warn">Dropped</span></td>
+                {answer.handles.map((h) => (
+                  <tr key={h.handle}>
+                    <td className="ask-mono">[{h.handle}]</td>
+                    <td className="l" title={`${h.kind}: ${h.label}`}>{h.label}</td>
+                    <td>{reachedBy(h.handle)}</td>
+                    <td><span className={`ask-chip ${cited.has(h.handle) ? "ok" : ""}`}>{cited.has(h.handle) ? "Cited" : "Context"}</span></td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <p className="ask-text" style={{ margin: 0, color: "var(--muted)" }}>{ctx.leftOut} nodes left out of this context{ctx.ultra ? ", to stay inside the budget" : ""}.</p>
+            {answer.leftOut !== undefined && <p className="ask-text" style={{ margin: 0, color: "var(--muted)" }}>{answer.leftOut} nodes left out of this answer.</p>}
           </section>
         </div>
       </div>

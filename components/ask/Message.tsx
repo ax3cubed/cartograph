@@ -4,10 +4,9 @@ import { useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { CalendarClock, Check, ChevronRight, Copy, MapPin, ScanSearch, X } from "lucide-react";
 import { AiMark } from "@/components/brand/AiMark";
-import type { Answer, Handle, Part } from "@/lib/ask";
-import { byId, commitBySha, dayMs, serviceColor } from "@/lib/workspace";
-import { fmtDay, isoDay, partsText } from "./format";
-import { fmtNum } from "@/lib/date";
+import { answerText, paragraphs, type Answer, type Handle } from "@/lib/ask";
+import { dayMs } from "@/lib/workspace";
+import { fmtDay, isoDay } from "./format";
 
 /** Where a node or an answer opens. On the map these are callbacks; elsewhere they are links to the map. */
 export interface Nav {
@@ -17,46 +16,23 @@ export interface Nav {
 }
 
 /** A node as a link or a button, depending on where the chat is. */
-function NodeLink({ id, nav, className, title, style, children }: { id: string; nav: Nav; className: string; title?: string; style?: React.CSSProperties; children: ReactNode }) {
+function NodeLink({ id, nav, className, title, children }: { id: string; nav: Nav; className: string; title?: string; children: ReactNode }) {
   return nav.hrefFor
-    ? <Link href={nav.hrefFor(id)} className={className} title={title} style={style}>{children}</Link>
-    : <button type="button" className={className} title={title} style={style} onClick={() => nav.onOpen(id)}>{children}</button>;
+    ? <Link href={nav.hrefFor(id)} className={className} title={title}>{children}</Link>
+    : <button type="button" className={className} title={title} onClick={() => nav.onOpen(id)}>{children}</button>;
 }
 
-/** Engine answer text with nodes and commits as clickable evidence. */
-function EngineParts({ parts, nav }: { parts: Part[]; nav: Nav }) {
-  return (
-    <>
-      {parts.map((p, i) => {
-        if (typeof p === "string") return <span key={i}>{p}</span>;
-        if ("node" in p) {
-          const n = byId.get(p.node)!;
-          return <NodeLink key={i} id={n.id} nav={nav} className="ref" title={n.path} style={{ ["--c" as string]: serviceColor(n.service) }}>{n.name}</NodeLink>;
-        }
-        const c = commitBySha.get(p.commit)!;
-        return <code key={i} className="ref-commit" title={`${c.message} · ${c.author} · ${c.date}`}>{c.sha}</code>;
-      })}
-    </>
-  );
-}
-
-/** A checked citation. Links to the map come only from here (decision G6), never from the model's text. */
-function Cite({ h, nav }: { h: Handle; nav: Nav }) {
+/**
+ * A citation. Links to the map come only from here (decision G6), never from the answer's prose. Everything shown is
+ * the server's label for the handle, as text. Before the run's `done` brings the handle table, a citation is its
+ * bare handle.
+ */
+function Cite({ handle, h, nav }: { handle: string; h?: Handle; nav: Nav }) {
+  if (!h) return <code className="ask-cite">{handle}</code>;
   const icon = <Check size={12} aria-hidden />;
-  if (h.kind === "commit") {
-    const c = commitBySha.get(h.id)!;
-    return <code className="ask-cite" title={`${c.message} · ${c.author} · ${c.date}`}>{icon}{c.sha}</code>;
-  }
-  const node = h.kind === "node" ? h.id : h.id.split(">")[0];
-  return <NodeLink id={node} nav={nav} className="ask-cite" title={`${h.label} (${h.kind}, ${h.handle})`}>{icon}{h.label}</NodeLink>;
-}
-
-/** Plain text of an answer, for Copy. */
-export function answerText(a: Answer) {
-  const body = a.checked && a.by
-    ? a.checked.paragraphs.map((p) => p.map((s) => s.text).join(" ")).join("\n\n")
-    : a.lines.map(partsText).join("\n");
-  return `${a.title}\n\n${body}`;
+  const title = `${h.label} (${h.kind}, ${h.handle})`;
+  if (h.kind === "node") return <NodeLink id={h.id} nav={nav} className="ask-cite" title={title}>{icon}{h.label}</NodeLink>;
+  return <code className="ask-cite" title={title}>{icon}{h.label}</code>;
 }
 
 function StepMark({ running }: { running: boolean }) {
@@ -64,13 +40,11 @@ function StepMark({ running }: { running: boolean }) {
 }
 
 /** "How I worked this out": one quiet row that opens to the steps, showing the step in progress while it streams. */
-function Steps({ a, working, model }: { a: Answer; working: boolean; model?: string }) {
+function Steps({ a, working }: { a: Answer; working: boolean }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const items = [...a.steps];
-  if (a.context) items.push(`Gathered ${a.context.handles.length} pieces of evidence, ${fmtNum(a.context.tokens)} tokens.`);
-  if (working) items.push(`Wording the answer with ${model ?? "the model"}`);
-  else if (a.checked && a.by) items.push(`Checked ${a.checked.stats.cited} citations and kept ${a.checked.stats.kept}.`);
+  for (const t of a.tools) items.push(`${t.tool}: ${t.rows === undefined ? "running" : `${t.rows} row${t.rows === 1 ? "" : "s"}`}`);
   if (!items.length) return null;
   return (
     <div className="ask-steps">
@@ -93,17 +67,17 @@ function Steps({ a, working, model }: { a: Answer; working: boolean; model?: str
 
 const EVIDENCE_SHOWN = 6;
 
-/** The nodes an answer lights on the map, as chips that open them there. */
-function Evidence({ nodes, nav }: { nodes: string[]; nav: Nav }) {
-  const ids = [...new Set(nodes)].filter((id) => byId.has(id));
+/** The nodes an answer lights on the map, as chips that open them there. A name is the server's label for the node. */
+function Evidence({ a, nav }: { a: Answer; nav: Nav }) {
+  const ids = [...new Set(a.nodes)];
   if (!ids.length) return null;
+  const name = (id: string) => a.handles.find((h) => h.kind === "node" && h.id === id)?.label ?? id.split("/").pop() ?? id;
   return (
     <div className="ask-ev" aria-label="Evidence on the map" role="group">
       <span className="ask-ev-k">Evidence</span>
-      {ids.slice(0, EVIDENCE_SHOWN).map((id) => {
-        const n = byId.get(id)!;
-        return <NodeLink key={id} id={id} nav={nav} className="ref" title={`${n.path} · open on the map`} style={{ ["--c" as string]: serviceColor(n.service) }}>{n.name}</NodeLink>;
-      })}
+      {ids.slice(0, EVIDENCE_SHOWN).map((id) => (
+        <NodeLink key={id} id={id} nav={nav} className="ref" title="Open on the map">{name(id)}</NodeLink>
+      ))}
       {ids.length > EVIDENCE_SHOWN && <span className="ask-ev-more">+{ids.length - EVIDENCE_SHOWN} more</span>}
     </div>
   );
@@ -132,7 +106,7 @@ function Actions({ a, t, lit, onShow, showHref, onInspect, onReask }: {
         {a.nodes.length > 0 && (showHref
           ? <Link className="ask-act" href={showHref}><MapPin size={14} aria-hidden />Show on map</Link>
           : <button type="button" className="ask-act" aria-pressed={lit} onClick={onShow}><MapPin size={14} aria-hidden />{lit ? "Shown on map" : "Show on map"}</button>)}
-        {a.context && <button type="button" className="ask-act" onClick={onInspect}><ScanSearch size={14} aria-hidden />Inspect retrieval</button>}
+        {a.tools.length > 0 && <button type="button" className="ask-act" onClick={onInspect}><ScanSearch size={14} aria-hidden />Inspect retrieval</button>}
       </div>
       {dating && (
         <form className="ask-reask" onSubmit={(e) => { e.preventDefault(); if (day) { onReask(dayMs(day)); setDating(false); } }}>
@@ -147,53 +121,47 @@ function Actions({ a, t, lit, onShow, showHref, onInspect, onReask }: {
 }
 
 /** One exchange: the person's compact question, then the answer with its mark, steps, text, evidence and actions. */
-export function TurnView({ a, model, working, lit, t, nav, onShow, showHref, onInspect, onReask }: {
-  a: Answer; model?: string; working: boolean; lit: boolean; t: number; nav: Nav;
+export function TurnView({ a, working, lit, t, nav, onShow, showHref, onInspect, onReask }: {
+  a: Answer; working: boolean; lit: boolean; t: number; nav: Nav;
   onShow: () => void; showHref?: string; onInspect: () => void; onReask: (asOf: number) => void;
 }) {
-  const dropped = a.checked?.paragraphs.flat().flatMap((s) => s.cites).filter((c) => !c.ok) ?? [];
-  const modelWorded = !!(a.by && a.checked);
-  const byline = modelWorded ? `${a.by} · worded from the map's evidence` : working ? `Answered from the map · asking ${model}` : "Answered from the map";
+  const byHandle = new Map(a.handles.map((h) => [h.handle, h]));
+  const modelWorded = !!a.by;
+  const byline = modelWorded ? `${a.by} · worded from the map's evidence` : working ? "Answering from the map" : "Answered from the map";
+  const text = paragraphs(a.sentences);
   return (
     <li className={`ask-turn-live${lit ? " is-lit" : ""}`}>
       <p className="ask-q">{a.q}</p>
-      <article className="answer ask-msg" aria-busy={working}>
+      <article className="answer ask-msg" aria-busy={working} data-status={a.status}>
         <div className="ask-by">
           <span className="ask-avatar"><AiMark size={16} active={working} /></span>
           <span className="ask-by-name">{byline}</span>
-          {a.asOf !== undefined && <span className="ask-chip">As of {fmtDay(a.asOf)}</span>}
+          <span className="ask-chip">As of {fmtDay(a.asOf)}</span>
         </div>
-        <h3 className="ask-title">{a.title}</h3>
-        <Steps a={a} working={working} model={model} />
-        {a.notice && <p className="ask-notice">{a.notice}</p>}
+        {a.title && <h3 className="ask-title">{a.title}</h3>}
+        <Steps a={a} working={working} />
+        {a.notice && <p className="ask-notice" role="status">{a.notice}</p>}
         <div className="answer-body">
-          {modelWorded ? a.checked!.paragraphs.map((p, i) => (
+          {text.map((p, i) => (
             <p key={i} className="ask-text">
               {p.map((s, j) => (
                 <span key={j} className={!working && !s.supported ? "ask-unsupported" : undefined}>
                   {s.text}
-                  {s.cites.filter((c) => c.ok).map((c) => <Cite key={c.handle} h={a.context!.handles.find((h) => h.handle === c.handle)!} nav={nav} />)}
-                  {!working && !s.supported && <span className="ask-flag">No checked source</span>}{" "}
+                  {s.cites.map((c) => <Cite key={c} handle={c} h={byHandle.get(c)} nav={nav} />)}
+                  {!working && !s.supported && modelWorded && <span className="ask-flag">No checked source</span>}{" "}
                 </span>
               ))}
             </p>
-          )) : a.lines.map((l, i) => <p key={i} className="ask-text"><EngineParts parts={l} nav={nav} /></p>)}
+          ))}
+          {working && a.tail && <p className="ask-text">{a.tail}</p>}
         </div>
-        {!working && dropped.length > 0 && (
-          <div className="ask-dropped" role="status">
-            <X size={14} aria-hidden />
-            <span>{dropped.length} citation{dropped.length > 1 ? "s were" : " was"} dropped: {dropped.map((c, i) => <span key={c.handle}>{i ? ", " : ""}<s>[{c.handle}]</s> {c.why}</span>)}.</span>
-          </div>
+        {a.leftOut !== undefined && a.leftOut > 0 && modelWorded && (
+          <div className="ask-meta"><span className="ask-chip acc">{a.leftOut} nodes left out</span></div>
         )}
-        {(a.checked && a.context && a.by || a.context?.ultra) && (
-          <div className="ask-meta">
-            {a.checked && a.by && <span className="ask-chip ok"><Check size={12} aria-hidden />{a.checked.stats.kept} of {a.checked.stats.cited} citations kept</span>}
-            {a.context?.ultra && <span className="ask-chip acc">{a.context.leftOut} nodes left out</span>}
-          </div>
-        )}
-        <Evidence nodes={a.nodes} nav={nav} />
+        <Evidence a={a} nav={nav} />
+        {a.status === "stopped" && <p className="ask-working">Stopped. This is what had arrived.</p>}
         {working
-          ? <p className="ask-working">Still writing. Stop keeps what has arrived.</p>
+          ? <p className="ask-working">Still working. Stop keeps what has arrived.</p>
           : <Actions a={a} t={t} lit={lit} onShow={onShow} showHref={showHref} onInspect={onInspect} onReask={onReask} />}
       </article>
     </li>
