@@ -515,7 +515,21 @@ pub async fn delete_thread(
 }
 
 /// `DELETE /api/v1/w/{ws}/ask/threads`: forget the workspace's Ask history.
-pub async fn forget_all(State(app): State<Arc<App>>, UrlPath(ws): UrlPath<String>) -> Response {
+pub async fn forget_all(
+    State(app): State<Arc<App>>,
+    UrlPath(ws): UrlPath<String>,
+    body: axum::body::Bytes,
+) -> Response {
+    // The one write that takes no id and no body: anything sent with it is refused, never ignored
+    // (closed schemas, HD-04), so a stray request body can't forget the history.
+    if !body.is_empty() {
+        return error(&ApiError::new(
+            ErrorCode::BadRequest,
+            "this request takes no body",
+            "DELETE …/ask/threads forgets every thread and accepts no fields",
+            "send it with an empty body",
+        ));
+    }
     match blocking(&app, &ws, forget).await {
         Ok(()) => empty(),
         Err(r) => r.into_response(),
