@@ -83,30 +83,60 @@ impl Vault for MemVault {
     }
 }
 
-/// The OS keychain through the `keyring` crate.
+/// The OS keychain through keyring-core: macOS Keychain and Windows Credential Manager. Elsewhere
+/// there is no keychain store and keys live in the file.
 pub struct KeychainVault;
 
-fn unavailable(e: keyring::Error) -> KeyError {
+/// Whether this platform has a keychain store linked.
+pub const HAS_KEYCHAIN: bool = cfg!(any(target_os = "macos", target_os = "windows"));
+
+static STORE: std::sync::LazyLock<keyring_core::Result<()>> = std::sync::LazyLock::new(set_store);
+
+#[cfg(target_os = "macos")]
+fn set_store() -> keyring_core::Result<()> {
+    keyring_core::set_default_store(apple_native_keyring_store::keychain::Store::new()?);
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn set_store() -> keyring_core::Result<()> {
+    keyring_core::set_default_store(windows_native_keyring_store::Store::new()?);
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn set_store() -> keyring_core::Result<()> {
+    Err(keyring_core::Error::NoDefaultStore)
+}
+
+fn entry(a: &str) -> keyring_core::Result<keyring_core::Entry> {
+    match &*STORE {
+        Ok(()) => keyring_core::Entry::new(SERVICE, a),
+        Err(_) => Err(keyring_core::Error::NoDefaultStore),
+    }
+}
+
+fn unavailable(e: keyring_core::Error) -> KeyError {
     // The error text names the platform failure, never the secret.
     KeyError::Unavailable(e.to_string())
 }
 
 impl Vault for KeychainVault {
     fn get(&self, a: &str) -> Result<Option<String>, KeyError> {
-        match keyring::Entry::new(SERVICE, a).and_then(|e| e.get_password()) {
+        match entry(a).and_then(|e| e.get_password()) {
             Ok(v) => Ok(Some(v)),
-            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(keyring_core::Error::NoEntry) => Ok(None),
             Err(e) => Err(unavailable(e)),
         }
     }
     fn set(&self, a: &str, v: &str) -> Result<(), KeyError> {
-        keyring::Entry::new(SERVICE, a)
+        entry(a)
             .and_then(|e| e.set_password(v))
             .map_err(unavailable)
     }
     fn delete(&self, a: &str) -> Result<(), KeyError> {
-        match keyring::Entry::new(SERVICE, a).and_then(|e| e.delete_credential()) {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        match entry(a).and_then(|e| e.delete_credential()) {
+            Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
             Err(e) => Err(unavailable(e)),
         }
     }
@@ -364,7 +394,7 @@ impl KeyStore {
         let force_file = std::env::var("CARTOGRAPH_KEYSTORE").is_ok_and(|v| v == "file");
         Self::new(
             Box::new(|k| std::env::var(k).ok().filter(|v| !v.is_empty())),
-            (!force_file).then(|| Box::new(KeychainVault) as Box<dyn Vault>),
+            (!force_file && HAS_KEYCHAIN).then(|| Box::new(KeychainVault) as Box<dyn Vault>),
             Box::new(FileVault(data.join(FILE))),
         )
     }
