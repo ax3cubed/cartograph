@@ -206,6 +206,9 @@ pub fn json_schema() -> Value {
         KeyWrite,
         ProviderTest,
         Selection,
+        KeyMigration,
+        MigrateKeys,
+        Migrated,
         Privacy,
         ServerEvent,
         RunEvent,
@@ -351,7 +354,7 @@ mod tests {
         }
         let writes = routes().iter().filter(|r| r.kind == Kind::Write).count();
         assert_eq!(
-            writes, 21,
+            writes, 22,
             "the write list changed: update the Interfaces section and HD-11"
         );
     }

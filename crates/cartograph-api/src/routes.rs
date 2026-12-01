@@ -193,6 +193,8 @@ pub fn routes() -> Vec<Route> {
         r("DELETE", "/api/v1/ai/providers/{id}/key", W, &[], None, Empty, "AI-10", "Delete a key"),
         r("POST", "/api/v1/ai/providers/{id}/models", R, &[], None, Json(s::<Vec<String>>), "AI-10", "List the provider's models"),
         r("POST", "/api/v1/ai/providers/{id}/test", R, &[], None, Json(s::<ProviderTest>), "AI-10", "Test a provider"),
+        r("GET", "/api/v1/ai/selection", R, &[], None, Json(s::<Selection>), "AI-10", "The saved choice"),
+        r("POST", "/api/v1/ai/migrate", W, &[], Some(s::<MigrateKeys>), Json(s::<Migrated>), "AI-10", "Move keys from the old browser storage to the keychain"),
         r("PUT", "/api/v1/ai/selection", W, &[], Some(s::<Selection>), Json(s::<Selection>), "AI-10", "Choose provider and model"),
         r("GET", "/api/v1/ai/privacy", R, &[], None, Json(s::<Privacy>), "AI-20", "Privacy settings"),
         r("PUT", "/api/v1/ai/privacy", W, &[], Some(s::<Privacy>), Json(s::<Privacy>), "AI-20", "Change privacy settings"),

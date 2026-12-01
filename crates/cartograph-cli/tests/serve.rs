@@ -388,6 +388,9 @@ fn only_the_listed_write_routes_accept_a_state_changing_method() {
         // AI-08: a key is saved and deleted by id, write-only.
         "PUT /api/v1/ai/providers/x/key".into(),
         "DELETE /api/v1/ai/providers/x/key".into(),
+        // AI-10: the choice of model, and the one-time move of the browser's old keys.
+        "PUT /api/v1/ai/selection".into(),
+        "POST /api/v1/ai/migrate".into(),
     ];
     want.sort();
     served.sort();
@@ -715,4 +718,52 @@ fn a_saved_key_appears_in_no_response_log_or_ask_db() {
             .any(|f| f.file_name().is_some_and(|n| n == "ask.db")),
         "the run wrote ask.db"
     );
+}
+
+/// AI-10: the choice round-trips, a bad one is refused, and a migration saves what it can, names
+/// what it skipped and never echoes a key.
+#[test]
+fn the_selection_and_the_key_migration() {
+    const OLD: &str = "sk-test-migrated-0000";
+    let h = home();
+    let s = serve(&h.path().join("home"), &[]);
+    let (p, t) = (s.port, s.token.clone());
+    let req = |method: &str, path: &str, body: &str| {
+        send(
+            p,
+            &format!(
+                "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\nOrigin: http://127.0.0.1:{p}\r\nAuthorization: Bearer {t}\r\nContent-Type: application/json\r\nContent-Length: {}",
+                body.len()
+            ),
+            body.as_bytes(),
+        )
+    };
+    let sel =
+        r#"{"provider":"openai","model":"gpt-5.1","tier":3,"ultra":true,"models":["gpt-5.1"]}"#;
+    assert_eq!(req("PUT", "/api/v1/ai/selection", sel).status, 200);
+    let got = req("GET", "/api/v1/ai/selection", "");
+    let v: serde_json::Value = serde_json::from_str(&got.body).unwrap();
+    assert_eq!(v["data"]["provider"], "openai");
+    assert_eq!(v["data"]["tier"], 3);
+    for bad in [
+        r#"{"provider":"a","model":"m","tier":5,"ultra":false,"models":[]}"#,
+        r#"{"provider":"a","model":"m","tier":1,"ultra":false,"models":["1","2","3","4","5","6","7"]}"#,
+    ] {
+        assert_eq!(req("PUT", "/api/v1/ai/selection", bad).status, 422, "{bad}");
+    }
+    let m = req(
+        "POST",
+        "/api/v1/ai/migrate",
+        &format!(
+            r#"{{"keys":[{{"provider":"anthropic","key":"{OLD}"}},{{"provider":"nope","key":"{OLD}"}}]}}"#
+        ),
+    );
+    assert_eq!(m.status, 200, "{}", m.body);
+    let v: serde_json::Value = serde_json::from_str(&m.body).unwrap();
+    assert_eq!(v["data"]["saved"], serde_json::json!(["anthropic"]));
+    assert_eq!(v["data"]["skipped"], serde_json::json!(["nope"]));
+    assert!(!m.body.contains(OLD));
+    let list = req("GET", "/api/v1/ai/providers", "");
+    assert!(!list.body.contains(OLD));
+    assert!(list.body.contains(r#""locked":false"#), "{}", list.body);
 }

@@ -2069,6 +2069,8 @@ pub struct Provider {
     pub key_source: KeySource,
     pub models: Vec<String>,
     pub local: bool,
+    /// The key comes from the environment, so the app can't change it.
+    pub locked: bool,
 }
 
 /// The only request bodies with a `base_url`.
@@ -2100,6 +2102,33 @@ pub struct ProviderTest {
 pub struct Selection {
     pub provider: String,
     pub model: String,
+    /// Index into low, medium, high, xhigh, max.
+    pub tier: u8,
+    pub ultra: bool,
+    /// The ids the composer's picker lists; at most 6.
+    pub models: Vec<String>,
+}
+
+/// One key found in the browser's old `localStorage`, for `POST /api/v1/ai/migrate`.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KeyMigration {
+    pub provider: String,
+    pub key: String,
+}
+
+/// The only body that carries several keys. Nothing comes back but provider ids.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MigrateKeys {
+    pub keys: Vec<KeyMigration>,
+}
+
+/// What a migration saved and what it left, by provider id.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct Migrated {
+    pub saved: Vec<String>,
+    pub skipped: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

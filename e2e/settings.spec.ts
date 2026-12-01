@@ -76,3 +76,28 @@ test("indexing settings: save writes only options.exclude to cartograph.yaml; a 
     await s.stop();
   }
 });
+
+test("models: a key left in localStorage moves to the server, and the page shows what the server holds", async ({ page }) => {
+  const s = await serve();
+  try {
+    // A fake value, never a real key. The old entry also holds the picker's choice, which stays.
+    const seeded = JSON.stringify({ provider: "anthropic", model: "claude-sonnet-5-5", apiKey: "fake-key-for-the-test-0000" });
+    await page.addInitScript((v) => { try { if (!localStorage.getItem("cartograph:ai")) localStorage.setItem("cartograph:ai", v); } catch { /* opaque origin */ } }, seeded);
+    await open(page, s, "/settings/models");
+    const row = page.locator("li", { has: page.getByText("api.anthropic.com") });
+    await expect(row.getByText("Key saved", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Found a key saved in this browser/)).toBeVisible();
+    const entry = await page.evaluate(() => localStorage.getItem("cartograph:ai"));
+    expect(entry).not.toContain("apiKey");
+    expect(entry).not.toContain("fake-key");
+    expect(JSON.parse(entry!).model).toBe("claude-sonnet-5-5");
+    // The page never gets the key back: the field stays empty and says how to replace it.
+    await expect(row.getByLabel(/API key$/)).toHaveAttribute("placeholder", "Type to replace the saved key");
+    // A reload finds the key saved on the server and nothing to move.
+    await page.reload();
+    await expect(row.getByText("Key saved", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Found a key/)).toHaveCount(0);
+  } finally {
+    await s.stop();
+  }
+});

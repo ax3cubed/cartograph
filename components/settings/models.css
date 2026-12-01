@@ -13,3 +13,6 @@
 .set-md-models li { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.125rem 0.25rem 0.125rem 0.625rem; border-radius: 999px; background: var(--slab); font-size: 0.75rem; }
 @media (max-width: 64rem) { .set-md-grid { grid-template-columns: minmax(0, 1fr); } .set-md-provs li { grid-template-columns: 2.25rem minmax(0, 1fr); } .set-md-provs li > span:nth-child(n+3) { grid-column: 2; justify-content: flex-start; } }
 .set-md-mark { width: 18px; height: 18px; }
+.set-md-provs .set-md-key { grid-column: 1 / -1; padding-bottom: 0.75rem; }
+.set-md-row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.set-md-bad { color: var(--down); }
