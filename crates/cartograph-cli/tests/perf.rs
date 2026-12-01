@@ -315,7 +315,14 @@ fn perf_reads_on_60k_files_and_200k_links() {
     record("graph_file_slice_cold_ms", cold, 500.0, "ms");
     record("graph_file_slice_cached_ms", cached, 50.0, "ms");
 
-    let snap = store.snapshot(Limits::default()).unwrap();
+    // One snapshot serves every read below; with the 5 s default deadline a debug build under a
+    // full parallel test run timed out partway. Each read is still timed against its own gate.
+    let snap = store
+        .snapshot(Limits {
+            deadline: std::time::Duration::from_secs(600),
+            ..Limits::default()
+        })
+        .unwrap();
     // The in-memory graph, built once per generation (SRV-11: under 300 ms). It holds every link
     // interval, file interval and holder the roll-ups below read; a server builds it as soon as it
     // sees a new generation, so no user request waits for it.
