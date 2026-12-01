@@ -12,6 +12,7 @@ fn run(data: &std::path::Path, args: &[&str]) -> Output {
         .args(args)
         .env("CARTOGRAPH_HOME", data)
         .env("HOME", data)
+        .env("CARTOGRAPH_KEYSTORE", "file")
         .env_remove("CARTOGRAPH_AI_KEY")
         .env_remove("CARTOGRAPH_AI_BASE_URL")
         .output()
@@ -70,4 +71,54 @@ fn the_binary_has_no_oauth_or_claude_ai_login_flow() {
     };
     assert!(!has(b"claude.ai"), "the binary names claude.ai");
     assert!(!has(b"oauth"), "the binary names oauth");
+}
+
+#[test]
+fn a_key_set_from_stdin_is_listed_as_saved_and_never_printed() {
+    use std::io::Write;
+    use std::process::Stdio;
+    const KEY: &str = "sk-cartograph-cli-canary-91c0";
+    let d = tempfile::tempdir().unwrap();
+    let mut c = Command::new(BIN)
+        .args(["ai", "key", "set", "openai"])
+        .env("CARTOGRAPH_HOME", d.path())
+        .env("HOME", d.path())
+        .env("CARTOGRAPH_KEYSTORE", "file")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    c.stdin
+        .take()
+        .unwrap()
+        .write_all(format!("{KEY}\n").as_bytes())
+        .unwrap();
+    let o = c.wait_with_output().unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let list = run(d.path(), &["ai", "providers", "--json"]);
+    let text = String::from_utf8_lossy(&list.stdout).into_owned();
+    assert!(!text.contains(KEY) && !String::from_utf8_lossy(&o.stdout).contains(KEY));
+    let v: Value = serde_json::from_str(&text).unwrap();
+    let openai = &v["providers"][1];
+    assert_eq!(
+        (openai["key_saved"].as_bool(), openai["source"].as_str()),
+        (Some(true), Some("file"))
+    );
+    let t = run(d.path(), &["ai", "test", "openai", "--json"]);
+    assert!(t.status.success());
+    assert_eq!(
+        run(d.path(), &["ai", "key", "rm", "openai"]).status.code(),
+        Some(0)
+    );
+    let again: Value =
+        serde_json::from_slice(&run(d.path(), &["ai", "providers", "--json"]).stdout).unwrap();
+    assert_eq!(again["providers"][1]["key_saved"], false);
+    // A key is never an argument: there is no flag for it.
+    assert_ne!(
+        run(d.path(), &["ai", "key", "set", "openai", KEY])
+            .status
+            .code(),
+        Some(0)
+    );
 }

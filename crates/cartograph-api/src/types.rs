@@ -2048,6 +2048,15 @@ pub enum ProviderKind {
     OpenaiCompatible,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum KeySource {
+    Env,
+    Keychain,
+    File,
+    None,
+}
+
 /// A key is write-only: the browser learns `key_saved` and nothing else (G4).
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Provider {
@@ -2056,6 +2065,8 @@ pub struct Provider {
     pub kind: ProviderKind,
     pub base_url: Option<String>,
     pub key_saved: bool,
+    /// Where the key comes from. `env` means set by the environment and locked.
+    pub key_source: KeySource,
     pub models: Vec<String>,
     pub local: bool,
 }

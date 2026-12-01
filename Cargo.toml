@@ -95,6 +95,11 @@ hyper-util = { version = "0.1.21", features = ["tokio", "server", "server-gracef
 # every call. `visitor` lists the relations a statement names.
 sqlparser = { version = "=0.64.0", default-features = false, features = ["std", "visitor"] }
 
+# AI-08: provider keys. secrecy zeroises on drop and has no Debug that prints; keyring is the OS keychain
+# (macOS Keychain, Windows Credential Manager, Secret Service), used only through our own Vault trait.
+secrecy = "=0.10.3"
+keyring = "=4.2.0"
+
 insta = "1.49.0"
 regex = "1.13.2"
 sha2 = { version = "0.11.1", default-features = false }

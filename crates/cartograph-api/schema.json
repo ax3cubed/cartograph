@@ -2906,6 +2906,15 @@
       ],
       "type": "string"
     },
+    "KeySource": {
+      "enum": [
+        "env",
+        "keychain",
+        "file",
+        "none"
+      ],
+      "type": "string"
+    },
     "KeyWrite": {
       "additionalProperties": false,
       "description": "The only request body with a key.",
@@ -4079,6 +4088,14 @@
         "key_saved": {
           "type": "boolean"
         },
+        "key_source": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/KeySource"
+            }
+          ],
+          "description": "Where the key comes from. `env` means set by the environment and locked."
+        },
         "kind": {
           "$ref": "#/definitions/ProviderKind"
         },
@@ -4100,6 +4117,7 @@
         "name",
         "kind",
         "key_saved",
+        "key_source",
         "models",
         "local"
       ],

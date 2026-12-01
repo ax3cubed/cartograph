@@ -129,6 +129,22 @@ enum ScipCommand {
 enum AiCommand {
     /// List the model providers, built in and from providers.toml, with whether a key is saved.
     Providers,
+    /// Save or remove a provider's key.
+    #[command(subcommand)]
+    Key(KeyCommand),
+    /// Check a provider's address and key without sending a request.
+    Test {
+        /// A provider id from `ai providers`.
+        provider: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum KeyCommand {
+    /// Save a key, read from stdin (never from an argument).
+    Set { provider: String },
+    /// Remove a saved key.
+    Rm { provider: String },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
