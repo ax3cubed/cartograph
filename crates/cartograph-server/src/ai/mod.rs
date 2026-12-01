@@ -7,4 +7,5 @@
 //! in the same crate, so "not linked into mcp" holds by module graph, not by the linker.
 
 pub mod client;
+pub mod policy;
 pub mod registry;
