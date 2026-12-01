@@ -46,6 +46,7 @@ brotli.workspace = true
 cartograph-fixtures = { path = "../../fixtures/gen" }
 # SRV-15: every MCP result validates against its tool's outputSchema in a validator we didn't write.
 jsonschema.workspace = true
+insta.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
 

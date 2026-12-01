@@ -575,6 +575,7 @@ dependencies = [
  "getrandom 0.4.3",
  "hyper",
  "hyper-util",
+ "insta",
  "jsonschema",
  "keyring-core",
  "proptest",
