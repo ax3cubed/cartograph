@@ -18,6 +18,7 @@ cartograph-git.workspace = true
 cartograph-index.workspace = true
 cartograph-query.workspace = true
 cartograph-store.workspace = true
+aho-corasick.workspace = true
 axum.workspace = true
 brotli-decompressor.workspace = true
 futures-util.workspace = true

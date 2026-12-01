@@ -19,17 +19,20 @@ use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use cartograph_api::events::{RunActor, RunEvent, RunStatus};
-use cartograph_api::types::{ApiError, AskCommand, ErrorCode, McpToolName, Problem, RunRequest};
+use cartograph_api::types::{
+    ApiError, AskCommand, ErrorCode, McpToolName, Problem, RunRequest, Sentence,
+};
 use cartograph_core::{LinkId, NodeId};
-use cartograph_query::{At, Limits, parse_instant};
+use cartograph_query::{At, Limits, Snapshot, parse_instant};
 use cartograph_store::rusqlite;
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::watch;
 
+use super::cite::{Checker, SnapIndex};
 use super::engine::{self, Opts};
 use super::history;
-use super::tools::{AskTools, at_arg};
+use super::tools::{AskTools, Handle, at_arg};
 use crate::mcp::Tools;
 use crate::routes::{App, body, error, json as json_response};
 
@@ -268,7 +271,7 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
     let mut ask =
         AskTools::new(&tools, &snap, ws, fresh, at_arg(t_ms)).cancel_on(run.cancel.clone());
     let (tool, question) = engine::parse_command(&req.question);
-    let answer = engine::ask(
+    let mut answer = engine::ask(
         &mut ask,
         question,
         &Opts {
@@ -293,6 +296,23 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
             RunStatus::Failed,
         );
     }
+    // G5: every sentence is checked against this turn's table, whoever worded it. Rule 2 reads
+    // the index as it is now, which a writer may have moved since the turn's snapshot.
+    let checked = match store.snapshot(Limits::default()) {
+        Ok(now) => check_answer(
+            &answer.sentences,
+            ask.table.rows(),
+            t_ms.unwrap_or(now_ms),
+            &now,
+        ),
+        Err(_) => check_answer(
+            &answer.sentences,
+            ask.table.rows(),
+            t_ms.unwrap_or(now_ms),
+            &snap,
+        ),
+    };
+    answer.sentences = checked;
     // A stopped turn keeps its calls and plan but no answer: it never said one.
     let record = |end: history::End| {
         let said = end == history::End::Done;
@@ -358,6 +378,37 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
             "ms": started.elapsed().as_millis() as u64,
         }),
     });
+}
+
+/// The sentences as the checker leaves them: only the citations that stood, and `supported` as
+/// the four rules of G5 say.
+fn check_answer(
+    sentences: &[Sentence],
+    table: &[Handle],
+    at_ms: i64,
+    index: &Snapshot<'_>,
+) -> Vec<Sentence> {
+    let index = SnapIndex(index);
+    let mut checker = Checker::new(table, at_ms, &index).engine_wording();
+    sentences
+        .iter()
+        .map(|s| {
+            // The engine words only what its rows say. A line that names no row (a count, a
+            // "nothing found") has no handle to check, so it stays as the engine marked it; a line
+            // that cites is held to the rules. Model text has no such pass: it goes through
+            // `Checker::check_text`.
+            if s.cites.is_empty() {
+                return s.clone();
+            }
+            let c = checker.check_one(s.p, &s.text, &s.cites);
+            Sentence {
+                p: s.p,
+                text: s.text.clone(),
+                cites: c.kept(),
+                supported: c.supported,
+            }
+        })
+        .collect()
 }
 
 /// Starts a run of `req` on workspace `ws`; `None` when two are already running.
@@ -620,6 +671,33 @@ mod tests {
 
     fn names(run: &Run) -> Vec<String> {
         run.events(0).into_iter().map(|e| e.0).collect()
+    }
+
+    /// G5 runs over the engine's own wording too: what the rows say stands, and every sentence
+    /// that cites a handle keeps only handles of this turn.
+    #[test]
+    fn the_engine_answer_passes_the_four_rules() {
+        let (_d, app, rt) = app();
+        for q in [
+            "What breaks if I change schema.ts?",
+            "what does checkout.ts do",
+            "how does checkout reach stripeadapter?",
+            "what changed in the last 90 days",
+            "when did checkout.ts first import schema.ts",
+        ] {
+            let run = rt.block_on(async { start(&app, WS, req(q)) }).unwrap();
+            wait(&run, 20);
+            let ev = run.events(0);
+            let answer: Value = serde_json::from_str(&ev[ev.len() - 2].1).unwrap();
+            let done: Value = serde_json::from_str(&ev[ev.len() - 1].1).unwrap();
+            let handles = done["stats"]["handles"].as_array().unwrap();
+            for s in answer["sentences"].as_array().unwrap() {
+                assert_eq!(s["supported"], true, "{q}: {s}");
+                for c in s["cites"].as_array().unwrap() {
+                    assert!(handles.iter().any(|h| h["handle"] == *c), "{q}: {c}");
+                }
+            }
+        }
     }
 
     #[test]

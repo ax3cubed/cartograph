@@ -102,6 +102,8 @@ keyring = "=4.2.0"
 
 insta = "1.49.0"
 regex = "1.13.2"
+# AI-12: the citation checker matches a turn's labels in a sentence with one automaton.
+aho-corasick = "1.1.5"
 sha2 = { version = "0.11.1", default-features = false }
 tempfile = "3.27.0"
 proptest = "1.12.0"

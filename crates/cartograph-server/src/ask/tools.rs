@@ -50,6 +50,9 @@ pub struct Handle {
     pub from: i64,
     /// `null` while it is still true.
     pub to: Option<i64>,
+    /// For a link: the node ids at its two ends, which rule 4 of G5 reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends: Option<[String; 2]>,
 }
 
 /// The handles of one turn. A repeated row keeps its first handle; past [`MAX_HANDLES`] a new row
@@ -98,8 +101,16 @@ impl HandleTable {
             label: label.to_owned(),
             from,
             to,
+            ends: None,
         });
         Some(handle)
+    }
+
+    /// Records the ends of a link's handle.
+    pub fn set_ends(&mut self, handle: &str, a: &str, b: &str) {
+        if let Some(h) = self.rows.iter_mut().find(|h| h.handle == handle) {
+            h.ends = Some([a.to_owned(), b.to_owned()]);
+        }
     }
 
     pub fn rows(&self) -> &[Handle] {
@@ -350,6 +361,9 @@ impl<'a, 's> AskTools<'a, 's> {
         let from = row["added"]["sha"].as_str().map_or(0, |s| self.ms(s));
         let to = row["removed"]["sha"].as_str().map(|s| self.ms(s));
         let h = self.table.intern(HandleKind::Link, &id, &label, from, to);
+        if let Some(h) = &h {
+            self.table.set_ends(h, &a, &b);
+        }
         self.put(row, h, rows, out);
     }
 
