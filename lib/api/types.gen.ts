@@ -287,6 +287,11 @@ export type Theme = "system" | "light" | "dark";
 export type AskPlacement = "panel" | "page";
 /**
  * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "KeySource".
+ */
+export type KeySource = "env" | "keychain" | "file" | "none";
+/**
+ * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "ProviderKind".
  */
 export type ProviderKind = "openai" | "anthropic" | "gemini" | "ollama" | "openai_compatible";
@@ -2242,6 +2247,10 @@ export interface Provider {
   base_url?: string | null;
   id: string;
   key_saved: boolean;
+  /**
+   * Where the key comes from. `env` means set by the environment and locked.
+   */
+  key_source: KeySource;
   kind: ProviderKind;
   local: boolean;
   models: string[];

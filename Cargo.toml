@@ -76,7 +76,7 @@ toml_edit = "0.25.20"
 # The local server (SRV-05): axum on tokio, HTTP/1.1 only. getrandom reads the session token
 # from the OS.
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "query"] }
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "signal", "time", "sync"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "signal", "time", "sync", "io-util"] }
 getrandom = "0.4.3"
 # SRV-06: the app's static export is brotli-compressed at build time and decompressed once at run time.
 brotli = { version = "9.1.3", default-features = false, features = ["std"] }
@@ -95,8 +95,20 @@ hyper-util = { version = "0.1.21", features = ["tokio", "server", "server-gracef
 # every call. `visitor` lists the relations a statement names.
 sqlparser = { version = "=0.64.0", default-features = false, features = ["std", "visitor"] }
 
+# AI-08: provider keys. secrecy zeroises on drop and has no Debug that prints. The OS keychain through
+# keyring-core and the native stores only (macOS Keychain, Windows Credential Manager), used only
+# through our own Vault trait. Not the all-in-one `keyring` crate: its Linux Secret Service store
+# pulls zbus, whose zvariant and zbus_names crates are unmaintained (RUSTSEC-2026-0370..0372).
+# Linux keeps keys in the 0600 credentials.toml.
+secrecy = "=0.10.3"
+keyring-core = "=1.1.0"
+apple-native-keyring-store = { version = "=1.0.3", features = ["keychain"] }
+windows-native-keyring-store = { version = "=1.1.0", default-features = false }
+
 insta = "1.49.0"
 regex = "1.13.2"
+# AI-12: the citation checker matches a turn's labels in a sentence with one automaton.
+aho-corasick = "1.1.5"
 sha2 = { version = "0.11.1", default-features = false }
 tempfile = "3.27.0"
 proptest = "1.12.0"

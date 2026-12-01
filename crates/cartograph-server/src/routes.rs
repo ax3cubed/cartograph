@@ -34,12 +34,14 @@ pub struct App {
     pub(crate) hosts: [String; 3],
     pub(crate) slots: Arc<Semaphore>,
     pub(crate) ask: crate::ask::runs::Runs,
+    pub(crate) keys: crate::ai::keys::KeyStore,
     stores: Mutex<HashMap<String, Arc<Store>>>,
 }
 
 impl App {
     pub fn new(data_dir: PathBuf, home: Option<PathBuf>, info: &ServerInfo) -> Self {
         let p = info.port;
+        let keys = crate::ai::keys::KeyStore::open(&data_dir);
         Self {
             data_dir,
             home,
@@ -55,6 +57,7 @@ impl App {
             ],
             slots: Arc::new(Semaphore::new(CONCURRENCY)),
             ask: crate::ask::runs::Runs::default(),
+            keys,
             stores: Mutex::new(HashMap::new()),
         }
     }
@@ -265,6 +268,14 @@ pub fn router(app: Arc<App>) -> Router {
         .route(
             "/api/v1/w/{ws}/ask/threads/{id}",
             get(crate::ask::history::get_thread).delete(crate::ask::history::delete_thread),
+        )
+        .route(
+            "/api/v1/ai/providers",
+            get(crate::ai::routes::get_providers),
+        )
+        .route(
+            "/api/v1/ai/providers/{id}/key",
+            axum::routing::put(crate::ai::routes::put_key).delete(crate::ai::routes::delete_key),
         )
         .route(
             "/api/v1/w/{ws}/corrections/{id}",

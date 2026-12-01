@@ -41,6 +41,8 @@ fn bin() -> Command {
         .env("OPENAI_API_KEY", CANARY)
         .env("ANTHROPIC_API_KEY", CANARY)
         .env("CARTOGRAPH_CANARY", CANARY)
+        // Tests never reach the real OS keychain.
+        .env("CARTOGRAPH_KEYSTORE", "file")
         .stdin(Stdio::null());
     c
 }
@@ -383,6 +385,9 @@ fn only_the_listed_write_routes_accept_a_state_changing_method() {
         // AI-06: forget one thread, or the workspace's Ask history.
         format!("DELETE /api/v1/w/{ws}/ask/threads/x"),
         format!("DELETE /api/v1/w/{ws}/ask/threads"),
+        // AI-08: a key is saved and deleted by id, write-only.
+        "PUT /api/v1/ai/providers/x/key".into(),
+        "DELETE /api/v1/ai/providers/x/key".into(),
     ];
     want.sort();
     served.sort();
@@ -584,4 +589,130 @@ fn serve_fixture_serves_that_data_folder() {
     assert_eq!(r.status, 200);
     assert!(r.body.contains("\"northwind\""), "{}", r.body);
     assert!(!user.path().join("server.json").exists());
+}
+
+/// AI-08: a key saved through the API is readable by the store and appears in no API response,
+/// no log, no `ask.db` and nowhere else in the data folder except `credentials.toml`, the one
+/// place it lives (mode 0600). The ambient provider variables carrying CANARY are never read.
+#[test]
+fn a_saved_key_appears_in_no_response_log_or_ask_db() {
+    const KEY: &str = "sk-cartograph-saved-4d8e2b6a90";
+    let h = home();
+    let dir = h.path().join("home");
+    let s = serve(&dir, &[]);
+    let (p, t) = (s.port, s.token.clone());
+    let req = |method: &str, path: &str, body: &str| {
+        send(
+            p,
+            &format!(
+                "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\nOrigin: http://127.0.0.1:{p}\r\nAuthorization: Bearer {t}\r\nContent-Type: application/json\r\nContent-Length: {}",
+                body.len()
+            ),
+            body.as_bytes(),
+        )
+    };
+    let mut seen = Vec::new();
+    let put = req(
+        "PUT",
+        "/api/v1/ai/providers/anthropic/key",
+        &format!(r#"{{"key":"{KEY}"}}"#),
+    );
+    assert_eq!(put.status, 204, "{}", put.body);
+    seen.push(put.body);
+    let list = req("GET", "/api/v1/ai/providers", "");
+    assert_eq!(list.status, 200, "{}", list.body);
+    let v: serde_json::Value = serde_json::from_str(&list.body).unwrap();
+    let row = |id: &str| {
+        v["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(row("anthropic")["key_saved"], true);
+    assert_eq!(row("anthropic")["key_source"], "file");
+    // The ambient variables carrying CANARY are not keys.
+    assert_eq!(row("openai")["key_saved"], false);
+    seen.push(list.body);
+    // Bad writes answer without echoing what was sent.
+    for (m, path, body) in [
+        (
+            "PUT",
+            "/api/v1/ai/providers/nope/key",
+            format!(r#"{{"key":"{KEY}"}}"#),
+        ),
+        (
+            "PUT",
+            "/api/v1/ai/providers/anthropic/key",
+            format!(r#"{{"key":"{KEY}","x":1}}"#),
+        ),
+        (
+            "DELETE",
+            "/api/v1/ai/providers/anthropic/key",
+            format!(r#"{{"key":"{KEY}"}}"#),
+        ),
+    ] {
+        let r = req(m, path, &body);
+        assert!((400..500).contains(&r.status), "{m} {path}: {}", r.status);
+        seen.push(r.body);
+    }
+    // A full Ask run, which writes history.
+    let run = req(
+        "POST",
+        &format!("/api/v1/w/{}/ask/runs", s.ws),
+        r#"{"question":"what depends on the orders service?"}"#,
+    );
+    assert_eq!(run.status, 200, "{}", run.body);
+    seen.push(run.body);
+    for b in &seen {
+        assert!(
+            !b.contains(KEY) && !b.contains(CANARY),
+            "a response carried a key: {b}"
+        );
+    }
+    // The key is in credentials.toml, mode 0600, and nowhere else under the data folder.
+    let creds = dir.join("credentials.toml");
+    assert!(std::fs::read_to_string(&creds).unwrap().contains(KEY));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(&creds).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+    fn walk(d: &Path, out: &mut Vec<PathBuf>) {
+        for e in std::fs::read_dir(d).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else {
+                out.push(p);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(&dir, &mut files);
+    let own = |f: &Path| {
+        f.file_name()
+            .is_some_and(|n| n.to_string_lossy().contains("credentials"))
+    };
+    for f in files.iter().filter(|f| !own(f)) {
+        let bytes = std::fs::read(f).unwrap();
+        for needle in [KEY, CANARY] {
+            assert!(
+                !bytes.windows(needle.len()).any(|w| w == needle.as_bytes()),
+                "{} holds a key",
+                f.display()
+            );
+        }
+    }
+    assert!(
+        files
+            .iter()
+            .any(|f| f.file_name().is_some_and(|n| n == "ask.db")),
+        "the run wrote ask.db"
+    );
 }

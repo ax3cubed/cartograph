@@ -20,6 +20,7 @@ Commands:
   impact    What a branch, a commit range, some paths or your uncommitted changes would affect
   check     Fail on stale corrections or broken architecture rules
   ask       Ask the map a question
+  ai        The model providers Ask can use
   agents    Write MCP config for the coding agents on this machine
   doctor    Check the setup and print the command that fixes each problem
   report    Write a report of the last failure, with paths and code removed. Nothing is sent

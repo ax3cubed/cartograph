@@ -6,6 +6,7 @@
 
 mod adapters;
 mod agents;
+mod ai;
 mod app;
 mod check;
 mod doctor;
@@ -122,6 +123,28 @@ enum ScipCommand {
         #[arg(long = "dir", value_name = "DIR")]
         dir: Option<PathBuf>,
     },
+}
+
+#[derive(Subcommand)]
+enum AiCommand {
+    /// List the model providers, built in and from providers.toml, with whether a key is saved.
+    Providers,
+    /// Save or remove a provider's key.
+    #[command(subcommand)]
+    Key(KeyCommand),
+    /// Check a provider's address and key without sending a request.
+    Test {
+        /// A provider id from `ai providers`.
+        provider: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum KeyCommand {
+    /// Save a key, read from stdin (never from an argument).
+    Set { provider: String },
+    /// Remove a saved key.
+    Rm { provider: String },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -342,6 +365,10 @@ enum Command {
         #[command(flatten)]
         dir: Dir,
     },
+
+    /// The model providers Ask can use.
+    #[command(subcommand)]
+    Ai(AiCommand),
 
     // Agents, health and cleanup.
     /// Write MCP config for the coding agents on this machine.
@@ -600,6 +627,7 @@ fn run(cli: Cli, out: &Out, name: &str) -> Result<(), Report> {
             at.as_deref(),
             &file,
         )?,
+        Command::Ai(c) => ai::run(out, c)?,
         Command::Doctor { dir, fix } => doctor::run(out, &named(&g, dir.or_cwd()), fix)?,
         _ => return Err(not_built(name)),
     }
@@ -752,7 +780,7 @@ mod tests {
     use clap::CommandFactory;
 
     #[test]
-    fn help_lists_the_seventeen_commands_of_spec_section_4() {
+    fn help_lists_the_eighteen_commands_of_spec_section_4_and_ai() {
         let visible: Vec<_> = super::Cli::command()
             .get_subcommands()
             .filter(|c| !c.is_hide_set())
@@ -762,7 +790,7 @@ mod tests {
             visible,
             [
                 "init", "sync", "status", "index", "verify", "hooks", "schedule", "open", "mcp",
-                "tool", "impact", "check", "ask", "agents", "doctor", "report", "clean"
+                "tool", "impact", "check", "ask", "ai", "agents", "doctor", "report", "clean"
             ]
         );
     }

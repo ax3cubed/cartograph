@@ -14,6 +14,7 @@
 pub mod activity;
 mod adapters;
 pub mod agents;
+pub mod ai;
 pub mod ask;
 mod corrections;
 mod guard;

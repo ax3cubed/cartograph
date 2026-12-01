@@ -1,0 +1,363 @@
+//! AI-07: the provider registry. Built-ins are compiled in and need no file; `providers.toml`
+//! (`version = 1`, next to `registry.toml`, C4) adds custom entries and overrides a built-in's
+//! non-address fields. A built-in's base URL is a constant the file cannot change, so a key saved
+//! for `anthropic` can only ever go to `api.anthropic.com`.
+//!
+//! Auth kinds are `api_key` and `none`. There is no OAuth kind and no code path that opens a login
+//! page (G1).
+
+use std::path::{Path, PathBuf};
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// The file's name inside the data folder.
+pub const FILE: &str = "providers.toml";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Anthropic,
+    Openai,
+    Google,
+    Ollama,
+    /// Any server that speaks the OpenAI chat API (LM Studio, vLLM, xAI, a team endpoint).
+    OpenaiCompatible,
+    /// Scripted answers for tests. Accepted only in test builds.
+    #[cfg(test)]
+    Fake,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Auth {
+    ApiKey,
+    None,
+}
+
+/// One `[[provider]]` table of the file.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FileEntry {
+    pub id: String,
+    pub kind: Option<Kind>,
+    pub name: Option<String>,
+    /// Custom entries only; a built-in's address is fixed.
+    pub base_url: Option<String>,
+    pub auth: Option<Auth>,
+    /// The environment variable that holds this provider's key. Ambient variables are never read
+    /// unless named here.
+    pub key_env: Option<String>,
+    /// `http://` to a non-loopback host is refused unless this is set (AI-09).
+    #[serde(default)]
+    pub allow_http: bool,
+    pub context_window: Option<u32>,
+    #[serde(default)]
+    pub models: Vec<String>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct File {
+    pub version: u32,
+    #[serde(default, rename = "provider")]
+    pub providers: Vec<FileEntry>,
+}
+
+/// A provider as the loop and the lists see it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Provider {
+    pub id: String,
+    pub name: String,
+    pub kind: Kind,
+    pub base_url: String,
+    pub auth: Auth,
+    pub key_env: Option<String>,
+    pub allow_http: bool,
+    pub context_window: Option<u32>,
+    pub models: Vec<String>,
+    /// `builtin`, `override` (a built-in with file fields) or `custom`.
+    pub origin: &'static str,
+}
+
+struct Builtin {
+    id: &'static str,
+    name: &'static str,
+    kind: Kind,
+    url: &'static str,
+    auth: Auth,
+}
+
+const fn b(
+    id: &'static str,
+    name: &'static str,
+    kind: Kind,
+    url: &'static str,
+    auth: Auth,
+) -> Builtin {
+    Builtin {
+        id,
+        name,
+        kind,
+        url,
+        auth,
+    }
+}
+
+const BUILTINS: [Builtin; 5] = [
+    b(
+        "anthropic",
+        "Claude",
+        Kind::Anthropic,
+        "https://api.anthropic.com",
+        Auth::ApiKey,
+    ),
+    b(
+        "openai",
+        "OpenAI",
+        Kind::Openai,
+        "https://api.openai.com",
+        Auth::ApiKey,
+    ),
+    b(
+        "google",
+        "Gemini",
+        Kind::Google,
+        "https://generativelanguage.googleapis.com",
+        Auth::ApiKey,
+    ),
+    b(
+        "xai",
+        "Grok",
+        Kind::OpenaiCompatible,
+        "https://api.x.ai",
+        Auth::ApiKey,
+    ),
+    b(
+        "ollama",
+        "Ollama",
+        Kind::Ollama,
+        "http://127.0.0.1:11434",
+        Auth::None,
+    ),
+];
+
+/// A file that could not be used: where, and why.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{}{}", self.at(), .message)]
+pub struct RegistryError {
+    pub path: PathBuf,
+    pub line: Option<usize>,
+    pub column: Option<usize>,
+    pub message: String,
+}
+
+impl RegistryError {
+    fn at(&self) -> String {
+        match (self.line, self.column) {
+            (Some(l), Some(c)) => format!("{}:{l}:{c}: ", self.path.display()),
+            _ => format!("{}: ", self.path.display()),
+        }
+    }
+}
+
+pub fn file_path(data: &Path) -> PathBuf {
+    data.join(FILE)
+}
+
+/// The JSON Schema of `providers.toml` (B3).
+pub fn schema() -> serde_json::Value {
+    serde_json::to_value(schemars::schema_for!(File)).unwrap_or_default()
+}
+
+fn builtins() -> Vec<Provider> {
+    BUILTINS
+        .iter()
+        .map(|b| Provider {
+            id: b.id.into(),
+            name: b.name.into(),
+            kind: b.kind,
+            base_url: b.url.into(),
+            auth: b.auth,
+            key_env: None,
+            allow_http: false,
+            context_window: None,
+            models: Vec::new(),
+            origin: "builtin",
+        })
+        .collect()
+}
+
+fn line_col(text: &str, at: usize) -> (usize, usize) {
+    let head = &text[..at.min(text.len())];
+    let line = head.matches('\n').count() + 1;
+    let col = head.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
+    (line, col)
+}
+
+fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 40
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// Parses the file's text. `path` only labels errors.
+pub fn parse(path: &Path, text: &str) -> Result<Vec<Provider>, RegistryError> {
+    let bad = |at: Option<usize>, message: String| {
+        let (line, column) = at.map_or((None, None), |a| {
+            let (l, c) = line_col(text, a);
+            (Some(l), Some(c))
+        });
+        RegistryError {
+            path: path.to_owned(),
+            line,
+            column,
+            message,
+        }
+    };
+    let file: File =
+        toml::from_str(text).map_err(|e| bad(e.span().map(|s| s.start), e.message().to_owned()))?;
+    if file.version != 1 {
+        let at = text.find("version");
+        return Err(bad(
+            at,
+            format!("`version` is {}, this build reads version 1", file.version),
+        ));
+    }
+    let mut out = builtins();
+    for e in file.providers {
+        // Where the entry starts in the text, for errors about it.
+        let at = text.find(&format!("\"{}\"", e.id));
+        if !valid_id(&e.id) {
+            return Err(bad(
+                at,
+                format!(
+                    "provider id `{}` must be lowercase letters, digits and `-`",
+                    e.id
+                ),
+            ));
+        }
+        if let Some(v) = &e.key_env
+            && !v
+                .bytes()
+                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+        {
+            return Err(bad(
+                at,
+                format!(
+                    "`key_env` of `{}` must be an environment variable name",
+                    e.id
+                ),
+            ));
+        }
+        if let Some(p) = out.iter_mut().find(|p| p.id == e.id) {
+            if p.origin == "custom" {
+                return Err(bad(at, format!("provider `{}` is defined twice", e.id)));
+            }
+            if e.base_url.is_some() || e.kind.is_some() || e.auth.is_some() || e.allow_http {
+                return Err(bad(
+                    at,
+                    format!(
+                        "`{}` is built in: its kind, auth and base_url are fixed, so a key saved for it can only reach its own host",
+                        e.id
+                    ),
+                ));
+            }
+            p.origin = "override";
+            p.key_env = e.key_env.or(p.key_env.take());
+            p.context_window = e.context_window.or(p.context_window);
+            if !e.models.is_empty() {
+                p.models = e.models;
+            }
+            if let Some(n) = e.name {
+                p.name = n;
+            }
+            continue;
+        }
+        let (Some(kind), Some(base_url)) = (e.kind, e.base_url) else {
+            return Err(bad(
+                at,
+                format!("custom provider `{}` needs `kind` and `base_url`", e.id),
+            ));
+        };
+        out.push(Provider {
+            name: e.name.unwrap_or_else(|| e.id.clone()),
+            id: e.id,
+            kind,
+            base_url,
+            auth: e.auth.unwrap_or(Auth::ApiKey),
+            key_env: e.key_env,
+            allow_http: e.allow_http,
+            context_window: e.context_window,
+            models: e.models,
+            origin: "custom",
+        });
+    }
+    Ok(out)
+}
+
+/// The built-ins plus the data folder's `providers.toml`; a missing file is just the built-ins.
+pub fn load(data: &Path) -> Result<Vec<Provider>, RegistryError> {
+    let path = file_path(data);
+    match std::fs::read_to_string(&path) {
+        Ok(t) => parse(&path, &t),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(builtins()),
+        Err(e) => Err(RegistryError {
+            path,
+            line: None,
+            column: None,
+            message: e.to_string(),
+        }),
+    }
+}
+
+/// One row of `cartograph ai providers` and `GET /api/v1/ai/providers`. Never holds a key, not
+/// even its last four characters: only whether one is saved and where it comes from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Info {
+    pub id: String,
+    pub name: String,
+    pub kind: Kind,
+    pub base_url: String,
+    pub auth: Auth,
+    pub origin: &'static str,
+    pub key_saved: bool,
+    /// `env`, `keychain`, `file` or `none`.
+    pub source: &'static str,
+    pub context_window: Option<u32>,
+    pub models: Vec<String>,
+}
+
+/// The providers with their key state; `key_state` says `(saved, source)` for one.
+pub fn list(
+    providers: &[Provider],
+    key_state: impl Fn(&Provider) -> (bool, &'static str),
+) -> Vec<Info> {
+    providers
+        .iter()
+        .map(|p| {
+            let (key_saved, source) = if p.auth == Auth::None {
+                (false, "none")
+            } else {
+                key_state(p)
+            };
+            Info {
+                id: p.id.clone(),
+                name: p.name.clone(),
+                kind: p.kind,
+                base_url: p.base_url.clone(),
+                auth: p.auth,
+                origin: p.origin,
+                key_saved,
+                source,
+                context_window: p.context_window,
+                models: p.models.clone(),
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;
