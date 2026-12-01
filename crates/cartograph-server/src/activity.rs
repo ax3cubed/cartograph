@@ -47,26 +47,54 @@ fn ws_dir(data: &Path, ws: &str) -> PathBuf {
     cartograph_core::paths::workspace_dir(data, ws)
 }
 
-/// Opens (and creates) the workspace's ask.db. `None` when the workspace folder doesn't exist.
-fn open(data: &Path, ws: &str) -> rusqlite::Result<Option<Connection>> {
+/// Opens (and creates) the workspace's ask.db, with the tables of every store that lives in it.
+/// `None` when the workspace folder doesn't exist.
+pub(crate) fn open(data: &Path, ws: &str) -> rusqlite::Result<Option<Connection>> {
     let dir = ws_dir(data, ws);
     if !dir.is_dir() {
         return Ok(None);
     }
-    let c = Connection::open(dir.join(FILE))?;
+    let path = dir.join(FILE);
+    let c = Connection::open(&path)?;
     c.busy_timeout(Duration::from_secs(5))?;
-    let id: i64 = c.query_row("PRAGMA application_id", [], |r| r.get(0))?;
-    if id == 0 {
-        c.execute_batch(&format!(
-            "PRAGMA journal_mode = WAL; PRAGMA application_id = {APPLICATION_ID};"
-        ))?;
+    // Several writers opening a new file at once race on the WAL switch and the CREATE. SQLite
+    // answers SQLITE_BUSY there without calling the busy handler, so retry (as the fact cache does).
+    // ponytail: fixed 50 x 20 ms back-off, enough for a handful of concurrent first opens.
+    let setup = format!(
+        "PRAGMA journal_mode = WAL; PRAGMA application_id = {APPLICATION_ID};
+         PRAGMA secure_delete = ON; PRAGMA trusted_schema = OFF;
+         {SCHEMA}{}",
+        crate::ask::history::SCHEMA
+    );
+    let mut tries = 0;
+    loop {
+        match c.execute_batch(&setup) {
+            Err(rusqlite::Error::SqliteFailure(e, _))
+                if e.code == rusqlite::ErrorCode::DatabaseBusy && tries < 50 =>
+            {
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            r => break r?,
+        }
     }
-    c.execute_batch(SCHEMA)?;
+    // ponytail: one schema so far, so `user_version` is only stamped; a migration lands with the
+    // first change (B3 names rusqlite_migration, which isn't a dependency yet).
+    let v: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    if v == 0 {
+        c.execute_batch("PRAGMA user_version = 1;")?;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // Questions and answers: only this user reads them (SRV-26).
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
     Ok(Some(c))
 }
 
 /// Opens ask.db only if it exists: a read never creates one.
-fn open_existing(data: &Path, ws: &str) -> rusqlite::Result<Option<Connection>> {
+pub(crate) fn open_existing(data: &Path, ws: &str) -> rusqlite::Result<Option<Connection>> {
     if !ws_dir(data, ws).join(FILE).is_file() {
         return Ok(None);
     }

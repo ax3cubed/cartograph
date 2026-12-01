@@ -2,7 +2,7 @@
 // the northwind fixture: the plan, the nodes and links as paths (Rust ids are opaque), the title.
 //   node --experimental-strip-types scripts/export-ask-golden.ts > crates/cartograph-server/tests/ask_golden.json
 
-import { SUGGESTIONS, ask } from "../lib/ask.ts";
+import { SUGGESTIONS, ask } from "./ask-engine.ts";
 import { LINKS, dayMs, byId } from "../lib/workspace.ts";
 
 // The northwind fixture writes only a TypeScript file's imports, calls and event links to TypeScript files

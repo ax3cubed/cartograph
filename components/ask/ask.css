@@ -283,7 +283,7 @@ a.ref, a.ask-cite { text-decoration: none; }
   font-size: var(--fs-xs); color: var(--muted); background: var(--accent-soft); border-bottom: 1px solid var(--accent-line);
 }
 .ask-float-note .ask-link { min-height: 24px; font-size: var(--fs-xs); }
-.ask-float-grip { position: absolute; top: 0; left: 0; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; z-index: 2; border-top-left-radius: var(--radius-lg); }
+.ask-float-grip { position: absolute; top: 0; left: 0; width: 24px; height: 24px; cursor: nwse-resize; touch-action: none; z-index: 2; border-top-left-radius: var(--radius-lg); }
 .ask-float-grip::after { content: ""; position: absolute; top: 4px; left: 4px; width: 7px; height: 7px; border-top: 2px solid var(--line3); border-left: 2px solid var(--line3); border-top-left-radius: 3px; opacity: 0; transition: opacity 0.15s; }
 .ask-float:hover .ask-float-grip::after, .ask-float-grip:focus-visible::after { opacity: 1; }
 .ask-float-grip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

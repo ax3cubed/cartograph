@@ -22,11 +22,13 @@ use cartograph_api::events::{RunActor, RunEvent, RunStatus};
 use cartograph_api::types::{ApiError, AskCommand, ErrorCode, McpToolName, Problem, RunRequest};
 use cartograph_core::{LinkId, NodeId};
 use cartograph_query::{At, Limits, parse_instant};
+use cartograph_store::rusqlite;
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::watch;
 
 use super::engine::{self, Opts};
+use super::history;
 use super::tools::{AskTools, at_arg};
 use crate::mcp::Tools;
 use crate::routes::{App, body, error, json as json_response};
@@ -168,6 +170,13 @@ impl Runs {
     }
 }
 
+/// A history write that failed never fails the run; the text it names stays out of the log.
+fn note(what: &str, r: rusqlite::Result<()>) {
+    if let Err(e) = r {
+        tracing::warn!(error = %e, "ask history {what} failed");
+    }
+}
+
 fn problem(e: &ApiError) -> Problem {
     Problem {
         what: e.what.clone(),
@@ -189,13 +198,36 @@ fn tool_name(s: &str) -> McpToolName {
 /// Everything the run does, on a blocking thread: the engine is synchronous and reads one snapshot.
 fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
     let started = Instant::now();
+    let turn_id = format!("{}-t1", run.id);
     run.push(&RunEvent::RunStarted {
         run_id: run.id.clone(),
-        thread_id: thread,
-        turn_id: format!("{}-t1", run.id),
+        thread_id: thread.clone(),
+        turn_id: turn_id.clone(),
         model: None,
     });
+    // AI-06: a running row now, so a crash leaves a stub; the whole turn when the run ends.
+    note(
+        "begin",
+        history::begin(
+            &app.data_dir,
+            ws,
+            &thread,
+            &turn_id,
+            &req.question,
+            req.at.as_deref(),
+        ),
+    );
     let fail = |p: Problem, status: RunStatus| {
+        note(
+            "end",
+            history::end_bare(
+                &app.data_dir,
+                ws,
+                &turn_id,
+                history::End::Failed,
+                started.elapsed().as_millis() as u64,
+            ),
+        );
         run.push(&RunEvent::Error(p));
         run.push(&RunEvent::Done {
             status,
@@ -261,7 +293,33 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
             RunStatus::Failed,
         );
     }
+    // A stopped turn keeps its calls and plan but no answer: it never said one.
+    let record = |end: history::End| {
+        let said = end == history::End::Done;
+        let table = ask.table.to_json();
+        note(
+            "end",
+            history::finish(
+                &app.data_dir,
+                ws,
+                &turn_id,
+                &history::Finished {
+                    end,
+                    plan: json!(answer.plan).as_str().map(str::to_owned),
+                    answer: if said { &answer.sentences } else { &[] },
+                    nodes: if said { &answer.nodes } else { &[] },
+                    links: if said { &answer.links } else { &[] },
+                    handles: table["handles"].clone(),
+                    calls: &ask.log,
+                    model: None,
+                    fact_hash: format!("g{}", snap.generation),
+                    ms: started.elapsed().as_millis() as u64,
+                },
+            ),
+        );
+    };
     if run.cancel.load(Ordering::SeqCst) {
+        record(history::End::Stopped);
         return run.push(&RunEvent::Done {
             status: RunStatus::Stopped,
             stats: json!({"tool_calls": ask.log.len()}),
@@ -281,6 +339,7 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
             ms: c.ms,
         });
     }
+    record(history::End::Done);
     run.push(&RunEvent::Answer {
         sentences: answer.sentences.clone(),
         nodes: answer.nodes.iter().cloned().map(NodeId).collect(),
@@ -320,6 +379,7 @@ pub fn start(app: &Arc<App>, ws: &str, req: RunRequest) -> Option<Arc<Run>> {
         .thread_id
         .clone()
         .unwrap_or_else(|| format!("th-{}", run.id));
+    let ws2 = ws.to_owned();
     let (a, r, ws) = (app.clone(), run.clone(), ws.to_owned());
     let live = Live(app.clone());
     let work = tokio::task::spawn_blocking(move || {
@@ -327,7 +387,7 @@ pub fn start(app: &Arc<App>, ws: &str, req: RunRequest) -> Option<Arc<Run>> {
         execute(&a, &r, &ws, &req, thread);
     });
     // The watchdog: past the wall clock the run is told to stop; a panic is an error, not silence.
-    let r = run.clone();
+    let (r, app2, ws2) = (run.clone(), app.clone(), ws2);
     tokio::spawn(async move {
         let mut work = work;
         let res = tokio::select! {
@@ -340,6 +400,16 @@ pub fn start(app: &Arc<App>, ws: &str, req: RunRequest) -> Option<Arc<Run>> {
         };
         if res.is_err() && !r.is_done() {
             tracing::error!("an ask run panicked");
+            note(
+                "end",
+                history::end_bare(
+                    &app2.data_dir,
+                    &ws2,
+                    &format!("{}-t1", r.id),
+                    history::End::Failed,
+                    0,
+                ),
+            );
             r.push(&RunEvent::Error(problem(&ApiError::new(
                 ErrorCode::Internal,
                 "the run failed",
@@ -630,6 +700,65 @@ mod tests {
         app.ask.hold.store(false, Ordering::SeqCst);
         let c = rt.block_on(async { start(&app, WS, req("what does checkout.ts do")) });
         wait(&c.unwrap(), 20);
+    }
+
+    fn turn_status(app: &App, turn: &str) -> Option<String> {
+        let c = crate::activity::open(&app.data_dir, WS).unwrap().unwrap();
+        c.query_row("SELECT status FROM ask_turn WHERE id = ?1", [turn], |r| {
+            r.get(0)
+        })
+        .ok()
+    }
+
+    fn until(what: &str, mut f: impl FnMut() -> bool) {
+        let end = Instant::now() + Duration::from_secs(5);
+        while !f() {
+            assert!(Instant::now() < end, "{what}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn a_finished_run_writes_one_turn_and_stop_writes_a_stopped_one() {
+        let (_d, app, rt) = app();
+        let mut r = req("What breaks if I change schema.ts?");
+        r.thread_id = Some("th-a".into());
+        let run = rt.block_on(async { start(&app, WS, r) }).unwrap();
+        wait(&run, 20);
+        let t = history::get(&app.data_dir, WS, "th-a").unwrap().unwrap();
+        assert_eq!(t.turns.len(), 1);
+        let turn = &t.turns[0];
+        assert_eq!(turn.question, "What breaks if I change schema.ts?");
+        assert!(!turn.answer.is_empty() && !turn.tool_calls.is_empty());
+        assert!(turn.citations.iter().all(|c| c.checked && c.node.is_some()));
+        let c = crate::activity::open(&app.data_dir, WS).unwrap().unwrap();
+        let plan: String = c
+            .query_row("SELECT plan FROM ask_turn", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(plan, "impact");
+        drop(c);
+        assert_eq!(
+            turn_status(&app, &format!("{}-t1", run.id)).as_deref(),
+            Some("done")
+        );
+
+        app.ask.hold.store(true, Ordering::SeqCst);
+        let mut r = req("what does checkout.ts do");
+        r.thread_id = Some("th-b".into());
+        let run = rt.block_on(async { start(&app, WS, r) }).unwrap();
+        let id = format!("{}-t1", run.id);
+        // While it runs, its row is a visible stub.
+        until("no running row", || {
+            turn_status(&app, &id).as_deref() == Some("running")
+        });
+        run.stop();
+        wait(&run, 2);
+        until("no stopped row", || {
+            turn_status(&app, &id).as_deref() == Some("stopped")
+        });
+        let t = history::get(&app.data_dir, WS, "th-b").unwrap().unwrap();
+        assert_eq!(t.turns.len(), 1);
+        assert!(t.turns[0].answer.is_empty(), "a stopped turn said nothing");
     }
 
     #[test]

@@ -1,20 +1,23 @@
 "use client";
 
-import { useId, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useId, useState, type KeyboardEvent, type RefObject } from "react";
 import { Box, FileCode2, Layers, Wrench } from "lucide-react";
-import { TOOLS, type Ref, type ToolId } from "@/lib/ask";
-import { search } from "@/lib/source";
-import { NODES } from "@/lib/workspace";
+import { TOOLS, type Ref } from "@/lib/ask";
+import { loadCommands } from "@/lib/api/ask";
+import { get } from "@/lib/api/client";
+import { useLive, useWorkspaces, wsRoute } from "@/lib/api/live";
+import type { AskCommand, Node as ApiNode, SearchResults } from "@/lib/api/types.gen";
 
 export type { Ref } from "@/lib/ask";
 export { parseComposer } from "@/lib/ask";
 
 type Item =
   | { kind: "node"; id: string; name: string; detail: string; nodeKind: string }
-  | { kind: "tool"; id: ToolId; name: string; detail: string; args: string };
+  | { kind: "tool"; id: string; name: string; detail: string; args: string };
 
-const NODE_KINDS = new Set(["service", "module", "file"]);
 const ICON = { service: Layers, module: Box, file: FileCode2 } as const;
+const ROWS = 8; // "@" never asks the server for more than this: the menu is 8 rows, whatever the size of the workspace
+const DEBOUNCE = 120; // ms after the last key
 
 /** The "@" or "/" being typed just before the caret, if any. "/" counts only at the start of the box. */
 export function triggerAt(value: string, caret: number) {
@@ -24,16 +27,48 @@ export function triggerAt(value: string, caret: number) {
 }
 type Trigger = ReturnType<typeof triggerAt>;
 
-function itemsFor(trig: Trigger): Item[] {
-  if (!trig) return [];
-  if (trig.char === "/") {
-    return TOOLS.filter((t) => t.id.startsWith(trig.query.toLowerCase())).map((t) => ({ kind: "tool", id: t.id, name: t.label, detail: t.hint, args: t.args }));
-  }
-  // An empty "@" lists services, so the menu is never blank on the first keystroke.
-  if (!trig.query) return NODES.filter((n) => n.kind === "service").slice(0, 8).map((n) => ({ kind: "node", id: n.id, name: n.name, detail: n.path, nodeKind: n.kind }));
-  return search(trig.query, 8)
-    .filter((r) => NODE_KINDS.has(r.kind))
-    .map((r) => ({ kind: "node", id: r.id, name: r.name, detail: r.path, nodeKind: r.kind }));
+/** The "/" list: the server's commands (the CLI's too), before they arrive the ones this build knows. */
+const commandItems = (cmds: AskCommand[] | undefined, query: string): Item[] =>
+  (cmds ?? TOOLS.map((t) => ({ name: t.label, summary: t.hint })))
+    .filter((c) => c.name.slice(1).startsWith(query.toLowerCase()))
+    .map((c) => ({ kind: "tool", id: c.name, name: c.name, detail: c.summary, args: TOOLS.find((t) => t.label === c.name)?.args ?? "" }));
+
+const nodeItem = (n: { id: string; kind: string; name: string; path: string }): Item => ({ kind: "node", id: n.id, name: n.name, detail: n.path, nodeKind: n.kind });
+const commandCache = new Map<string, AskCommand[]>();
+
+/**
+ * "@" results: an empty "@" lists the workspace's services; anything typed is GET …/search for services, modules and files,
+ * 8 rows, 120 ms after the last key. A read is aborted by the next keystroke. A failing read leaves the list empty.
+ */
+function useNodeMatches(ws: string | undefined, active: boolean, query: string): Item[] {
+  const [found, setFound] = useState<{ of: string; items: Item[] }>({ of: "", items: [] });
+  const key = `${ws}|${query}`;
+  useEffect(() => {
+    if (!ws || !active) return;
+    const ac = new AbortController();
+    const t = setTimeout(() => {
+      const read = query
+        ? get<SearchResults>(wsRoute(ws, "search")!, { q: query, kinds: "service,module,file", limit: ROWS }, { signal: ac.signal }).then((r) => r.data.results.map(nodeItem))
+        : get<ApiNode[]>(wsRoute(ws, "nodes/workspace/children")!, { limit: 100 }, { signal: ac.signal }).then((r) => r.data.filter((n) => n.kind === "service").slice(0, ROWS).map(nodeItem));
+      read.then((items) => setFound({ of: key, items }), (e: Error) => { if (e.name !== "AbortError") setFound({ of: key, items: [] }); });
+    }, query ? DEBOUNCE : 0);
+    return () => { clearTimeout(t); ac.abort(); };
+  }, [ws, active, query, key]);
+  return active && found.of === key ? found.items : [];
+}
+
+/** The server's "/" commands for the current workspace, read once. */
+function useCommands(ws: string | undefined, active: boolean): AskCommand[] | undefined {
+  const [cmds, setCmds] = useState<AskCommand[] | undefined>(ws ? commandCache.get(ws) : undefined);
+  useEffect(() => {
+    if (!ws || !active) return;
+    const hit = commandCache.get(ws);
+    if (hit) { setCmds(hit); return; }
+    let live = true;
+    loadCommands(ws).then((c) => { if (c.length) commandCache.set(ws, c); if (live && c.length) setCmds(c); }, () => {});
+    return () => { live = false; };
+  }, [ws, active]);
+  return cmds;
 }
 
 type Field = HTMLTextAreaElement | HTMLInputElement;
@@ -52,7 +87,11 @@ export function useMentions({ field, text, refs, setText }: {
   const listId = useId();
   const [trig, setTrig] = useState<Trigger>(null);
   const [active, setActive] = useState(0);
-  const shown = itemsFor(trig);
+  const live = useLive();
+  const ws = useWorkspaces().current?.id;
+  const nodes = useNodeMatches(ws, !!trig && trig.char === "@" && live, trig?.query ?? "");
+  const cmds = useCommands(ws, !!trig && trig.char === "/" && live);
+  const shown: Item[] = !trig ? [] : trig.char === "/" ? commandItems(cmds, trig.query) : nodes;
   const open = !!trig && shown.length > 0;
 
   const caretTo = (at: number) => requestAnimationFrame(() => { field.current?.focus(); field.current?.setSelectionRange(at, at); });
