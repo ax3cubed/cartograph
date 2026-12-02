@@ -591,3 +591,68 @@ fn perf_ask_engine_answers_in_150_ms_on_60k_files_and_200k_links() {
         assert!(p95 < 150.0, "the engine's p95 was {p95:.1} ms");
     }
 }
+
+/// AI-16: Ultra's packer on I1's fixture: ranking 60k nodes over 200k links and adding rows up to
+/// the 100k-token ultra budget (2,000 handles at most), under 100 ms at the 95th percentile. The
+/// first pack of a step builds its CSR and is timed with the rest; follow-ups reuse the cache.
+#[test]
+fn perf_ultra_packing_in_100_ms_on_60k_files_and_200k_links() {
+    use cartograph_query::{At, Limits, Store};
+    use cartograph_server::ask::budget;
+    use cartograph_server::ask::pack::pack;
+    use cartograph_server::ask::tools::AskTools;
+    use cartograph_server::mcp::Tools;
+    let d = tempfile::tempdir().unwrap();
+    let repo = d.path().join("scale");
+    std::fs::create_dir_all(&repo).unwrap();
+    let built = d.path().join("scale.cartograph");
+    drop(cartograph_fixtures::scale::indexed(&built));
+    let data = d.path().join("data");
+    let ws = cartograph_index::workspace_id(&std::fs::canonicalize(&repo).unwrap());
+    let dir = cartograph_core::paths::workspace_dir(&data, &ws);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(&built, dir.join("index.cartograph")).unwrap();
+    let store = Store::open(&data, &ws).unwrap();
+    let mut tools = Tools::new(data, repo);
+    tools.ensure_fresh = false;
+    // One snapshot serves every pack below, so it needs a deadline longer than a debug build takes.
+    let snap = store
+        .snapshot(Limits {
+            deadline: std::time::Duration::from_secs(600),
+            ..Limits::default()
+        })
+        .unwrap();
+    let fresh = snap.freshness().unwrap();
+    snap.warm().unwrap();
+    let room = budget::budget(true, Some(200_000));
+    let seeds: [&[&str]; 4] = [
+        &["n14242"],
+        &["n30000"],
+        &["n1000", "n20000"],
+        &["n14242", "n20000"],
+    ];
+    let mut times: Vec<f64> = Vec::new();
+    for round in 0..10 {
+        for s in seeds {
+            let mut a = AskTools::new(&tools, &snap, &ws, fresh.clone(), None);
+            for id in s {
+                a.adopt_node(id, id);
+            }
+            let t = Instant::now();
+            let got = pack(&snap, &mut a.table, &At::Now, "0123456789abcdef", 4.0, room);
+            let took = t.elapsed().as_secs_f64() * 1e3;
+            assert!(!got.added.is_empty(), "{s:?}");
+            assert!(a.table.rows().len() <= 2_000);
+            if round == 0 {
+                println!("pack {s:?}: {} rows, {took:.1} ms", got.added.len());
+            }
+            times.push(took);
+        }
+    }
+    times.sort_by(f64::total_cmp);
+    let p95 = times[(times.len() * 95 / 100).min(times.len() - 1)];
+    record("ultra_pack_p95_ms", p95, 100.0, "ms");
+    if optimised() {
+        assert!(p95 < 100.0, "packing's p95 was {p95:.1} ms");
+    }
+}

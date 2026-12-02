@@ -53,6 +53,8 @@ pub struct Store {
     graph: Mutex<Option<Arc<Adjacency>>>,
     /// The last few graph slices, by generation and request (SRV-04's cached mark).
     slices: Mutex<Vec<(SliceKey, Arc<cartograph_api::types::GraphSlice>)>>,
+    /// The CSRs Ask's ranking read last (AI-16).
+    pub(crate) csr: Mutex<crate::rank::CsrCache>,
 }
 
 type SliceKey = (u64, u64, String);
@@ -138,6 +140,7 @@ impl Store {
             freed: Condvar::new(),
             graph: Mutex::new(None),
             slices: Mutex::new(Vec::new()),
+            csr: Mutex::default(),
         };
         store.lock().idle.push(Pooled {
             conn: tune(ix.conn)?,
@@ -248,7 +251,7 @@ fn tune(conn: Connection) -> Result<Connection, QueryError> {
 
 /// One read transaction on one connection. Everything read through it comes from `generation`.
 pub struct Snapshot<'s> {
-    store: &'s Store,
+    pub(crate) store: &'s Store,
     conn: Option<Pooled>,
     /// The index generation: bumped by every committed writer batch.
     pub generation: u64,

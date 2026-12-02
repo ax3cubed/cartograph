@@ -41,6 +41,7 @@ fn h(handle: &str, kind: HandleKind, id: &str, label: &str, from: i64, to: Optio
         from,
         to,
         ends: None,
+        reached_by: None,
     }
 }
 

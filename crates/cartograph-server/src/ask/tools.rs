@@ -53,6 +53,9 @@ pub struct Handle {
     /// For a link: the node ids at its two ends, which rule 4 of G5 reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ends: Option<[String; 2]>,
+    /// How the row got into the context when no tool returned it: `pagerank` (AI-16).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reached_by: Option<String>,
 }
 
 /// The handles of one turn. A repeated row keeps its first handle; past [`MAX_HANDLES`] a new row
@@ -102,6 +105,7 @@ impl HandleTable {
             from,
             to,
             ends: None,
+            reached_by: None,
         });
         Some(handle)
     }
@@ -110,6 +114,13 @@ impl HandleTable {
     pub fn set_ends(&mut self, handle: &str, a: &str, b: &str) {
         if let Some(h) = self.rows.iter_mut().find(|h| h.handle == handle) {
             h.ends = Some([a.to_owned(), b.to_owned()]);
+        }
+    }
+
+    /// Records how a row reached the context.
+    pub fn set_reached(&mut self, handle: &str, by: &str) {
+        if let Some(h) = self.rows.iter_mut().find(|h| h.handle == handle) {
+            h.reached_by = Some(by.to_owned());
         }
     }
 
