@@ -48,7 +48,9 @@ export interface Answer {
   links: string[];
   handles: Handle[];
   leftOut?: number; // nodes the packer left out
-  budget?: { used: number; limit: number }; // tokens
+  budget?: { used: number; limit: number }; // tokens: the estimate of what was sent, and the cap
+  /** What the provider reported after the run; `costUsd` only when the registry has prices, `local` for a local provider. */
+  usage?: { input: number; output: number; cachedRead: number; cacheWrite: number; costUsd?: number; local: boolean };
   by?: string; // the model that worded it; absent for the engine's own answer
   notice?: string; // something the reader should know about how this answer was produced
   ms?: number;
@@ -115,6 +117,8 @@ function fold1(a: Answer, event: string, d: Record<string, unknown>): Answer {
     case "sentence": return isSentence(d) ? { ...a, sentences: [...a.sentences, ...sentences([d])], tail: undefined } : a;
     case "tail": return typeof d.text === "string" ? { ...a, tail: d.text } : a;
     case "budget": return { ...a, budget: { used: num(d.used_tokens) ?? 0, limit: num(d.budget_tokens) ?? 0 }, leftOut: num(d.left_out) ?? a.leftOut };
+    case "usage":
+      return { ...a, usage: { input: num(d.prompt_tokens) ?? 0, output: num(d.completion_tokens) ?? 0, cachedRead: num(d.cached_tokens) ?? 0, cacheWrite: num(d.cache_write_tokens) ?? 0, costUsd: num(d.cost_usd), local: d.local === true } };
     case "notice": return typeof d.text === "string" ? { ...a, notice: d.text } : a;
     case "error": return { ...a, notice: problemText(d) || "The run failed." };
     case "done": {
@@ -129,7 +133,7 @@ function fold1(a: Answer, event: string, d: Record<string, unknown>): Answer {
         ms: num(st.ms) ?? a.ms,
       };
     }
-    default: return a; // usage and anything newer
+    default: return a; // anything newer
   }
 }
 

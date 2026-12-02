@@ -2036,6 +2036,11 @@ pub struct Usage {
     pub prompt_tokens: u32,
     pub completion_tokens: u32,
     pub cached_tokens: u32,
+    pub cache_write_tokens: u32,
+    /// Dollars, only when the registry entry has prices (AI-14).
+    pub cost_usd: Option<f64>,
+    /// The provider is local: show "local", not money.
+    pub local: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]

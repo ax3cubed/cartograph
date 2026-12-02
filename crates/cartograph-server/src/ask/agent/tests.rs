@@ -43,6 +43,11 @@ fn start_run(
         name: "fake-1".into(),
         tier: 1,
         input_ceiling: ceiling,
+        window: None,
+        ultra: false,
+        factor: budget::BASE_FACTOR,
+        prices: None,
+        local: false,
     }));
     let req = RunRequest {
         question: Q.into(),
@@ -115,6 +120,7 @@ fn usage(prompt: u32, completion: u32) -> ModelEvent {
         prompt,
         completion,
         cached: 0,
+        cache_write: 0,
     }
 }
 

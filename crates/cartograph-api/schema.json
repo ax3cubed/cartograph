@@ -6057,6 +6057,11 @@
     },
     "Usage": {
       "properties": {
+        "cache_write_tokens": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
         "cached_tokens": {
           "format": "uint32",
           "minimum": 0,
@@ -6067,6 +6072,18 @@
           "minimum": 0,
           "type": "integer"
         },
+        "cost_usd": {
+          "description": "Dollars, only when the registry entry has prices (AI-14).",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "local": {
+          "description": "The provider is local: show \"local\", not money.",
+          "type": "boolean"
+        },
         "prompt_tokens": {
           "format": "uint32",
           "minimum": 0,
@@ -6076,7 +6093,9 @@
       "required": [
         "prompt_tokens",
         "completion_tokens",
-        "cached_tokens"
+        "cached_tokens",
+        "cache_write_tokens",
+        "local"
       ],
       "type": "object"
     },

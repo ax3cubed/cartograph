@@ -43,6 +43,7 @@ fn the_fake_drives_a_tool_round_then_an_answer_with_no_network() {
                 prompt: 5,
                 completion: 1,
                 cached: 0,
+                cache_write: 0,
             },
             ModelEvent::Done,
         ],

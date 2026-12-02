@@ -2488,8 +2488,17 @@ export interface Sentence {
  * via the `definition` "Usage".
  */
 export interface Usage {
+  cache_write_tokens: number;
   cached_tokens: number;
   completion_tokens: number;
+  /**
+   * Dollars, only when the registry entry has prices (AI-14).
+   */
+  cost_usd?: number | null;
+  /**
+   * The provider is local: show "local", not money.
+   */
+  local: boolean;
   prompt_tokens: number;
 }
 /**

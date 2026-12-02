@@ -63,8 +63,9 @@ pub(crate) fn open(data: &Path, ws: &str) -> rusqlite::Result<Option<Connection>
     let setup = format!(
         "PRAGMA journal_mode = WAL; PRAGMA application_id = {APPLICATION_ID};
          PRAGMA secure_delete = ON; PRAGMA trusted_schema = OFF;
-         {SCHEMA}{}",
-        crate::ask::history::SCHEMA
+         {SCHEMA}{}{}",
+        crate::ask::history::SCHEMA,
+        crate::ask::budget::SCHEMA
     );
     let mut tries = 0;
     loop {

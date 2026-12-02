@@ -52,6 +52,11 @@ pub struct FileEntry {
     #[serde(default)]
     pub allow_http: bool,
     pub context_window: Option<u32>,
+    /// US dollars per million tokens (AI-14). Shown only when `input_per_mtok` and
+    /// `output_per_mtok` are both set; never fetched.
+    pub input_per_mtok: Option<f64>,
+    pub output_per_mtok: Option<f64>,
+    pub cached_per_mtok: Option<f64>,
     #[serde(default)]
     pub models: Vec<String>,
 }
@@ -65,7 +70,7 @@ pub struct File {
 }
 
 /// A provider as the loop and the lists see it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Provider {
     pub id: String,
     pub name: String,
@@ -75,9 +80,27 @@ pub struct Provider {
     pub key_env: Option<String>,
     pub allow_http: bool,
     pub context_window: Option<u32>,
+    pub input_per_mtok: Option<f64>,
+    pub output_per_mtok: Option<f64>,
+    pub cached_per_mtok: Option<f64>,
     pub models: Vec<String>,
     /// `builtin`, `override` (a built-in with file fields) or `custom`.
     pub origin: &'static str,
+}
+
+impl Provider {
+    /// No key and no remote: shown as "local" instead of money.
+    pub fn is_local(&self) -> bool {
+        self.auth == Auth::None
+    }
+
+    pub fn prices(&self) -> Option<crate::ask::budget::Prices> {
+        crate::ask::budget::Prices::new(
+            self.input_per_mtok,
+            self.output_per_mtok,
+            self.cached_per_mtok,
+        )
+    }
 }
 
 struct Builtin {
@@ -182,6 +205,9 @@ fn builtins() -> Vec<Provider> {
             key_env: None,
             allow_http: false,
             context_window: None,
+            input_per_mtok: None,
+            output_per_mtok: None,
+            cached_per_mtok: None,
             models: Vec::new(),
             origin: "builtin",
         })
@@ -268,6 +294,9 @@ pub fn parse(path: &Path, text: &str) -> Result<Vec<Provider>, RegistryError> {
             p.origin = "override";
             p.key_env = e.key_env.or(p.key_env.take());
             p.context_window = e.context_window.or(p.context_window);
+            p.input_per_mtok = e.input_per_mtok.or(p.input_per_mtok);
+            p.output_per_mtok = e.output_per_mtok.or(p.output_per_mtok);
+            p.cached_per_mtok = e.cached_per_mtok.or(p.cached_per_mtok);
             if !e.models.is_empty() {
                 p.models = e.models;
             }
@@ -291,6 +320,9 @@ pub fn parse(path: &Path, text: &str) -> Result<Vec<Provider>, RegistryError> {
             key_env: e.key_env,
             allow_http: e.allow_http,
             context_window: e.context_window,
+            input_per_mtok: e.input_per_mtok,
+            output_per_mtok: e.output_per_mtok,
+            cached_per_mtok: e.cached_per_mtok,
             models: e.models,
             origin: "custom",
         });

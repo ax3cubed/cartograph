@@ -30,6 +30,7 @@ use serde_json::json;
 use tokio::sync::watch;
 
 use super::agent;
+use super::budget;
 use super::cite::{Checker, SnapIndex};
 use super::engine::{self, Opts};
 use super::history;
@@ -215,7 +216,11 @@ pub(super) fn tool_name(s: &str) -> McpToolName {
 fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
     let started = Instant::now();
     let turn_id = format!("{}-t1", run.id);
-    let model = app.ask.model();
+    let model = app.ask.model().map(|mut m| {
+        m.ultra = req.ultra;
+        m.factor = budget::factor(&app.data_dir, ws, &m.name);
+        m
+    });
     run.push(&RunEvent::RunStarted {
         run_id: run.id.clone(),
         thread_id: thread.clone(),
@@ -385,6 +390,7 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
     let mut status = RunStatus::Done;
     let mut final_sentences = answer.sentences.clone();
     let mut extra = json!({});
+    let mut left_out = ask.table.left_out;
     if let Some(m) = &model {
         let date = engine::fmt_dmy(t_ms.unwrap_or(now_ms));
         // The checker reads the index as it is when the model finishes.
@@ -398,6 +404,21 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
         };
         let rep = agent::run(run, m, &mut ask, &check, &answer.sentences, question, &date);
         extra = json!({"model": m.name, "rounds": rep.rounds, "usage": rep.usage});
+        left_out += rep.dropped;
+        note(
+            "usage",
+            budget::record(
+                &app.data_dir,
+                ws,
+                &turn_id,
+                &m.name,
+                &rep.usage,
+                rep.estimated,
+                rep.budget,
+                rep.first_reported,
+                m.factor,
+            ),
+        );
         match rep.outcome {
             agent::Outcome::Model(s) => final_sentences = s,
             agent::Outcome::Fallback => status = RunStatus::Fallback,
@@ -440,7 +461,7 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
             "steps": answer.steps,
             "tool_calls": ask.log.len(),
             "handles": table["handles"],
-            "left_out": table["left_out"],
+            "left_out": left_out,
             "ms": started.elapsed().as_millis() as u64,
             "agent": extra,
         }),
