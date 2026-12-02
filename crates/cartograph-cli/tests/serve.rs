@@ -364,6 +364,8 @@ fn only_the_listed_write_routes_accept_a_state_changing_method() {
         "POST /api/v1/discover".into(),
         "POST /api/v1/workspaces".into(),
         format!("POST /api/v1/w/{ws}/jobs"),
+        // AI-21: the summaries job. No body: the setting, not the request, decides what leaves.
+        format!("POST /api/v1/w/{ws}/summaries"),
         "DELETE /api/v1/jobs/x".into(),
         format!("POST /api/v1/w/{ws}/config/preview"),
         format!("PUT /api/v1/w/{ws}/config"),

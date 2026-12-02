@@ -2762,11 +2762,20 @@
       },
       "JobKind": {
         "description": "A fixed enum: nothing else can be started over HTTP.",
-        "enum": [
-          "sync",
-          "rebuild"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "sync",
+              "rebuild"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "summarize",
+            "description": "AI-21: the summaries job. Started by `POST /w/{ws}/summaries`, not by `/jobs`.",
+            "type": "string"
+          }
+        ]
       },
       "JobRequest": {
         "additionalProperties": false,
@@ -3681,6 +3690,17 @@
                 "type": "null"
               }
             ]
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NodeSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AI-21. Only the app's node route fills it; MCP never carries it (F8)."
           }
         },
         "required": [
@@ -3709,6 +3729,39 @@
           "concept"
         ],
         "type": "string"
+      },
+      "NodeSummary": {
+        "description": "AI-21: what a model wrote about a service, module or file. Untrusted text (F8): render it as\ntext, always with the \"Written by a model\" chip and this provenance.",
+        "properties": {
+          "input_count": {
+            "description": "The files it was written from.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "model": {
+            "description": "\"llama3.1:8b\".",
+            "type": "string"
+          },
+          "stale": {
+            "description": "Its inputs changed since; the text stays until the next run rewrites it.",
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          },
+          "written_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "model",
+          "input_count",
+          "written_at",
+          "stale"
+        ],
+        "type": "object"
       },
       "Operation": {
         "description": "An operation of a spec. `id` is `o<row>`, not a node.",
@@ -14650,6 +14703,96 @@
           "SRV-11"
         ],
         "x-cartograph-kind": "read"
+      }
+    },
+    "/api/v1/w/{ws}/summaries": {
+      "post": {
+        "operationId": "postWsSummaries",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ws",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "files",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Job"
+                    },
+                    "generation": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "schema": {
+                      "const": 1,
+                      "type": "integer"
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "schema",
+                    "generation",
+                    "data",
+                    "next_cursor",
+                    "truncated"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cartograph-Generation": {
+                "$ref": "#/components/headers/Cartograph-Generation"
+              },
+              "Cartograph-State": {
+                "$ref": "#/components/headers/Cartograph-State"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start the summaries job (needs the setting; files=1 adds one per file)",
+        "tags": [
+          "AI-21"
+        ],
+        "x-cartograph-kind": "write"
       }
     },
     "/api/v1/w/{ws}/symbols/{id}": {

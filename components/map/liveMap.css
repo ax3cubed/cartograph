@@ -21,6 +21,9 @@
 .lm-label { fill: var(--text); paint-order: stroke; stroke: var(--canvas); pointer-events: none; }
 .lm-panel { flex: none; width: 320px; max-width: 45vw; overflow: auto; padding: 16px 18px; border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; gap: 12px; }
 .lm-panel h2 { margin: 0; font-size: 1.0625rem; overflow-wrap: anywhere; }
+.lm-summary { display: grid; gap: 6px; }
+.lm-ai-chip { display: inline-flex; align-items: center; font-size: 0.75rem; padding: 0.1875rem 0.5625rem; border-radius: 999px; border: 1px solid var(--line2); color: var(--body); white-space: nowrap; }
+.lm-summary p { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .lm-path { margin: 0; color: var(--muted); font: 0.75rem var(--font-mono), monospace; overflow-wrap: anywhere; }
 .lm-panel h3 { margin: 0 0 6px; font-size: 0.8125rem; font-weight: 600; }
 .lm-panel h3 span { color: var(--muted); font-weight: 400; }

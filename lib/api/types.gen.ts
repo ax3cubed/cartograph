@@ -209,7 +209,7 @@ export type Actor = "app" | "cli" | "mcp" | "hook" | "background";
  * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "JobKind".
  */
-export type JobKind = "sync" | "rebuild";
+export type JobKind = ("sync" | "rebuild") | "summarize";
 /**
  * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "JobState".
@@ -2192,6 +2192,10 @@ export interface NodeDetail {
   node: Node;
   owners: string[];
   removed?: CommitRef | null;
+  /**
+   * AI-21. Only the app's node route fills it; MCP never carries it (F8).
+   */
+  summary?: NodeSummary | null;
 }
 /**
  * This interface was referenced by `CartographApi`'s JSON-Schema
@@ -2206,6 +2210,29 @@ export interface Metrics {
   fan_in: number;
   fan_out: number;
   links: number;
+}
+/**
+ * AI-21: what a model wrote about a service, module or file. Untrusted text (F8): render it as
+ * text, always with the "Written by a model" chip and this provenance.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "NodeSummary".
+ */
+export interface NodeSummary {
+  /**
+   * The files it was written from.
+   */
+  input_count: number;
+  /**
+   * "llama3.1:8b".
+   */
+  model: string;
+  /**
+   * Its inputs changed since; the text stays until the next run rewrites it.
+   */
+  stale: boolean;
+  text: string;
+  written_at: string;
 }
 /**
  * This interface was referenced by `CartographApi`'s JSON-Schema

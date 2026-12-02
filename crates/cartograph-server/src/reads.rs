@@ -149,7 +149,13 @@ macro_rules! node_page {
     };
 }
 
-node_read!(node, |s, id, at, _p| s.node_detail(&id, &at));
+// AI-21: the summary rides the app's route only; MCP's node tool never carries it (F8).
+node_read!(node, |s, id, at, _p| s.node_detail(&id, &at).and_then(
+    |mut d| {
+        d.summary = s.summary_of(&id, &at)?;
+        Ok(d)
+    }
+));
 node_page!(unresolved, |s, row, at, page| s.unresolved(&row, &at, page));
 node_read!(metrics, |s, id, at, _p| s.metrics(&id, &at));
 // `limit` is the number of monthly bins here: 12 when absent.

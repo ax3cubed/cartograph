@@ -19,6 +19,7 @@ mod output;
 mod schedule;
 mod scip;
 mod status;
+mod summarize;
 mod sync;
 mod verify;
 
@@ -379,6 +380,15 @@ enum Command {
         dir: Dir,
     },
 
+    /// Have a model write a short description of each service and module (off by default).
+    Summarize {
+        /// Also write one for every file.
+        #[arg(long)]
+        files: bool,
+        #[command(flatten)]
+        dir: Dir,
+    },
+
     /// The model providers Ask can use.
     #[command(subcommand)]
     Ai(AiCommand),
@@ -665,6 +675,7 @@ fn run(cli: Cli, out: &Out, name: &str) -> Result<(), Report> {
                 thread,
             },
         )?,
+        Command::Summarize { files, dir } => summarize::run(out, &named(&g, dir.or_cwd()), files)?,
         Command::Ai(c) => ai::run(out, c)?,
         Command::Doctor { dir, fix } => doctor::run(out, &named(&g, dir.or_cwd()), fix)?,
         _ => return Err(not_built(name)),
@@ -818,7 +829,7 @@ mod tests {
     use clap::CommandFactory;
 
     #[test]
-    fn help_lists_the_eighteen_commands_of_spec_section_4_and_ai() {
+    fn help_lists_the_commands_of_spec_section_4_ai_and_summarize() {
         let visible: Vec<_> = super::Cli::command()
             .get_subcommands()
             .filter(|c| !c.is_hide_set())
@@ -827,8 +838,25 @@ mod tests {
         assert_eq!(
             visible,
             [
-                "init", "sync", "status", "index", "verify", "hooks", "schedule", "open", "mcp",
-                "tool", "impact", "check", "ask", "ai", "agents", "doctor", "report", "clean"
+                "init",
+                "sync",
+                "status",
+                "index",
+                "verify",
+                "hooks",
+                "schedule",
+                "open",
+                "mcp",
+                "tool",
+                "impact",
+                "check",
+                "ask",
+                "summarize",
+                "ai",
+                "agents",
+                "doctor",
+                "report",
+                "clean"
             ]
         );
     }

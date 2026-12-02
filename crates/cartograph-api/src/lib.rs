@@ -355,7 +355,7 @@ mod tests {
         }
         let writes = routes().iter().filter(|r| r.kind == Kind::Write).count();
         assert_eq!(
-            writes, 22,
+            writes, 23,
             "the write list changed: update the Interfaces section and HD-11"
         );
     }

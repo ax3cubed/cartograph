@@ -67,3 +67,27 @@ fn ask_answers_stores_the_turn_and_forgets_it() {
     let h: Value = serde_json::from_slice(&o.stdout).unwrap();
     assert!(h["threads"].as_array().unwrap().is_empty());
 }
+
+/// AI-21: `summarize` does nothing until the setting is on, and then says no model is ready (none
+/// is built in yet). The job's behaviour is tested in the server crate against a fake model.
+#[test]
+fn summarize_is_off_by_default_and_needs_a_model() {
+    let d = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(d.path()).unwrap();
+    let data = root.join("data");
+    let mut f = Fixture::init(&root.join("repo"));
+    f.write("a.ts", "import './b';");
+    f.write("b.ts", "");
+    f.commit("one");
+    init(&data, &f.dir);
+    let dir = f.dir.to_str().unwrap();
+
+    let o = cartograph(&data, &["summarize", dir]);
+    assert!(!o.status.success());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("summaries are off"));
+
+    std::fs::write(data.join("ai-privacy.json"), r#"{"summaries": true}"#).unwrap();
+    let o = cartograph(&data, &["summarize", dir]);
+    assert!(!o.status.success());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("no model is ready"));
+}

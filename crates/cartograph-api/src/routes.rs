@@ -163,6 +163,7 @@ pub fn routes() -> Vec<Route> {
         r("GET", w!("/settings/indexing"), R, &[], None, Json(s::<IndexingSettings>), "SRV-14", "Extractors and machine settings"),
         r("PUT", w!("/settings/indexing"), W, &[], Some(s::<IndexingSettings>), Json(s::<IndexingSettings>), "SRV-14", "Change extractors, auto_sync, hooks, hourly fetch"),
         r("POST", w!("/jobs"), W, &[], Some(s::<JobRequest>), Json(s::<Job>), "SRV-13", "Start a sync or rebuild (a fixed enum)"),
+        r("POST", w!("/summaries"), W, &["files"], None, Json(s::<Job>), "AI-21", "Start the summaries job (needs the setting; files=1 adds one per file)"),
         r("GET", "/api/v1/jobs/{id}", R, &[], None, Json(s::<Job>), "SRV-13", "One job"),
         r("DELETE", "/api/v1/jobs/{id}", W, &[], None, Json(s::<Job>), "SRV-13", "Cancel a job (E5)"),
         r("GET", "/api/v1/activity", R, READ, None, Json(s::<Vec<ActivityItem>>), "SRV-13", "Activity list"),

@@ -24,6 +24,7 @@ pub mod mcp;
 mod reads;
 mod routes;
 mod rules;
+pub mod summaries;
 mod sync;
 pub mod ui;
 mod writes;

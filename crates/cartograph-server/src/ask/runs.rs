@@ -134,7 +134,7 @@ impl Runs {
         *self.model.lock().unwrap_or_else(|p| p.into_inner()) = m;
     }
 
-    fn model(&self) -> Option<agent::Model> {
+    pub(crate) fn model(&self) -> Option<agent::Model> {
         self.model.lock().unwrap_or_else(|p| p.into_inner()).clone()
     }
 

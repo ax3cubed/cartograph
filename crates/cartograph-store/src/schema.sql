@@ -748,3 +748,18 @@ CREATE TABLE concept_decision (
   reason TEXT NOT NULL
 ) STRICT, WITHOUT ROWID;
 -- XS-28 concepts (end)
+
+-- ---- AI-21 summaries: begin ----
+-- A model's plain description of a service, module or file (AI-21). Untrusted text (F8): shown
+-- with the "Written by a model" chip, never put in a tool description, MCP instructions or
+-- CARTOGRAPH.md. The inputs key and stale flag are the node's `derived` row of kind `summary`;
+-- cache/summaries.db keeps the text by key, so a rebuild's empty table is refilled with no model
+-- call. input_count is the files it was written from.
+CREATE TABLE summary (
+  node INTEGER PRIMARY KEY REFERENCES node (id),
+  text TEXT NOT NULL,
+  model TEXT NOT NULL,
+  input_count INTEGER NOT NULL,
+  written_at INTEGER NOT NULL
+) STRICT;
+-- ---- AI-21 summaries: end ----

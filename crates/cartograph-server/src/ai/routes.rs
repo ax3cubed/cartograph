@@ -291,6 +291,11 @@ fn read_privacy(dir: &std::path::Path) -> PrivacyFile {
         .unwrap_or_default()
 }
 
+/// AI-21: whether the summaries setting is on (off by default).
+pub fn summaries_enabled(dir: &std::path::Path) -> bool {
+    read_privacy(dir).summaries
+}
+
 /// What the outbound policy runs with.
 pub fn outbound_policy(dir: &std::path::Path, own_port: Option<u16>) -> policy::OutboundPolicy {
     policy::OutboundPolicy {

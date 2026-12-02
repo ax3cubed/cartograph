@@ -156,16 +156,53 @@ pub fn start_with(
     first_index: bool,
     created: Option<std::path::PathBuf>,
 ) -> Job {
+    start_inner(app, ws, kind, by, first_index, created, false)
+}
+
+/// AI-21: starts the summaries job, or refuses while a job of another kind runs here. Asked while
+/// one runs, it returns that one.
+pub fn start_summaries(app: &Arc<App>, ws: &str, files: bool) -> Result<Job, ApiError> {
+    if other_kind_running(app, ws, JobKind::Summarize) {
+        return Err(ApiError::new(
+            ErrorCode::Conflict,
+            "a job of another kind is running on this workspace",
+            "one job runs per workspace, and a sync and a summaries run don't merge",
+            "wait for it to finish (GET /api/v1/jobs/{id}), then ask again",
+        ));
+    }
+    Ok(start_inner(
+        app,
+        ws,
+        JobKind::Summarize,
+        Actor::App,
+        false,
+        None,
+        files,
+    ))
+}
+
+fn start_inner(
+    app: &Arc<App>,
+    ws: &str,
+    kind: JobKind,
+    by: Actor,
+    first_index: bool,
+    created: Option<std::path::PathBuf>,
+    files: bool,
+) -> Job {
     let (job, cancel) = {
         let mut jobs = app.live.jobs();
         if let Some(running) = jobs.running.get(ws).and_then(|id| jobs.all.get(id)) {
             // Asked again while a cancelled job is still stopping: the job is taken back and runs to
             // its end for this request. Handed out still cancelled, it would end this request as
             // cancelled too, and a first index would then forget the workspace just asked for again.
-            if running.cancel.swap(false, Ordering::Relaxed) {
+            let summaries = matches!(kind, JobKind::Summarize);
+            if running.cancel.swap(false, Ordering::Relaxed) && !summaries {
                 sync::withdraw_cancel(&app.data_dir, ws);
             }
-            sync::request_round(&app.data_dir, ws);
+            if !summaries {
+                sync::request_round(&app.data_dir, ws);
+            }
             return running.job.clone();
         }
         let job = Job {
@@ -200,11 +237,19 @@ pub fn start_with(
     let app2 = app.clone();
     let id = job.id.clone();
     let ws = ws.to_owned();
-    tokio::task::spawn_blocking(move || run(&app2, &id, &ws, kind, by, &cancel));
+    tokio::task::spawn_blocking(move || run(&app2, &id, &ws, kind, by, files, &cancel));
     job
 }
 
-fn run(app: &Arc<App>, id: &str, ws: &str, kind: JobKind, by: Actor, cancel: &AtomicBool) {
+fn run(
+    app: &Arc<App>,
+    id: &str,
+    ws: &str,
+    kind: JobKind,
+    by: Actor,
+    files: bool,
+    cancel: &AtomicBool,
+) {
     let t0 = Instant::now();
     let mut last = Instant::now() - PROGRESS_EVERY;
     let progress = |stage: &str, done: u64, total: u64| {
@@ -220,7 +265,12 @@ fn run(app: &Arc<App>, id: &str, ws: &str, kind: JobKind, by: Actor, cancel: &At
             });
         }
     };
-    let result = guarded(|| sync::run(&app.data_dir, ws, kind, progress, cancel));
+    let summaries = matches!(kind, JobKind::Summarize);
+    let result = if summaries {
+        guarded(|| crate::summaries::run_job(app, ws, files, progress, cancel).map(|()| 0))
+    } else {
+        guarded(|| sync::run(&app.data_dir, ws, kind, progress, cancel))
+    };
     let cancelled = cancel.load(Ordering::Relaxed);
     let took_ms = t0.elapsed().as_millis() as u64;
     let (state, problem) = match (&result, cancelled) {
@@ -259,8 +309,9 @@ fn run(app: &Arc<App>, id: &str, ws: &str, kind: JobKind, by: Actor, cancel: &At
         }
         app.live.emit(ServerEvent::WorkspacesChanged {});
     }
-    let generation = result.as_ref().ok().copied();
-    if !(cancelled && first_index == Some(true)) {
+    // A summaries run writes no commits: no generation, no activity row.
+    let generation = result.as_ref().ok().copied().filter(|_| !summaries);
+    if !summaries && !(cancelled && first_index == Some(true)) {
         crate::activity::after_run(&app.data_dir, ws, kind, by, state, problem.as_ref());
     }
     app.live.emit(ServerEvent::JobFinished {
@@ -524,6 +575,14 @@ pub async fn post_job(
             "list workspaces with GET /api/v1/workspaces",
         ));
     }
+    if matches!(req.kind, JobKind::Summarize) {
+        return error(&ApiError::new(
+            ErrorCode::Unprocessable,
+            "summaries aren't started here",
+            "they send repo text to a model, so they have a route of their own",
+            "use POST /api/v1/w/{ws}/summaries",
+        ));
+    }
     // ponytail: `repo` narrows nothing yet; a sync covers the workspace (IDX-14 syncs per repo).
     let _ = req.repo;
     if other_kind_running(&app, &ws, req.kind) {
@@ -566,7 +625,9 @@ pub async fn cancel_job(State(app): State<Arc<App>>, Path(id): Path<String>) -> 
     };
     if job.state == JobState::Running {
         cancel.store(true, Ordering::Relaxed);
-        sync::request_cancel(&app.data_dir, &job.ws);
+        if !matches!(job.kind, JobKind::Summarize) {
+            sync::request_cancel(&app.data_dir, &job.ws);
+        }
     }
     ok(0, job)
 }
