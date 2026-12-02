@@ -581,6 +581,21 @@ CREATE TABLE coverage_row (
 ) STRICT, WITHOUT ROWID;
 -- XS-14 coverage (end)
 
+-- AI-19 secret hits (begin)
+-- Which blobs the secret scanner (XS-10) has read, so each is scanned once (B6), and what it found:
+-- the rule and a masked preview, never the value. S06 lists them with the blob's path.
+CREATE TABLE secret_blob (
+  blob BLOB PRIMARY KEY,
+  version TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE TABLE secret_hit (
+  blob BLOB NOT NULL,
+  rule TEXT NOT NULL,
+  preview TEXT NOT NULL,
+  PRIMARY KEY (blob, rule, preview)
+) STRICT, WITHOUT ROWID;
+-- AI-19 secret hits (end)
+
 -- XS-25 symbols (begin)
 -- The definitions and references of each source blob (the `symbols` adapters), one row per blob and
 -- adapter version: payload is the postcard of `cartograph_facts::symbols::FileSymbols`. Like

@@ -149,6 +149,11 @@ impl Scanner {
 
     /// `text` with every finding replaced by [`MASK`]; borrowed when there is none.
     pub fn mask<'a>(&self, text: &'a str) -> Cow<'a, str> {
+        self.mask_with(text, MASK)
+    }
+
+    /// [`Scanner::mask`] with another replacement (the outbound prompt gate's).
+    pub fn mask_with<'a>(&self, text: &'a str, replacement: &str) -> Cow<'a, str> {
         let hits = self.scan(text);
         if hits.is_empty() {
             return Cow::Borrowed(text);
@@ -161,7 +166,7 @@ impl Scanner {
             }
             if h.start >= at {
                 out.push_str(&text[at..h.start]);
-                out.push_str(MASK);
+                out.push_str(replacement);
             }
             // An overlap that runs past the last mask extends it.
             at = h.end;
@@ -169,6 +174,24 @@ impl Scanner {
         out.push_str(&text[at..]);
         Cow::Owned(out)
     }
+}
+
+/// A preview of a finding that never holds the value: a few leading characters (the key's prefix)
+/// and two trailing ones behind dots; a private key shows its header only.
+pub fn preview(hit: &Hit, text: &str) -> String {
+    let v: Vec<char> = text[hit.start..hit.end].chars().collect();
+    let dots = "\u{2022}\u{2022}\u{2022}\u{2022}";
+    if hit.rule == "private-key" {
+        return format!("{}{dots}", v.iter().take(15).collect::<String>());
+    }
+    let long = v.len() >= 12;
+    let head: String = v.iter().take(if long { 4 } else { 2 }).collect();
+    let tail: String = if long {
+        v[v.len() - 2..].iter().collect()
+    } else {
+        String::new()
+    };
+    format!("{head}{dots}{tail}")
 }
 
 /// [`Scanner::mask`] with the built-in rules: what every writer calls.

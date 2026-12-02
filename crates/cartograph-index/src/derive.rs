@@ -355,6 +355,8 @@ pub fn refresh<E: From<GitError> + From<rusqlite::Error>>(
     crate::contracts::codegen::extract_refs::<E>(conn, inputs)?;
     // Definitions and references of every source blob (XS-25); calls are resolved on request.
     st.symbols += crate::symbols::refresh::<E>(conn, inputs)?;
+    // The secret scan (AI-19, XS-10) reads each blob once, before any text reaches FTS.
+    crate::secrets::refresh::<E>(conn, inputs)?;
     // Config values and environments (XS-09) come from every repository's value-source files.
     crate::config::refresh(conn, inputs.environments, inputs.default_environment)?;
     // HTTP links (XS-04) need every repository's services and host aliases, and the config values.

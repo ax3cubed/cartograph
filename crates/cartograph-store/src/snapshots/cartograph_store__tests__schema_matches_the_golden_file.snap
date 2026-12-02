@@ -443,6 +443,16 @@ CREATE TABLE 'search_sub_config'(k PRIMARY KEY, v) WITHOUT ROWID;
 CREATE TABLE 'search_sub_data'(id INTEGER PRIMARY KEY, block BLOB);
 CREATE TABLE 'search_sub_docsize'(id INTEGER PRIMARY KEY, sz BLOB, origin INTEGER);
 CREATE TABLE 'search_sub_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID;
+CREATE TABLE secret_blob (
+  blob BLOB PRIMARY KEY,
+  version TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE TABLE secret_hit (
+  blob BLOB NOT NULL,
+  rule TEXT NOT NULL,
+  preview TEXT NOT NULL,
+  PRIMARY KEY (blob, rule, preview)
+) STRICT, WITHOUT ROWID;
 CREATE TABLE symbol_blob (
   blob BLOB PRIMARY KEY,
   version TEXT NOT NULL,

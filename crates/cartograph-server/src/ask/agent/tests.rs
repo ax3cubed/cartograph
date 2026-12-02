@@ -38,6 +38,16 @@ fn start_run(
     client: Arc<dyn ModelClient>,
     ceiling: u32,
 ) -> Arc<Run> {
+    start_asking(rt, app, client, ceiling, Q)
+}
+
+fn start_asking(
+    rt: &tokio::runtime::Runtime,
+    app: &Arc<App>,
+    client: Arc<dyn ModelClient>,
+    ceiling: u32,
+    question: &str,
+) -> Arc<Run> {
     app.ask.set_model(Some(Model {
         client,
         name: "fake-1".into(),
@@ -52,7 +62,7 @@ fn start_run(
         allow_http: false,
     }));
     let req = RunRequest {
-        question: Q.into(),
+        question: question.into(),
         at: None,
         thread_id: None,
         mentions: vec![],
@@ -387,4 +397,31 @@ fn local_only_stops_a_remote_provider_before_any_connection() {
             );
         }
     }
+}
+
+/// AI-19: a canary key pasted into the question (as a docstring's text would arrive) is in no
+/// request the model gets, in any round.
+#[test]
+fn a_canary_secret_is_in_no_prompt_the_model_sees() {
+    // Assembled at run time so the source holds no key-shaped literal.
+    let canary = format!("AKIA{}", "QWERTYUIOPASDFGH");
+    let q = format!("{Q} The docstring says key={canary}");
+    let (_d, app, rt) = app();
+    let fake = Arc::new(Fake::new(vec![
+        vec![neighbors(), usage(100, 10), ModelEvent::Done],
+        vec![text(GOOD), usage(150, 20), ModelEvent::Done],
+    ]));
+    let run = start_asking(&rt, &app, fake.clone(), DEFAULT_INPUT_CEILING, &q);
+    wait(&run);
+    let seen = fake.seen.lock().unwrap();
+    assert_eq!(seen.len(), 2);
+    for r in seen.iter() {
+        let all = format!("{r:?}");
+        assert!(!all.contains(&canary), "the canary reached the model");
+    }
+    assert!(
+        format!("{:?}", seen[0].messages).contains("removed"),
+        "{:?}",
+        seen[0].messages
+    );
 }
