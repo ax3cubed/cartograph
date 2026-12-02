@@ -443,7 +443,7 @@ impl<F: Fn(&str) -> bool> Walk<F> {
                         source_location,
                         source_entry_mode,
                         source_id,
-                        diff,
+                        similarity,
                         entry_mode,
                         id,
                         location,
@@ -458,13 +458,13 @@ impl<F: Fn(&str) -> bool> Walk<F> {
                         let gone = push(source_location, old, None);
                         let came = push(location, None, new);
                         if gone && came {
-                            let similarity = diff
-                                .map_or(100, |d| (d.similarity * 100.0).clamp(0.0, 100.0) as u8);
+                            let exact = similarity.is_none();
+                            let similarity = similarity.map_or(100, |s| s.percentage());
                             renames.push(Rename {
                                 from: source_location.to_str_lossy().into_owned(),
                                 to: location.to_str_lossy().into_owned(),
                                 similarity,
-                                exact: diff.is_none(),
+                                exact,
                             });
                         }
                     }

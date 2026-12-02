@@ -36,7 +36,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 # Indexer (phase 1). gix without network features (B7).
 # IDX-29: line diffs for the hunk rows.
 imara-diff = "=0.2.0"
-gix = { version = "=0.90.0", default-features = false, features = ["max-performance", "blob-diff", "revision", "sha1", "sha256"] }
+gix = { version = "=0.91.0", default-features = false, features = ["max-performance", "blob-diff", "revision", "sha1", "sha256"] }
 # hooks: the query layer's deadline runs in a progress handler (SRV-02).
 rusqlite = { version = "=0.43.0", features = ["bundled", "hooks"] }
 # Grammars compile from C in their own build.rs, at pinned versions; nothing is downloaded at run time.
@@ -55,7 +55,7 @@ json-strip-comments = "=3.1.3"
 globset = "0.4.21"
 rayon = "1.12.0"
 # IDX-24: the working tree's .gitignore files are read with gitoxide's matcher, already in the tree.
-gix-ignore = { version = "=0.24.1", default-features = false }
+gix-ignore = { version = "=0.25.0", default-features = false }
 bstr = { version = "1.12.0", default-features = false, features = ["std"] }
 # The replay's reverse index hashes ref ids by the million; already in the tree through oxc.
 rustc-hash = "2.1.3"
@@ -85,7 +85,7 @@ brotli-decompressor = "6.3.2"
 futures-util = { version = "0.3.34", default-features = false }
 # SRV-15: MCP over stdio on the official Rust SDK. Server and stdio only: no HTTP client, no auth,
 # no network transport (F8).
-rmcp = { version = "=3.11.0", default-features = false, features = ["server", "transport-io"] }
+rmcp = { version = "=3.12.0", default-features = false, features = ["server", "transport-io"] }
 # The server's accept loop (header-read timeout, HD-11); both already come in through axum.
 hyper = { version = "1.12.0", features = ["http1", "server"] }
 hyper-util = { version = "0.1.21", features = ["tokio", "server", "server-graceful", "service"] }

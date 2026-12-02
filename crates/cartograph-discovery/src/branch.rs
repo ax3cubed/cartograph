@@ -60,7 +60,7 @@ fn has_branch(repo: &gix::Repository, name: &str) -> bool {
 /// The branch a symbolic ref points at, with `prefix` removed.
 fn symbolic(repo: &gix::Repository, reference: &str, prefix: &str) -> Option<String> {
     let r = repo.try_find_reference(reference).ok()??;
-    match &r.inner.target {
+    match &r.inner().target {
         gix::refs::Target::Symbolic(name) => name
             .as_bstr()
             .to_str()
