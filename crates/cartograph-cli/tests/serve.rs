@@ -665,7 +665,14 @@ fn a_saved_key_appears_in_no_response_log_or_ask_db() {
         assert!((400..500).contains(&r.status), "{m} {path}: {}", r.status);
         seen.push(r.body);
     }
-    // A full Ask run, which writes history.
+    // A full Ask run, which writes history. local_only keeps it off the network now that a saved
+    // key builds a real provider (HD-11): the run stops before any socket and the engine answers.
+    let on = req(
+        "PUT",
+        "/api/v1/ai/privacy",
+        r#"{"local_only":true,"summaries":false}"#,
+    );
+    assert_eq!(on.status, 200, "{}", on.body);
     let run = req(
         "POST",
         &format!("/api/v1/w/{}/ask/runs", s.ws),
