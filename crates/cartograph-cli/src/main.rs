@@ -16,6 +16,7 @@ mod init;
 mod link;
 mod mcp;
 mod output;
+mod report;
 mod schedule;
 mod scip;
 mod status;
@@ -26,7 +27,7 @@ mod verify;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode as ProcessExit;
 
-use cartograph_core::{ExitCode, Report, logging, paths};
+use cartograph_core::{ExitCode, Report, failure, logging, paths};
 use cartograph_facts::FactCache;
 use cartograph_facts::cache::create_private_dir;
 use clap::{Args, FromArgMatches, Parser, Subcommand, ValueEnum};
@@ -466,14 +467,41 @@ fn main() -> ProcessExit {
     let name = matches.subcommand_name().unwrap_or_default().to_owned();
     let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     let out = Out::new(cli.global.json, cli.global.quiet, cli.global.no_color);
+    // SRV-25: a panic or a failed command leaves a record for `cartograph report`.
+    failure::install_panic_hook();
+    failure::begin(&name, &report_roots());
     let code = match run(cli, &out, &name) {
         Ok(()) => ExitCode::Ok,
         Err(report) => {
+            if name != "report"
+                && report.exit_code == ExitCode::Error
+                && let Ok(data) = paths::data_dir()
+            {
+                let _ = failure::record_error(&data, &[report.what.clone(), report.why.clone()]);
+            }
             out.error(&report);
             report.exit_code
         }
     };
     ProcessExit::from(code as u8)
+}
+
+/// The folders named on the command line, then the current one: `<repo-1>`, `<repo-2>` in a report.
+fn report_roots() -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = std::env::args_os()
+        .skip(1)
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
+        .filter_map(|p| p.canonicalize().ok())
+        .collect();
+    roots.extend(std::env::current_dir().ok());
+    let mut seen = Vec::new();
+    roots.retain(|r| {
+        let new = !seen.contains(r);
+        seen.push(r.clone());
+        new
+    });
+    roots
 }
 
 fn run(cli: Cli, out: &Out, name: &str) -> Result<(), Report> {
@@ -678,6 +706,7 @@ fn run(cli: Cli, out: &Out, name: &str) -> Result<(), Report> {
         Command::Summarize { files, dir } => summarize::run(out, &named(&g, dir.or_cwd()), files)?,
         Command::Ai(c) => ai::run(out, c)?,
         Command::Doctor { dir, fix } => doctor::run(out, &named(&g, dir.or_cwd()), fix)?,
+        Command::Report { .. } => report::run(out)?,
         _ => return Err(not_built(name)),
     }
     Ok(())
