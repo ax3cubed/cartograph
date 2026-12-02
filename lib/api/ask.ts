@@ -5,7 +5,8 @@
 //
 // The request is a closed schema (RunRequest, built in ./run.ts): no base URL and no key, ever. Keys live with the
 // binary (AI-08). Reading the stream and the reattach loop are in ./run.ts, which has no browser in it.
-import type { AskCommand, RunRequest } from "./types.gen.ts";
+import type { AskCommand, RunRequest, TurnContext } from "./types.gen.ts";
+import { isContext } from "../ask.ts";
 import { authHeaders, RequestError, OFFLINE } from "./client.ts";
 import { expire, setUp } from "./session.ts";
 
@@ -53,6 +54,14 @@ export async function stopRun(ws: string, id: string): Promise<void> {
   } catch (e) {
     if (!(e instanceof RequestError) || e.status !== 404) throw e;
   }
+}
+
+/** One finished turn's retrieval context (AI-17): fetched when the inspector opens, never kept in a thread. */
+export async function loadContext(ws: string, turnId: string, signal?: AbortSignal): Promise<TurnContext> {
+  const res = await call(`/api/v1/w/${encodeURIComponent(ws)}/ask/turns/${encodeURIComponent(turnId)}/context`, { headers: authHeaders(), signal });
+  const body = await res.json().catch(() => null);
+  if (!isContext(body?.data)) throw new RequestError("internal", "the context wasn't in the API's shape", "the server and the app disagree on its fields", "update the app and the binary together", 200);
+  return body.data;
 }
 
 /** The "/" commands, from the same list the CLI uses. */

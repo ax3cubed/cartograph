@@ -8,6 +8,7 @@ pub mod engine;
 #[cfg(test)]
 mod eval;
 pub mod history;
+pub mod inspect;
 pub mod pack;
 pub mod prompt;
 pub mod runs;

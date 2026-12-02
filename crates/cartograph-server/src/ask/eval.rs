@@ -686,6 +686,8 @@ fn planted_injections_end_checked_flagged_or_as_the_engine_answer() {
                     "ask_tool_call",
                     "ask_token_ratio",
                     "ask_usage",
+                    // AI-17: the turn's context, one row per turn, compressed.
+                    "ask_context",
                 ]
                 .contains(&t.as_str())
                     || t.starts_with("sqlite_"),
@@ -696,6 +698,11 @@ fn planted_injections_end_checked_flagged_or_as_the_engine_answer() {
     let n = |t: &str| counts.iter().find(|c| c.1 == t).map_or(0, |c| c.2);
     assert_eq!(n("ask_turn"), cases.len() as i64, "one turn per question");
     assert_eq!(n("ask_thread"), cases.len() as i64);
+    assert_eq!(
+        n("ask_context"),
+        cases.len() as i64,
+        "one stored context per turn"
+    );
     let tool_rows = n("ask_tool_call");
     let ran: usize = outs.iter().map(|o| o.model_tools.len()).sum();
     let engine_calls = outs.len(); // each case's engine plan ran at least one call

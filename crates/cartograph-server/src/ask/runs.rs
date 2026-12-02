@@ -34,6 +34,7 @@ use super::budget;
 use super::cite::{Checker, SnapIndex};
 use super::engine::{self, Opts};
 use super::history;
+use super::inspect;
 use super::tools::{AskTools, Handle, at_arg};
 use crate::mcp::Tools;
 use crate::routes::{App, body, error, json as json_response};
@@ -343,7 +344,9 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
     let record = |end: history::End,
                   sentences: &[Sentence],
                   model: Option<String>,
-                  ask: &AskTools<'_, '_>| {
+                  ask: &AskTools<'_, '_>,
+                  cap: Option<&inspect::Captured>,
+                  left_out: u32| {
         let said = end == history::End::Done;
         let table = ask.table.to_json();
         note(
@@ -366,9 +369,38 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
                 },
             ),
         );
+        // AI-17: what the model was given and what became of each row, kept with the turn.
+        let cited: std::collections::HashSet<&str> = if said {
+            sentences
+                .iter()
+                .flat_map(|s| s.cites.iter().map(String::as_str))
+                .collect()
+        } else {
+            Default::default()
+        };
+        note(
+            "context",
+            inspect::save(
+                &app.data_dir,
+                ws,
+                &turn_id,
+                cap,
+                ask.table.rows(),
+                &ask.log,
+                &cited,
+                left_out,
+            ),
+        );
     };
     if run.cancel.load(Ordering::SeqCst) {
-        record(history::End::Stopped, &answer.sentences, None, &ask);
+        record(
+            history::End::Stopped,
+            &answer.sentences,
+            None,
+            &ask,
+            None,
+            ask.table.left_out,
+        );
         return run.push(&RunEvent::Done {
             status: RunStatus::Stopped,
             stats: json!({"tool_calls": ask.log.len()}),
@@ -404,6 +436,8 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
     let mut final_sentences = answer.sentences.clone();
     let mut extra = json!({});
     let mut left_out = ask.table.left_out;
+    let mut captured = None;
+    let mut context_left_out = ask.table.left_out;
     if let Some(m) = &model {
         let date = engine::fmt_dmy(t_ms.unwrap_or(now_ms));
         // The checker reads the index as it is when the model finishes.
@@ -418,6 +452,10 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
         let rep = agent::run(run, m, &mut ask, &check, &answer.sentences, question, &date);
         extra = json!({"model": m.name, "rounds": rep.rounds, "usage": rep.usage});
         left_out += rep.dropped;
+        if let Some(c) = &rep.context {
+            context_left_out = c.left_out;
+        }
+        captured = rep.context;
         note(
             "usage",
             budget::record(
@@ -451,6 +489,8 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
                     &final_sentences,
                     Some(m.name.clone()),
                     &ask,
+                    captured.as_ref(),
+                    context_left_out,
                 );
                 return run.push(&RunEvent::Done {
                     status: RunStatus::Stopped,
@@ -464,6 +504,8 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
         &final_sentences,
         model.as_ref().map(|m| m.name.clone()),
         &ask,
+        captured.as_ref(),
+        context_left_out,
     );
     let table = ask.table.to_json();
     run.push(&RunEvent::Done {

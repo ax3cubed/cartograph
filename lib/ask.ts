@@ -2,7 +2,7 @@
 // API, crates/cartograph-server/src/ask); the browser folds the run's events into an Answer and shows it. Every
 // string in an Answer came from the server and from repository text through it, so it is shown as text only: no
 // HTML, no markdown, no autolinking. Links to the map come from checked citations (decision G6), never from prose.
-import type { McpToolName, RunStatus, Sentence } from "./api/types.gen.ts";
+import type { HandleOutcome as HandleOutcomeWire, McpToolName, RunStatus, Sentence, TurnContext } from "./api/types.gen.ts";
 
 export type { Sentence };
 
@@ -148,6 +148,39 @@ export function paragraphs(sentences: Sentence[]): Sentence[][] {
   }
   return out;
 }
+
+// ---------- the retrieval inspector (AI-17) ----------
+
+/** What a turn's model was given and what became of each row; `GET …/ask/turns/{id}/context`. */
+export type Context = TurnContext;
+export type HandleOutcome = HandleOutcomeWire;
+
+/** The server's id for the turn a run wrote: `{run}-t1`. */
+export const turnIdOf = (a: Answer): string | null => (a.run ? `${a.run.id}-t1` : null);
+
+export function isContext(v: unknown): v is Context {
+  const o = obj(v);
+  return typeof o.system === "string" && Array.isArray(o.handles) && Array.isArray(o.blocks) && Array.isArray(o.tools) && typeof o.budget === "number" && typeof obj(o.tokens).estimated === "number";
+}
+
+/** One line of the evidence table: from the stored context when it has loaded, else from what the run's events carried. */
+export interface EvidenceRow { handle: string; kind: string; label: string; reachedBy: string; outcome: HandleOutcome; score: number | null }
+
+export function evidenceRows(a: Answer, ctx: Context | null): EvidenceRow[] {
+  if (ctx) {
+    return ctx.handles.map((h) => ({ handle: h.handle, kind: h.kind, label: h.label, reachedBy: h.reached_by ?? "", outcome: h.outcome, score: h.score ?? null }));
+  }
+  const cited = new Set(a.sentences.flatMap((s) => s.cites));
+  return a.handles.map((h) => ({
+    handle: h.handle, kind: h.kind, label: h.label, score: null,
+    reachedBy: a.tools.find((t) => t.handles.includes(h.handle))?.tool ?? "",
+    outcome: cited.has(h.handle) ? "cited" : "context",
+  }));
+}
+
+export const OUTCOME_TEXT: Record<HandleOutcome, string> = {
+  cited: "Cited", context: "Context", dropped: "Left out: over budget", cut: "Context, label cut",
+};
 
 /** The plain text of an answer, for Copy. */
 export const answerText = (a: Answer) => `${a.title ?? a.q}\n\n${paragraphs(a.sentences).map((p) => p.map((s) => s.text).join(" ")).join("\n\n")}`;

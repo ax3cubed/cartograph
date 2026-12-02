@@ -66,6 +66,11 @@ CREATE TABLE IF NOT EXISTS ask_tool_call (
   ms INTEGER NOT NULL,
   PRIMARY KEY (turn_id, seq)
 ) STRICT, WITHOUT ROWID;
+-- AI-17: what the model was given, brotli-compressed JSON, written when the turn ends.
+CREATE TABLE IF NOT EXISTS ask_context (
+  turn_id TEXT PRIMARY KEY,
+  body BLOB NOT NULL
+) STRICT;
 ";
 
 /// How a turn ended.
@@ -382,6 +387,10 @@ pub fn delete(data: &Path, ws: &str, id: &str) -> rusqlite::Result<bool> {
         "DELETE FROM ask_tool_call WHERE turn_id IN (SELECT id FROM ask_turn WHERE thread_id = ?1)",
         [id],
     )?;
+    tx.execute(
+        "DELETE FROM ask_context WHERE turn_id IN (SELECT id FROM ask_turn WHERE thread_id = ?1)",
+        [id],
+    )?;
     tx.execute("DELETE FROM ask_turn WHERE thread_id = ?1", [id])?;
     let n = tx.execute("DELETE FROM ask_thread WHERE id = ?1", [id])?;
     tx.commit()?;
@@ -396,7 +405,7 @@ pub fn forget(data: &Path, ws: &str) -> rusqlite::Result<()> {
     };
     c.execute_batch(
         "PRAGMA secure_delete = ON;
-         DELETE FROM ask_tool_call; DELETE FROM ask_turn; DELETE FROM ask_thread;",
+         DELETE FROM ask_tool_call; DELETE FROM ask_context; DELETE FROM ask_turn; DELETE FROM ask_thread;",
     )?;
     c.execute_batch("VACUUM;")?;
     c.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;

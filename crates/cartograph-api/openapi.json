@@ -1085,14 +1085,20 @@
         "type": "object"
       },
       "ContextBlock": {
+        "description": "One block of the prompt's findings, as the model saw it. Repo text: show it as text.",
         "properties": {
-          "cited": {
-            "type": "boolean"
-          },
-          "dropped": {
-            "type": "boolean"
+          "handle": {
+            "description": "The handle the block carries; none for the question.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "label": {
+            "type": "string"
+          },
+          "text": {
+            "description": "The block as sent, inside its delimiters, with the nonce replaced by `NONCE`.",
             "type": "string"
           },
           "tokens": {
@@ -1103,9 +1109,128 @@
         },
         "required": [
           "label",
-          "tokens",
-          "cited",
-          "dropped"
+          "text",
+          "tokens"
+        ],
+        "type": "object"
+      },
+      "ContextHandle": {
+        "description": "One row of the evidence table, with how it got there and what became of it.",
+        "properties": {
+          "from": {
+            "description": "The interval in which the object is true, in ms.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ContextHandleKind"
+          },
+          "label": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/HandleOutcome"
+          },
+          "reached_by": {
+            "description": "The tool that returned it, `pagerank` when the Ultra packer added it, or `engine` for a row the\ngraph engine linked itself.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "score": {
+            "description": "The packer's score; only for a row it added.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "to": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "handle",
+          "kind",
+          "id",
+          "label",
+          "from",
+          "outcome"
+        ],
+        "type": "object"
+      },
+      "ContextHandleKind": {
+        "enum": [
+          "node",
+          "link",
+          "commit",
+          "operation"
+        ],
+        "type": "string"
+      },
+      "ContextMessage": {
+        "description": "A message as sent, rebuilt from the stored parts; the nonce is `NONCE`.",
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "content"
+        ],
+        "type": "object"
+      },
+      "ContextTokens": {
+        "properties": {
+          "estimated": {
+            "description": "The estimate of what the first request held.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reported": {
+            "description": "What the provider said that request took, when it said.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "estimated"
+        ],
+        "type": "object"
+      },
+      "ContextTool": {
+        "description": "A tool definition the model was given.",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description"
         ],
         "type": "object"
       },
@@ -2400,6 +2525,31 @@
           "links"
         ],
         "type": "object"
+      },
+      "HandleOutcome": {
+        "description": "What became of one row the turn reached (AI-17).",
+        "oneOf": [
+          {
+            "const": "cited",
+            "description": "The answer cites it.",
+            "type": "string"
+          },
+          {
+            "const": "dropped",
+            "description": "It had a handle but did not fit the budget, so the model never saw it.",
+            "type": "string"
+          },
+          {
+            "const": "context",
+            "description": "The model saw it and the answer did not cite it.",
+            "type": "string"
+          },
+          {
+            "const": "cut",
+            "description": "The model saw it, but its label was cut to the length cap.",
+            "type": "string"
+          }
+        ]
       },
       "Hues": {
         "enum": [
@@ -5888,7 +6038,7 @@
         "type": "object"
       },
       "TurnContext": {
-        "description": "The retrieval inspector (board A6).",
+        "description": "The retrieval inspector (AI-17): what a turn's model was given and what became of each row.\nStored with the turn when it ran, so it reads the same later.",
         "properties": {
           "blocks": {
             "items": {
@@ -5896,13 +6046,51 @@
             },
             "type": "array"
           },
-          "budget_tokens": {
+          "budget": {
+            "description": "The token budget the findings were packed to; 0 when no model ran.",
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
           },
-          "system_prompt": {
+          "handles": {
+            "items": {
+              "$ref": "#/components/schemas/ContextHandle"
+            },
+            "type": "array"
+          },
+          "left_out": {
+            "description": "Rows the packer or the budget left out, and rows past the handle cap.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ContextMessage"
+            },
+            "type": "array"
+          },
+          "seeds": {
+            "description": "The handles the packer ranked from.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "system": {
             "type": "string"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/ContextTokens"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/ContextTool"
+            },
+            "type": "array"
+          },
+          "ultra": {
+            "type": "boolean"
           },
           "usage": {
             "anyOf": [
@@ -5916,9 +6104,16 @@
           }
         },
         "required": [
-          "budget_tokens",
+          "system",
+          "tools",
+          "handles",
           "blocks",
-          "system_prompt"
+          "messages",
+          "budget",
+          "tokens",
+          "left_out",
+          "ultra",
+          "seeds"
         ],
         "type": "object"
       },
