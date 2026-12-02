@@ -544,6 +544,7 @@ export interface CartographApi {
   IndexingSettings: IndexingSettings;
   Job: Job;
   JobRequest: JobRequest;
+  KeyMigration: KeyMigration;
   KeyWrite: KeyWrite;
   Lineage: Lineage;
   Link: Link;
@@ -551,6 +552,8 @@ export interface CartographApi {
   LinkDetail: LinkDetail;
   McpTool: McpTool;
   Meta: Meta;
+  MigrateKeys: MigrateKeys;
+  Migrated: Migrated;
   Node: Node;
   NodeDetail: NodeDetail;
   OverlayPosition: OverlayPosition;
@@ -1921,6 +1924,16 @@ export interface JobRequest {
   repo?: RepoId | null;
 }
 /**
+ * One key found in the browser's old `localStorage`, for `POST /api/v1/ai/migrate`.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "KeyMigration".
+ */
+export interface KeyMigration {
+  key: string;
+  provider: string;
+}
+/**
  * The only request body with a key.
  *
  * This interface was referenced by `CartographApi`'s JSON-Schema
@@ -2133,6 +2146,25 @@ export interface Meta {
   version: string;
 }
 /**
+ * The only body that carries several keys. Nothing comes back but provider ids.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "MigrateKeys".
+ */
+export interface MigrateKeys {
+  keys: KeyMigration[];
+}
+/**
+ * What a migration saved and what it left, by provider id.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "Migrated".
+ */
+export interface Migrated {
+  saved: string[];
+  skipped: string[];
+}
+/**
  * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "Node".
  */
@@ -2253,6 +2285,10 @@ export interface Provider {
   key_source: KeySource;
   kind: ProviderKind;
   local: boolean;
+  /**
+   * The key comes from the environment, so the app can't change it.
+   */
+  locked: boolean;
   models: string[];
   name: string;
 }
@@ -2498,7 +2534,16 @@ export interface SearchResults {
  */
 export interface Selection {
   model: string;
+  /**
+   * The ids the composer's picker lists; at most 6.
+   */
+  models: string[];
   provider: string;
+  /**
+   * Index into low, medium, high, xhigh, max.
+   */
+  tier: number;
+  ultra: boolean;
 }
 /**
  * `GET …/symbols/{id}`: the callers and callees of one symbol, grouped by file. The first three

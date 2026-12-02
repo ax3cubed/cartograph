@@ -278,6 +278,14 @@ pub fn router(app: Arc<App>) -> Router {
             axum::routing::put(crate::ai::routes::put_key).delete(crate::ai::routes::delete_key),
         )
         .route(
+            "/api/v1/ai/selection",
+            get(crate::ai::routes::get_selection).put(crate::ai::routes::put_selection),
+        )
+        .route(
+            "/api/v1/ai/migrate",
+            axum::routing::post(crate::ai::routes::migrate),
+        )
+        .route(
             "/api/v1/w/{ws}/corrections/{id}",
             axum::routing::delete(crate::corrections::delete),
         )

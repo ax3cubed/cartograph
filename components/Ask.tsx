@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent a
 import Link from "next/link";
 import { BookOpen, ChevronDown, GitCompareArrows, Info, List, Route, Server, SquarePen, Zap } from "lucide-react";
 import { SUGGESTIONS, type Answer } from "@/lib/ask";
+import { loadSelection, migrateOnce, saveSelection } from "@/lib/api/ai";
 import { DEFAULT_AI, loadAi, modelName, saveAi, type AiSettings } from "@/lib/ai";
 import { getAskHistory } from "@/lib/source";
 import { useLive, useWorkspaces, useWsRead } from "@/lib/api/live";
@@ -115,11 +116,23 @@ export default function Ask({ t, answer, onAnswer, onOpen, onCitation, context, 
   const handed = initialQuestion?.trim() && initialQuestion !== appliedQuestion ? initialQuestion : undefined;
 
   useEffect(() => setAi(loadAi()), []);
+  // AI-10: the binary holds the choice, and keys from the old browser entry move there on first load.
+  useEffect(() => {
+    if (!live) return;
+    let on = true;
+    migrateOnce().catch(() => {}).finally(() => loadSelection().then((x) => { if (on) setAi((a) => ({ ...a, provider: x.provider, model: x.model, tier: x.tier, ultra: x.ultra, models: x.models })); }, () => {}));
+    return () => { on = false; };
+  }, [live]);
   // After a reload, reattach to the answer that was still running (ruling N8).
   useEffect(() => { if (live) resume(onAnswer); }, [live, onAnswer]);
   useEffect(() => { if (handed) appliedQuestion = handed; }, [handed]);
   useEffect(() => { if (!initialQuestion) appliedQuestion = undefined; }, [initialQuestion]);
-  const update = useCallback((patch: Partial<AiSettings>) => setAi((x) => { const next = { ...x, ...patch }; saveAi(next); return next; }), []);
+  const update = useCallback((patch: Partial<AiSettings>) => setAi((x) => {
+    const next = { ...x, ...patch };
+    saveAi(next);
+    if (live) saveSelection({ provider: next.provider, model: next.model, tier: next.tier, ultra: next.ultra, models: next.models }).catch(() => {});
+    return next;
+  }), [live]);
   const pick = useCallback((model: string, provider: string, effort?: ThinkingEffort) =>
     update({ model, provider, ...(effort ? { tier: TIER_OF[effort] } : {}) }), [update]);
   // Claude, OpenAI, Gemini and Grok are always offered; models added in settings appear as one more provider.

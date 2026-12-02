@@ -2800,6 +2800,23 @@
         ],
         "type": "string"
       },
+      "KeyMigration": {
+        "additionalProperties": false,
+        "description": "One key found in the browser's old `localStorage`, for `POST /api/v1/ai/migrate`.",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "key"
+        ],
+        "type": "object"
+      },
       "KeySource": {
         "enum": [
           "env",
@@ -3453,6 +3470,44 @@
         ],
         "type": "object"
       },
+      "MigrateKeys": {
+        "additionalProperties": false,
+        "description": "The only body that carries several keys. Nothing comes back but provider ids.",
+        "properties": {
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/KeyMigration"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "keys"
+        ],
+        "type": "object"
+      },
+      "Migrated": {
+        "description": "What a migration saved and what it left, by provider id.",
+        "properties": {
+          "saved": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "saved",
+          "skipped"
+        ],
+        "type": "object"
+      },
       "Motion": {
         "enum": [
           "follow",
@@ -3976,6 +4031,10 @@
           "local": {
             "type": "boolean"
           },
+          "locked": {
+            "description": "The key comes from the environment, so the app can't change it.",
+            "type": "boolean"
+          },
           "models": {
             "items": {
               "type": "string"
@@ -3993,7 +4052,8 @@
           "key_saved",
           "key_source",
           "models",
-          "local"
+          "local",
+          "locked"
         ],
         "type": "object"
       },
@@ -4961,13 +5021,33 @@
           "model": {
             "type": "string"
           },
+          "models": {
+            "description": "The ids the composer's picker lists; at most 6.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "provider": {
             "type": "string"
+          },
+          "tier": {
+            "description": "Index into low, medium, high, xhigh, max.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ultra": {
+            "type": "boolean"
           }
         },
         "required": [
           "provider",
-          "model"
+          "model",
+          "tier",
+          "ultra",
+          "models"
         ],
         "type": "object"
       },
@@ -6303,6 +6383,89 @@
         "x-cartograph-kind": "read"
       }
     },
+    "/api/v1/ai/migrate": {
+      "post": {
+        "operationId": "postAiMigrate",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MigrateKeys"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Migrated"
+                    },
+                    "generation": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "schema": {
+                      "const": 1,
+                      "type": "integer"
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "schema",
+                    "generation",
+                    "data",
+                    "next_cursor",
+                    "truncated"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cartograph-Generation": {
+                "$ref": "#/components/headers/Cartograph-Generation"
+              },
+              "Cartograph-State": {
+                "$ref": "#/components/headers/Cartograph-State"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Move keys from the old browser storage to the keychain",
+        "tags": [
+          "AI-10"
+        ],
+        "x-cartograph-kind": "write"
+      }
+    },
     "/api/v1/ai/privacy": {
       "get": {
         "operationId": "getAiPrivacy",
@@ -6904,6 +7067,77 @@
       }
     },
     "/api/v1/ai/selection": {
+      "get": {
+        "operationId": "getAiSelection",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Selection"
+                    },
+                    "generation": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "schema": {
+                      "const": 1,
+                      "type": "integer"
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "schema",
+                    "generation",
+                    "data",
+                    "next_cursor",
+                    "truncated"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cartograph-Generation": {
+                "$ref": "#/components/headers/Cartograph-Generation"
+              },
+              "Cartograph-State": {
+                "$ref": "#/components/headers/Cartograph-State"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The saved choice",
+        "tags": [
+          "AI-10"
+        ],
+        "x-cartograph-kind": "read"
+      },
       "put": {
         "operationId": "putAiSelection",
         "parameters": [],

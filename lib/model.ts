@@ -110,7 +110,12 @@ export type McpToolName = "status" | "find" | "describe" | "neighbors" | "path" 
 export interface McpTool { name: McpToolName; summary: string; access: "read" | "write" }
 
 // ---------- models and settings ----------
-export interface Provider { id: string; name: string; keySaved: boolean; models: string[]; local: boolean }
+export interface Provider {
+  id: string; name: string; keySaved: boolean; models: string[]; local: boolean;
+  source?: "env" | "keychain" | "file" | "none"; // where the key is kept; absent in demo
+  locked?: boolean; // the environment sets the key, so the app can't change it
+  host?: string; // display only
+}
 export interface AppearanceSettings {
   theme: "system" | "light" | "dark";
   contrast: "standard" | "more";

@@ -18,7 +18,9 @@ export async function serve(golden = true): Promise<Served & { stop: () => Promi
   else mkdirSync(join(home, "workspaces"));
   const child = spawn(process.env.CARTOGRAPH_E2E_BIN!, ["serve", "--port", "0"], {
     // HOME too: the folder picker and the registry never see the real one.
-    env: { ...process.env, CARTOGRAPH_HOME: home, HOME: home, USERPROFILE: home, NO_COLOR: "1", PATH: E2E_PATH },
+    env: { ...process.env, CARTOGRAPH_HOME: home, HOME: home, USERPROFILE: home, NO_COLOR: "1", PATH: E2E_PATH,
+      // Keys land in credentials.toml under the temp folder, never in this machine's keychain.
+      CARTOGRAPH_KEYSTORE: "file" },
     stdio: "ignore",
   });
   const stop = async () => {
