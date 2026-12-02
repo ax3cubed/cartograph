@@ -28,3 +28,7 @@
 }
 .sh-wsm-act:hover { background: var(--slab); }
 .sh-wsm-act svg { color: var(--accent); }
+.sh-wsm-link { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; padding: 4px 12px 10px; }
+.sh-wsm-link label { display: grid; gap: 4px; font-size: 0.75rem; color: var(--muted); }
+.sh-wsm-link input { min-height: 32px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 8px; background: var(--panel); color: var(--text); font: inherit; font-size: 0.8125rem; }
+.sh-wsm-link .sh-pop-note { grid-column: 1 / -1; padding: 0; color: var(--down); }

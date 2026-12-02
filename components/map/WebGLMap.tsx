@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import type Graph from "graphology";
 import type Sigma from "sigma";
 import type { GraphSlice } from "@/lib/api";
+import { renderPng, type GLExport } from "./share";
 import { bundleWidth, FILE_R, levelFor, placed, placeOf, zoomOf, type DiffState, type Layout, type Level } from "./levels";
 
 export interface GLLevel {
@@ -39,6 +40,10 @@ export interface WebGLMapProps {
   onLost: (lost: boolean) => void;
   /** Side by side (I4): panes given one holder share one camera. */
   camera?: { cam?: unknown };
+  /** FE-17: filled with a PNG renderer once sigma is up. */
+  exporter?: GLExport;
+  /** FE-17: a link's level; the camera moves to that level's resting zoom when `n` changes. */
+  flyLevel?: { level: Level; n: number };
 }
 
 /** At most this many files are drawn at once; past it, only the services in view contribute theirs (I1). */
@@ -203,6 +208,8 @@ vec4 layer_ring(vec4 v_fillColor, float v_ring) {
       if (camera?.cam) sigma.setCamera(camera.cam as ReturnType<Sigma["getCamera"]>);
       else if (camera) camera.cam = sigma.getCamera();
       S.current = { sigma, Graph: GraphCtor, level: "service", cache: new Map(), css };
+      const ex = props.current.exporter;
+      if (ex) ex.png = () => renderPng(S.current!.sigma, getComputedStyle(document.body).backgroundColor || "#ffffff");
       sigma.on("clickNode", ({ node }) => {
         const cur = S.current!;
         props.current.onSelect(node.startsWith("ctx:") ? null : { level: cur.level, id: node });
@@ -293,6 +300,16 @@ vec4 layer_ring(vec4 v_fillColor, float v_ring) {
     // focus is the trigger; sel and L are read as they are then
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
+
+  // a link's level: the camera goes to that level's resting zoom
+  const fly = p.flyLevel;
+  useEffect(() => {
+    const cur = S.current;
+    if (!cur || !ready || !fly?.n) return;
+    void cur.sigma.getCamera().animate({ ratio: RATIO[fly.level] }, { duration: 300 });
+    // fly.n is the trigger
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fly?.n, ready > 0]);
 
   return (
     <div className="lm-gl" aria-hidden>
