@@ -96,6 +96,16 @@ impl Dir {
 }
 
 #[derive(Subcommand)]
+enum McpAction {
+    /// Print the token --http clients send as a bearer token (made on first use).
+    Token {
+        /// Replace the token; clients using the old one are refused from the next request.
+        #[arg(long)]
+        rotate: bool,
+    },
+}
+
+#[derive(Subcommand)]
 enum ScipCommand {
     /// Attach a SCIP index (from scip-typescript, scip-go and others) to the repo's files.
     Import {
@@ -287,13 +297,18 @@ enum Command {
         #[command(flatten)]
         dir: Dir,
     },
-    /// Run the MCP server over stdio.
+    /// Run the MCP server over stdio, or over loopback HTTP with --http.
     Mcp {
+        #[command(subcommand)]
+        action: Option<McpAction>,
         #[command(flatten)]
         dir: Dir,
-        /// Listen on loopback HTTP instead, with Host, Origin and token checks.
+        /// Listen on 127.0.0.1 only, with Host, Origin and bearer-token checks (opt-in).
         #[arg(long)]
         http: bool,
+        /// The port for --http [default: a random free port, written to mcp.json].
+        #[arg(long, requires = "http", value_name = "N")]
+        port: Option<u16>,
         /// List the tools and exit.
         #[arg(long)]
         list: bool,
@@ -596,14 +611,25 @@ fn run(cli: Cli, out: &Out, name: &str) -> Result<(), Report> {
         Command::Hooks { action, dir } => hooks::run(out, &named(&g, dir.or_cwd()), action)?,
         Command::Schedule { action } => schedule::run(out, action)?,
         Command::Mcp {
+            action: Some(McpAction::Token { rotate }),
+            ..
+        } => mcp::token(out, rotate)?,
+        Command::Mcp {
             list: true,
             http: false,
             ..
         } => mcp::list(out),
         Command::Mcp {
             dir,
+            http: true,
+            port,
+            ..
+        } => mcp::serve_http(&dir.or_cwd(), port, g.verbose)?,
+        Command::Mcp {
+            dir,
             http: false,
             list: false,
+            ..
         } => mcp::serve(&dir.or_cwd(), g.verbose)?,
         Command::Tool {
             name,

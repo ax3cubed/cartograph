@@ -15,7 +15,7 @@ Commands:
   hooks      Install, remove or show the git hooks that sync after each commit
   schedule   Sync every workspace hourly, or stop doing so
   open       Serve the app on 127.0.0.1 and open it in the browser
-  mcp        Run the MCP server over stdio
+  mcp        Run the MCP server over stdio, or over loopback HTTP with --http
   tool       Run one MCP tool and print its JSON result
   impact     What a branch, a commit range, some paths or your uncommitted changes would affect
   check      Fail on stale corrections or broken architecture rules
