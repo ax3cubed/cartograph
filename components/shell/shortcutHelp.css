@@ -1,0 +1,16 @@
+.sh-keys {
+  width: min(720px, calc(100vw - 32px)); max-height: 80dvh; padding: 20px 24px; border: 0; border-radius: 18px; margin: 10vh auto auto;
+  background: var(--panel); color: var(--text); box-shadow: var(--shadow-4), inset 0 0 0 1px var(--line2); overflow: auto;
+}
+.sh-keys::backdrop { background: var(--scrim); }
+.sh-keys header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.sh-keys h2 { margin: 0; font-size: var(--fs-lg); }
+.sh-keys header button { min-height: 32px; padding: 0 12px; border-radius: var(--radius-md); background: var(--slab); color: var(--text); font-size: var(--fs-sm); }
+.sh-keys-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px 32px; }
+.sh-keys h3 { margin: 0 0 4px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.sh-keys ul { list-style: none; margin: 0; padding: 0; }
+.sh-keys li { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 32px; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
+.sh-keys li > span:last-child { display: flex; gap: 4px; }
+.sh-keys kbd { font: 0.75rem var(--font-mono, ui-monospace, monospace); min-width: 1.625rem; height: 1.625rem; padding: 0 0.4375rem; border-radius: 0.375rem; border: 1px solid var(--line2); border-bottom-width: 2px; background: var(--slab); display: inline-flex; align-items: center; justify-content: center; }
+.sh-keys p { margin: 16px 0 0; font-size: var(--fs-sm); }
+.sh-keys a { color: var(--accent); }

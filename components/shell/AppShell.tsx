@@ -13,6 +13,8 @@ import SearchPalette from "./SearchPalette";
 import Activity from "./Activity";
 import IndexOverlay, { IndexBand } from "./IndexOverlay";
 import Toasts from "./Toasts";
+import Shortcuts from "./Shortcuts";
+import { useAction } from "./keymap";
 import { useIndexState } from "./useIndexState";
 import { useLive, useWorkspaces } from "@/lib/api/live";
 import "./shell.css";
@@ -46,19 +48,16 @@ export default function AppShell({ onPick, extra }: { onPick?: (id: string, kind
 
   // first run (D2): no workspace yet, so the welcome screen. With the binary, the registry decides.
   useEffect(() => { if (live ? listed?.length === 0 : !getWorkspaces().length) router.replace("/welcome"); }, [router, live, listed]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearching(true); }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  // FE-22: keys arrive as actions from <Shortcuts>, not from a listener of this file's own
+  useAction("search", () => setSearching(true));
+  useAction("impact", () => router.push("/impact"));
   // off the map, a pick opens the matching view; node picks open the map focused on that node (the map reads #focus=)
   const pick = onPick ?? ((id: string, kind: string) => router.push(kind === "concept" ? "/concepts" : kind === "operation" ? "/contracts" : `/#focus=${encodeURIComponent(id)}`));
   const ask = () => {
     if (path === "/") window.dispatchEvent(new Event(ASK_EVENT));
     else router.push("/#ask");
   };
+  useAction("ask", ask);
 
   return (
     <>
@@ -92,6 +91,7 @@ export default function AppShell({ onPick, extra }: { onPick?: (id: string, kind
       </div>
       <IndexOverlay state={idx.state} why={idx.why} onClose={idx.clear} />
       <Toasts />
+      <Shortcuts />
       <SearchPalette open={searching} onClose={() => setSearching(false)} onPick={pick} />
     </header>
     {/* STATES slot: a slim row in normal flow right after the header; renders nothing unless the index is behind */}

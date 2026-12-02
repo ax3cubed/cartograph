@@ -39,6 +39,8 @@ export const DEFAULT_SHORTCUTS: Shortcut[] = [
 export const BROWSER_KEYS: Record<string, string> = { "⌘ L": "the address bar", "⌘ T": "new tab", "⌘ W": "close tab", "⌘ R": "reload", "⌘ F": "page search", "⌘ N": "new window" };
 
 export const KEYMAP_KEY = "cartograph:keys";
+/** Window event fired after the keymap is saved, so the dispatcher in this tab re-reads it. */
+export const KEYMAP_EVENT = "cartograph:keys-saved";
 /** Shortcuts with the user's changes applied. Overrides are stored as { id: keys }. */
 export function loadKeymap(): Shortcut[] {
   let over: Record<string, string[]> = {};
@@ -49,6 +51,7 @@ export function saveKeymap(list: Shortcut[]) {
   const over: Record<string, string[]> = {};
   for (const s of list) if (s.keys.join() !== DEFAULT_SHORTCUTS.find((d) => d.id === s.id)!.keys.join()) over[s.id] = s.keys;
   try { localStorage.setItem(KEYMAP_KEY, JSON.stringify(over)); } catch { /* storage unavailable */ }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(KEYMAP_EVENT));
 }
 
 // ---------- service detection (IDX-20, board S04) ----------

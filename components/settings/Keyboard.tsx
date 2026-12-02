@@ -2,17 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BROWSER_KEYS, DEFAULT_SHORTCUTS, loadKeymap, saveKeymap, type Shortcut } from "@/lib/settings";
+import { chordOf } from "@/lib/keys";
 import { SettingsPage, useFlash } from "./ui";
 import "./keyboard.css";
 
-const NAMES: Record<string, string> = { Escape: "Esc", Enter: "↵", " ": "Space", ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓" };
-/** The chord a key event makes, in the same notation as the list: ["⌘", "K"]. Null for a bare modifier. */
-function chordOf(e: KeyboardEvent): string[] | null {
-  if (["Meta", "Control", "Alt", "Shift"].includes(e.key)) return null;
-  const k = NAMES[e.key] ?? (e.key.length === 1 ? e.key.toUpperCase() : e.key);
-  const printable = e.key.length === 1 && !/[a-z0-9]/i.test(e.key); // shift is already in "?" or "+"
-  return [e.metaKey && "⌘", e.ctrlKey && "Ctrl", e.altKey && "⌥", e.shiftKey && !printable && "⇧", k].filter(Boolean) as string[];
-}
 const conflictOf = (keys: string[]) => BROWSER_KEYS[keys.join(" ")];
 
 export default function Keyboard() {

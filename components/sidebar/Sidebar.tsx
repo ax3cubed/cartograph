@@ -6,6 +6,7 @@ import { AiMark } from "@/components/brand/AiMark";
 import { ASK_EVENT } from "../shell/AppShell";
 import { askStore, focusComposer } from "../ask/store";
 import { SIDEBAR_CLOSE_EVENT } from "../ask/ModeSwitch";
+import { useAction } from "../shell/keymap";
 import "./sidebar.css";
 
 export type SidebarTab = "details" | "ask";
@@ -91,18 +92,12 @@ export default function Sidebar({ details, ask, askUnread = false }: { details: 
     const onShow = (e: Event) => open((e as CustomEvent<SidebarTab>).detail);
     // the chat moved out (floating or its page): close, and come back on Details next time
     const onClose = () => { setS((x) => ({ ...x, open: false, tab: "details" })); setSnap("peek"); };
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement;
-      if (e.key !== "]" || e.metaKey || e.ctrlKey || e.altKey || el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
-      e.preventDefault();
-      toggle();
-    };
     window.addEventListener(ASK_EVENT, onAsk);
     window.addEventListener(SIDEBAR_EVENT, onShow);
     window.addEventListener(SIDEBAR_CLOSE_EVENT, onClose);
-    window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener(ASK_EVENT, onAsk); window.removeEventListener(SIDEBAR_EVENT, onShow); window.removeEventListener(SIDEBAR_CLOSE_EVENT, onClose); window.removeEventListener("keydown", onKey); };
+    return () => { window.removeEventListener(ASK_EVENT, onAsk); window.removeEventListener(SIDEBAR_EVENT, onShow); window.removeEventListener(SIDEBAR_CLOSE_EVENT, onClose); };
   }, [focusAsk, open, toggle]);
+  useAction("sidebar", toggle); // FE-22: the "]" key, as the keymap has it
 
   // ---- width: drag the handle, or use arrow keys on it ----
   const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {

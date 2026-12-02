@@ -12,6 +12,7 @@ import { fmtDate, fmtNum } from "@/lib/date";
 import AppShell, { ASK_EVENT, VIEW_TABS } from "../shell/AppShell";
 import AddedHint from "../shell/AddedHint";
 import { askStore, focusComposer } from "../ask/store";
+import { actionOf, useAction } from "../shell/keymap";
 import EmptyState from "../shell/EmptyState";
 import Timeline, { DAY, type Tick } from "../timeline/Timeline";
 import { nearest } from "../timeline/bins";
@@ -324,15 +325,17 @@ function LiveMap() {
     // selectId reads the current slice and structure
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s, structure, focusTick]);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      const inPanel = panel.current?.contains(document.activeElement);
-      setSelKey(null);
-      if (inPanel) back$.current?.focus();
-    };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
+  // FE-22: these keys come from <Shortcuts>, so the keymap in Settings rules them
+  useAction("back", () => {
+    const inPanel = panel.current?.contains(document.activeElement);
+    setSelKey(null);
+    if (inPanel) back$.current?.focus();
+  });
+  useAction("now", () => { setDay(""); setKnob(null); setSha(""); });
+  useAction("modes", (h) => { if (h.key === "1") setMode("map"); else if (h.key === "2") setMode("table"); });
+  useAction("zoom", (h) => {
+    // the SVG camera; the WebGL map and the table have their own
+    setView((v) => { const b = v ?? L?.box; if (!b) return v; const k = h.key === "+" ? 0.8 : 1.25; const cx = b.x + b.w / 2, cy = b.y + b.h / 2; return { x: cx - (b.w * k) / 2, y: cy - (b.h * k) / 2, w: b.w * k, h: b.h * k }; });
   });
   const open = (i: number, from: HTMLElement) => { select(i); back$.current = from; requestAnimationFrame(() => panel.current?.focus()); };
 
@@ -602,7 +605,9 @@ function useWalk(s: GraphSlice | undefined, vis: { nodes: number[] }, deg: { inn
     else if (tree.folders.length) toFolder(tree.folders[0]);
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
-    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    // FE-22: which shortcut this is comes from the keymap, so a rebound Enter, Esc or L works here too
+    const act = actionOf(e.nativeEvent);
+    const step = act?.id === "move" ? (act.key === "→" || act.key === "↓" ? 1 : -1) : 0;
     if (step) {
       e.preventDefault(); cycle.current = null;
       if (here !== null) {
@@ -613,14 +618,14 @@ function useWalk(s: GraphSlice | undefined, vis: { nodes: number[] }, deg: { inn
         const f = tree.folders[Math.max(0, Math.min(tree.folders.length - 1, k + step))];
         if (f) toFolder(f);
       }
-    } else if (e.key === "Enter") {
+    } else if (act?.id === "focus") {
       e.preventDefault();
       const first = folder && here === null ? tree.files.get(folder)?.[0] : undefined;
       if (first !== undefined) toFile(first);
-    } else if (e.key === "Escape" && here !== null) {
+    } else if (act?.id === "back" && here !== null) {
       e.preventDefault(); e.stopPropagation(); cycle.current = null;
       toFolder(topFolder(name(here)));
-    } else if (e.key.toLowerCase() === "l" && !e.metaKey && !e.ctrlKey && !e.altKey && here !== null) {
+    } else if (act?.id === "link" && here !== null) {
       e.preventDefault();
       const c = cycle.current && cycle.current.from !== here && linkedTo(cycle.current.from).includes(here) ? cycle.current : { from: here, k: 0 };
       const all = linkedTo(c.from);
