@@ -3972,8 +3972,16 @@
       "Privacy": {
         "additionalProperties": false,
         "properties": {
+          "acknowledge": {
+            "default": null,
+            "description": "A host the user has seen the off-machine notice for; remembered next to the settings.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "local_only": {
-            "description": "Pending ruling N2: refuse every non-loopback provider.",
+            "description": "Refuse every non-loopback provider for Ask and summaries (AI-20), in the policy itself.",
             "type": "boolean"
           },
           "summaries": {
@@ -3983,6 +3991,44 @@
         "required": [
           "local_only",
           "summaries"
+        ],
+        "type": "object"
+      },
+      "PrivacyStatus": {
+        "description": "What `GET /api/v1/ai/privacy` reports: the settings and two facts the server computed.",
+        "properties": {
+          "ask_leaves_machine": {
+            "description": "The selected provider is not on this machine and has a key, so Ask would send text out.",
+            "type": "boolean"
+          },
+          "host": {
+            "description": "The host that would receive code-derived text; absent when nothing would leave.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "index_loopback_only": {
+            "description": "The index and the MCP server accept only loopback connections. Always true (SRV-05).",
+            "type": "boolean"
+          },
+          "local_only": {
+            "type": "boolean"
+          },
+          "needs_notice": {
+            "description": "The one-time notice for `host` hasn't been acknowledged yet.",
+            "type": "boolean"
+          },
+          "summaries": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "local_only",
+          "summaries",
+          "index_loopback_only",
+          "ask_leaves_machine",
+          "needs_notice"
         ],
         "type": "object"
       },
@@ -6496,7 +6542,7 @@
                 "schema": {
                   "properties": {
                     "data": {
-                      "$ref": "#/components/schemas/Privacy"
+                      "$ref": "#/components/schemas/PrivacyStatus"
                     },
                     "generation": {
                       "minimum": 0,
@@ -6551,7 +6597,7 @@
             "description": "Error"
           }
         },
-        "summary": "Privacy settings",
+        "summary": "Privacy settings and where Ask sends text",
         "tags": [
           "AI-20"
         ],
@@ -6577,7 +6623,7 @@
                 "schema": {
                   "properties": {
                     "data": {
-                      "$ref": "#/components/schemas/Privacy"
+                      "$ref": "#/components/schemas/PrivacyStatus"
                     },
                     "generation": {
                       "minimum": 0,

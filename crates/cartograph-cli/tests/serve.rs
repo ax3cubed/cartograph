@@ -391,6 +391,8 @@ fn only_the_listed_write_routes_accept_a_state_changing_method() {
         // AI-10: the choice of model, and the one-time move of the browser's old keys.
         "PUT /api/v1/ai/selection".into(),
         "POST /api/v1/ai/migrate".into(),
+        // AI-20: local_only, and the one-time off-machine notice's acknowledgement.
+        "PUT /api/v1/ai/privacy".into(),
     ];
     want.sort();
     served.sort();
@@ -766,4 +768,64 @@ fn the_selection_and_the_key_migration() {
     let list = req("GET", "/api/v1/ai/providers", "");
     assert!(!list.body.contains(OLD));
     assert!(list.body.contains(r#""locked":false"#), "{}", list.body);
+}
+
+/// AI-20: the setting is saved, and the two facts follow the selected provider.
+#[test]
+fn the_privacy_setting_and_its_two_facts() {
+    let h = home();
+    let s = serve(&h.path().join("home"), &[]);
+    let (p, t) = (s.port, s.token.clone());
+    let req = |method: &str, path: &str, body: &str| {
+        send(
+            p,
+            &format!(
+                "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\nOrigin: http://127.0.0.1:{p}\r\nAuthorization: Bearer {t}\r\nContent-Type: application/json\r\nContent-Length: {}",
+                body.len()
+            ),
+            body.as_bytes(),
+        )
+    };
+    let get = || -> serde_json::Value {
+        let r = req("GET", "/api/v1/ai/privacy", "");
+        assert_eq!(r.status, 200, "{}", r.body);
+        serde_json::from_str::<serde_json::Value>(&r.body).unwrap()["data"].clone()
+    };
+    // No key: nothing leaves, and the default is off.
+    let v = get();
+    assert_eq!(v["index_loopback_only"], true);
+    assert_eq!(v["ask_leaves_machine"], false);
+    assert_eq!(v["local_only"], false);
+    // A key for the selected remote provider: text can leave, and the notice is due once.
+    let key = req(
+        "PUT",
+        "/api/v1/ai/providers/anthropic/key",
+        r#"{"key":"sk-test-privacy-0000"}"#,
+    );
+    assert_eq!(key.status, 204);
+    let v = get();
+    assert_eq!(v["ask_leaves_machine"], true);
+    assert_eq!(v["host"], "https://api.anthropic.com:443");
+    assert_eq!(v["needs_notice"], true);
+    let ack =
+        r#"{"local_only":false,"summaries":false,"acknowledge":"https://api.anthropic.com:443"}"#;
+    assert_eq!(req("PUT", "/api/v1/ai/privacy", ack).status, 200);
+    assert_eq!(get()["needs_notice"], false);
+    // local_only on: nothing can leave, and it survives a read.
+    let on = req(
+        "PUT",
+        "/api/v1/ai/privacy",
+        r#"{"local_only":true,"summaries":false}"#,
+    );
+    assert_eq!(on.status, 200, "{}", on.body);
+    let v = get();
+    assert_eq!(v["local_only"], true);
+    assert_eq!(v["ask_leaves_machine"], false);
+    assert_eq!(v["index_loopback_only"], true);
+    let bad = req(
+        "PUT",
+        "/api/v1/ai/privacy",
+        r#"{"local_only":true,"summaries":false,"x":1}"#,
+    );
+    assert_eq!(bad.status, 400);
 }

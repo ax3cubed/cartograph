@@ -216,7 +216,14 @@ pub(super) fn tool_name(s: &str) -> McpToolName {
 fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
     let started = Instant::now();
     let turn_id = format!("{}-t1", run.id);
-    let model = app.ask.model().map(|mut m| {
+    // AI-20: the policy judges the provider's address by name, before anything resolves or connects.
+    let mut blocked = None;
+    let model = app.ask.model().filter(|m| {
+        let pol = crate::ai::routes::outbound_policy(&app.data_dir, None);
+        blocked = pol.check_url(&m.base_url, m.allow_http).err();
+        blocked.is_none()
+    });
+    let model = model.map(|mut m| {
         m.ultra = req.ultra;
         m.factor = budget::factor(&app.data_dir, ws, &m.name);
         m
@@ -388,6 +395,12 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
         links: answer.links.iter().cloned().map(LinkId).collect(),
     });
     let mut status = RunStatus::Done;
+    if let Some(why) = blocked {
+        run.push(&RunEvent::Notice {
+            text: format!("Ask didn't call the model: {why}. The map's own answer stands."),
+        });
+        status = RunStatus::Fallback;
+    }
     let mut final_sentences = answer.sentences.clone();
     let mut extra = json!({});
     let mut left_out = ask.table.left_out;

@@ -562,6 +562,7 @@ export interface CartographApi {
   PathResult: PathResult;
   Prefs: Prefs;
   Privacy: Privacy;
+  PrivacyStatus: PrivacyStatus;
   Provider: Provider;
   ProviderTest: ProviderTest;
   ProviderWrite: ProviderWrite;
@@ -2264,9 +2265,39 @@ export interface Appearance {
  */
 export interface Privacy {
   /**
-   * Pending ruling N2: refuse every non-loopback provider.
+   * A host the user has seen the off-machine notice for; remembered next to the settings.
+   */
+  acknowledge?: string | null;
+  /**
+   * Refuse every non-loopback provider for Ask and summaries (AI-20), in the policy itself.
    */
   local_only: boolean;
+  summaries: boolean;
+}
+/**
+ * What `GET /api/v1/ai/privacy` reports: the settings and two facts the server computed.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "PrivacyStatus".
+ */
+export interface PrivacyStatus {
+  /**
+   * The selected provider is not on this machine and has a key, so Ask would send text out.
+   */
+  ask_leaves_machine: boolean;
+  /**
+   * The host that would receive code-derived text; absent when nothing would leave.
+   */
+  host?: string | null;
+  /**
+   * The index and the MCP server accept only loopback connections. Always true (SRV-05).
+   */
+  index_loopback_only: boolean;
+  local_only: boolean;
+  /**
+   * The one-time notice for `host` hasn't been acknowledged yet.
+   */
+  needs_notice: boolean;
   summaries: boolean;
 }
 /**

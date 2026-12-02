@@ -210,6 +210,7 @@ pub fn json_schema() -> Value {
         MigrateKeys,
         Migrated,
         Privacy,
+        PrivacyStatus,
         ServerEvent,
         RunEvent,
     );

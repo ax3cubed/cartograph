@@ -48,6 +48,8 @@ fn start_run(
         factor: budget::BASE_FACTOR,
         prices: None,
         local: false,
+        base_url: "http://127.0.0.1:11434".into(),
+        allow_http: false,
     }));
     let req = RunRequest {
         question: Q.into(),
@@ -331,4 +333,58 @@ fn unknown_tools_and_calls_past_the_limit_return_errors_and_count() {
             .iter()
             .any(|c| c["tool"] == "sync")
     );
+}
+
+/// AI-20: with `local_only` on, a run against a remote provider never reaches the client (the
+/// fake counts the requests it got, which is every connection it would have opened), and a run
+/// against Ollama still goes through.
+#[test]
+fn local_only_stops_a_remote_provider_before_any_connection() {
+    for (url, reaches) in [
+        ("https://api.anthropic.com", false),
+        ("http://localhost:11434", true),
+    ] {
+        let (_d, app, rt) = app();
+        let put = rt.block_on(crate::ai::routes::put_privacy(
+            axum::extract::State(app.clone()),
+            axum::body::Bytes::from_static(br#"{"local_only":true,"summaries":false}"#),
+        ));
+        assert_eq!(put.status(), 200);
+        let fake = Arc::new(Fake::new(vec![vec![
+            text("Nothing to add."),
+            ModelEvent::Done,
+        ]]));
+        app.ask.set_model(Some(Model {
+            client: fake.clone(),
+            name: "m".into(),
+            tier: 1,
+            input_ceiling: 100_000,
+            window: None,
+            ultra: false,
+            factor: budget::BASE_FACTOR,
+            prices: None,
+            local: false,
+            base_url: url.into(),
+            allow_http: false,
+        }));
+        let req = RunRequest {
+            question: Q.into(),
+            at: None,
+            thread_id: None,
+            mentions: vec![],
+            ultra: false,
+        };
+        let run = rt.block_on(async { start(&app, WS, req) }).unwrap();
+        wait(&run);
+        let calls = fake.seen.lock().unwrap().len();
+        assert_eq!(calls > 0, reaches, "{url}: {}", transcript(&run));
+        if !reaches {
+            assert_eq!(status(&run), "fallback");
+            assert!(
+                notice(&run).contains("local_only is on"),
+                "{}",
+                notice(&run)
+            );
+        }
+    }
 }

@@ -51,6 +51,9 @@ pub struct Model {
     pub factor: f64,
     pub prices: Option<budget::Prices>,
     pub local: bool,
+    /// Where the client connects, which the outbound policy judges before the loop starts.
+    pub base_url: String,
+    pub allow_http: bool,
 }
 
 /// How the model's part of a run ended.
