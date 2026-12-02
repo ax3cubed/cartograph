@@ -2,9 +2,9 @@
 //! a thin native call, AI-01) sits behind it; the fake below drives the loop in tests without a
 //! network.
 //!
-//! ponytail: no real provider implements it yet. The loop (wave 3 part B) lands with the first
-//! one, so the real client and its shared `reqwest::Client` are built once, with the outbound
-//! policy (AI-09) already in front of them.
+//! ponytail: no real provider implements it yet; the loop (`ask::agent`, AI-13) runs against the fake.
+//! The real client and its shared `reqwest::Client` are built once, with the outbound policy
+//! (AI-09) already in front of them.
 
 use std::pin::Pin;
 
@@ -38,8 +38,30 @@ pub struct ModelRequest {
     pub system: String,
     pub messages: Vec<Message>,
     pub tools: Vec<ToolSpec>,
+    /// `low`, `medium`, `high`, `xhigh` or `max`; the provider client maps it to its own reasoning
+    /// setting. `None` sends no setting.
     pub effort: Option<String>,
     pub max_output_tokens: u32,
+    /// The model's earlier rounds this turn, which follow `messages`.
+    pub steps: Vec<Step>,
+}
+
+/// One earlier round: what the model said and called, what the calls returned (data, F8), and an
+/// optional user note after them (the repair instruction).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Step {
+    pub text: String,
+    pub calls: Vec<ToolUse>,
+    /// `(call id, result text)`, one per call.
+    pub results: Vec<(String, String)>,
+    pub then: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolUse {
+    pub id: String,
+    pub name: String,
+    pub args: Value,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -80,7 +102,7 @@ pub mod fake {
 
     use super::*;
 
-    type Round = Vec<Result<ModelEvent, ModelError>>;
+    pub type Round = Vec<Result<ModelEvent, ModelError>>;
 
     #[derive(Default)]
     pub struct Fake {
@@ -97,6 +119,14 @@ pub mod fake {
                         .map(|r| r.into_iter().map(Ok).collect())
                         .collect(),
                 ),
+                seen: Mutex::default(),
+            }
+        }
+
+        /// Rounds that may fail part-way.
+        pub fn scripted(rounds: Vec<Round>) -> Self {
+            Self {
+                script: Mutex::new(rounds.into()),
                 seen: Mutex::default(),
             }
         }

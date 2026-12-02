@@ -130,6 +130,8 @@ impl HandleTable {
 /// One call's result: the tool's own output (rows stamped with a `handle`), how many rows it had
 /// and the handles they got.
 pub struct ToolOut {
+    /// The call's id in the log; `None` for a call refused at the gate.
+    pub call_id: Option<String>,
     pub output: Output,
     pub rows: u32,
     pub handles: Vec<String>,
@@ -149,6 +151,8 @@ pub struct AskTools<'a, 's> {
     pub log: Vec<CallLog>,
     /// Set by Stop; a call that finds it refuses to start.
     cancel: Option<Arc<AtomicBool>>,
+    /// Calls refused at the gate (unknown name, past the limit): they count against the limit.
+    refused: usize,
 }
 
 /// One call, as the run's events tell it.
@@ -179,6 +183,7 @@ impl<'a, 's> AskTools<'a, 's> {
             names: HashMap::new(),
             log: Vec::new(),
             cancel: None,
+            refused: 0,
         }
     }
 
@@ -232,20 +237,65 @@ impl<'a, 's> AskTools<'a, 's> {
 
     /// Calls `name` with `args`: validated as the tool validates them (a closed schema, ranges),
     /// pinned to the turn's date, and each returned row given a handle.
-    pub fn call(&mut self, name: &str, mut args: Value) -> ToolOut {
+    pub fn call(&mut self, name: &str, args: Value) -> ToolOut {
+        self.call_many(vec![(name.to_owned(), args)])
+            .pop()
+            .expect("one call, one result")
+    }
+
+    /// Several calls of one model round, in order, on the turn's one snapshot.
+    // ponytail: a snapshot owns one SQLite connection and is not `Sync`, so "concurrent" reads of
+    // it would queue on that connection anyway; they run one after another.
+    pub fn call_many(&mut self, calls: Vec<(String, Value)>) -> Vec<ToolOut> {
+        calls
+            .into_iter()
+            .map(|(name, args)| match self.gate(&name, args) {
+                Err(refused) => refused,
+                Ok(args) => {
+                    let started = Instant::now();
+                    let call_id = format!("c{}", self.log.len() + 1);
+                    let mut output = self.tools.call_pinned(&self.pin, &name, args.clone());
+                    let (mut rows, mut handles) = (0u32, Vec::new());
+                    if let Some(v) = output.structured.as_mut() {
+                        self.stamp(&name, v, &mut rows, &mut handles);
+                    }
+                    self.log.push(CallLog {
+                        call_id: call_id.clone(),
+                        tool: name,
+                        args,
+                        rows,
+                        handles: handles.clone(),
+                        ms: started.elapsed().as_millis() as u32,
+                    });
+                    ToolOut {
+                        call_id: Some(call_id),
+                        output,
+                        rows,
+                        handles,
+                    }
+                }
+            })
+            .collect()
+    }
+
+    /// The arguments a call may run with, or the error result that stands in for it.
+    fn gate(&mut self, name: &str, mut args: Value) -> Result<Value, ToolOut> {
+        let refuse = |content: String| ToolOut {
+            call_id: None,
+            output: Output {
+                structured: None,
+                content,
+                is_error: true,
+            },
+            rows: 0,
+            handles: Vec::new(),
+        };
         if !ASK_TOOLS.contains(&name) {
-            return ToolOut {
-                output: Output {
-                    structured: None,
-                    content: format!(
-                        "Error: no such tool. Ask has find, describe, neighbors, path and impact, not {}. Try: one of those.",
-                        name.chars().take(40).collect::<String>()
-                    ),
-                    is_error: true,
-                },
-                rows: 0,
-                handles: Vec::new(),
-            };
+            self.refused += 1;
+            return Err(refuse(format!(
+                "Error: no such tool. Ask has find, describe, neighbors, path and impact, not {}. Try: one of those.",
+                name.chars().take(40).collect::<String>()
+            )));
         }
         if let Some(o) = args.as_object_mut() {
             // ponytail: `impact` has no `at` (it reads the index as it is now), so only the other
@@ -257,42 +307,19 @@ impl<'a, 's> AskTools<'a, 's> {
                 o.insert("at".into(), json!(at));
             }
         }
-        if self.cancelled() || self.log.len() >= MAX_CALLS {
-            let why = if self.cancelled() {
-                "Error: stopped. The run was stopped. Try: ask again."
-            } else {
+        if self.cancelled() {
+            return Err(refuse(
+                "Error: stopped. The run was stopped. Try: ask again.".into(),
+            ));
+        }
+        if self.log.len() + self.refused >= MAX_CALLS {
+            self.refused += 1;
+            return Err(refuse(
                 "Error: too many tool calls. A run makes at most 12. Try: a narrower question."
-            };
-            return ToolOut {
-                output: Output {
-                    structured: None,
-                    content: why.into(),
-                    is_error: true,
-                },
-                rows: 0,
-                handles: Vec::new(),
-            };
+                    .into(),
+            ));
         }
-        let started = Instant::now();
-        let logged = args.clone();
-        let mut output = self.tools.call_pinned(&self.pin, name, args);
-        let (mut rows, mut handles) = (0u32, Vec::new());
-        if let Some(v) = output.structured.as_mut() {
-            self.stamp(name, v, &mut rows, &mut handles);
-        }
-        self.log.push(CallLog {
-            call_id: format!("c{}", self.log.len() + 1),
-            tool: name.to_owned(),
-            args: logged,
-            rows,
-            handles: handles.clone(),
-            ms: started.elapsed().as_millis() as u32,
-        });
-        ToolOut {
-            output,
-            rows,
-            handles,
-        }
+        Ok(args)
     }
 
     fn ms(&mut self, sha: &str) -> i64 {

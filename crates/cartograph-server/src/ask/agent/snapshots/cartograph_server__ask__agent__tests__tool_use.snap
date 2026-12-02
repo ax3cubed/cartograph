@@ -1,0 +1,15 @@
+---
+source: crates/cartograph-server/src/ask/agent/tests.rs
+expression: transcript(&run)
+---
+run.started {"run_id":"-","thread_id":"-","turn_id":"-","model":"fake-1"}
+plan {"steps":["Follow \"used by\" links from the node until nothing new appears."]}
+tool.call {"call_id":"c1","tool":"impact","args":{"paths":["n23"]},"by":"engine"}
+tool.result {"call_id":"c1","rows":11,"handles":["e1","e2","e3","e4","e5","e6","e7","e8","e9","e10","e11"],"ms":0}
+answer {"sentences":[{"p":0,"text":"7 files in 3 services depend on it, directly or indirectly.","cites":[],"supported":true},{"p":1,"text":"Directly: bus.ts, publisher.ts, paymentEvents.ts","cites":["e2","e3","e4"],"supported":true},{"p":2,"text":"2 hops away: userEvents.ts, charge.ts, refund.ts","cites":["e5","e6","e7"],"supported":true},{"p":3,"text":"3 hops away: createInvoice.ts","cites":["e8"],"supported":true}],"nodes":["n23","n22","n24","n27","n37","n19","n32","n18"],"links":["l11","l14","l16","l19","l24","l26","l7"]}
+tool.call {"call_id":"c2","tool":"neighbors","args":{"node":"n23","depth":1},"by":"model"}
+tool.result {"call_id":"c2","rows":6,"handles":["e2","e3","e4","e13","e14","e15"],"ms":0}
+tail {"text":"bus.ts imports schema.ts [e1][e2][e13]."}
+sentence {"p":0,"text":"bus.ts imports schema.ts.","cites":["e1","e2","e13"],"supported":true}
+usage {"prompt_tokens":250,"completion_tokens":30,"cached_tokens":0}
+done {"status":"done","stats":{"plan":"impact","title":"If you change schema.ts","steps":["Started at schema.ts.","Followed \"used by\" links backwards, one hop at a time, until nothing new appeared (3 hops)."],"tool_calls":2,"agent":{"model":"fake-1","rounds":2,"usage":{"prompt_tokens":250,"completion_tokens":30,"cached_tokens":0}},"left_out":0,"ms":0}}

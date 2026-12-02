@@ -15,6 +15,7 @@ fn req(content: &str) -> ModelRequest {
         tools: vec![],
         effort: None,
         max_output_tokens: 100,
+        steps: vec![],
     }
 }
 
