@@ -1,0 +1,53 @@
+---
+source: crates/cartograph-cli/src/ask.rs
+expression: "serde_json::to_string_pretty(&obj).unwrap()"
+---
+{
+  "schema": 1,
+  "thread_id": "th-r1",
+  "turn_id": "r1-t1",
+  "status": "done",
+  "model": null,
+  "answer": [
+    {
+      "p": 0,
+      "text": "The billing service calls it.",
+      "cites": [
+        "e1",
+        "e2"
+      ],
+      "supported": true
+    },
+    {
+      "p": 0,
+      "text": "Nothing else calls it.",
+      "cites": [
+        "e2"
+      ],
+      "supported": false
+    },
+    {
+      "p": 1,
+      "text": "No citation here.",
+      "cites": [],
+      "supported": true
+    }
+  ],
+  "citations": [
+    {
+      "n": 1,
+      "handle": "e1",
+      "kind": "node",
+      "id": "n1",
+      "label": "src/a.ts"
+    },
+    {
+      "n": 2,
+      "handle": "e2",
+      "kind": "node",
+      "id": "n2",
+      "label": "src/b.ts"
+    }
+  ],
+  "notices": []
+}

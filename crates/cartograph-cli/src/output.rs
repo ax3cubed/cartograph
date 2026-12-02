@@ -124,7 +124,7 @@ fn color_on(no_color_flag: bool, no_color_env: bool, force: bool, tty: bool) -> 
 /// Writes one line to stdout. A closed pipe (`cartograph tool … | head`) ends the process quietly.
 // ponytail: exit 0 on EPIPE instead of resetting SIGPIPE, which needs `unsafe` (forbidden in this
 // workspace). Switch to `-Zon-broken-pipe=kill`'s stable form when it lands.
-fn write_stdout(line: &str) {
+pub fn write_stdout(line: &str) {
     let mut out = std::io::stdout().lock();
     if let Err(e) = writeln!(out, "{line}")
         && e.kind() == std::io::ErrorKind::BrokenPipe
