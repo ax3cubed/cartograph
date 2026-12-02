@@ -193,6 +193,7 @@ fn a_401_that_echoes_the_key_reaches_the_caller_masked() {
         tools: vec![],
         effort: None,
         max_output_tokens: 1,
+        steps: vec![],
     };
     let got: Vec<_> = tokio::runtime::Builder::new_current_thread()
         .build()
@@ -222,6 +223,7 @@ fn a_key_split_across_stream_events_is_still_masked() {
         tools: vec![],
         effort: None,
         max_output_tokens: 1,
+        steps: vec![],
     };
     let all: String = tokio::runtime::Builder::new_current_thread()
         .build()

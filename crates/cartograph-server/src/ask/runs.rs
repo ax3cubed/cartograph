@@ -29,6 +29,7 @@ use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::watch;
 
+use super::agent;
 use super::cite::{Checker, SnapIndex};
 use super::engine::{self, Opts};
 use super::history;
@@ -57,7 +58,7 @@ const HEARTBEAT: Duration = Duration::from_secs(15);
 /// One run: its events so far, and what ends it.
 pub struct Run {
     pub id: String,
-    cancel: Arc<AtomicBool>,
+    pub(super) cancel: Arc<AtomicBool>,
     timed_out: AtomicBool,
     /// SSE `(event, data)` in order; an event's id is its position, counting from 1.
     log: Mutex<Vec<(String, String)>>,
@@ -66,7 +67,7 @@ pub struct Run {
 }
 
 impl Run {
-    fn push(&self, e: &RunEvent) {
+    pub(super) fn push(&self, e: &RunEvent) {
         let v = serde_json::to_value(e).unwrap_or_default();
         let name = v["event"].as_str().unwrap_or("message").to_owned();
         let terminal = matches!(e, RunEvent::Done { .. });
@@ -103,6 +104,10 @@ pub struct Runs {
     hold: AtomicBool,
     live: AtomicUsize,
     next: AtomicU64,
+    /// The provider a run uses after the engine, when one is ready (AI-13).
+    // ponytail: nothing sets it outside tests until a provider client exists (the real HTTP
+    // client is a separate item); with it unset every run is the engine's answer.
+    model: Mutex<Option<agent::Model>>,
     map: Mutex<Kept>,
 }
 
@@ -122,6 +127,14 @@ impl Runs {
     /// Runs whose thread is still working: the number Stop must bring down within a second.
     pub fn live(&self) -> usize {
         self.live.load(Ordering::SeqCst)
+    }
+
+    pub fn set_model(&self, m: Option<agent::Model>) {
+        *self.model.lock().unwrap_or_else(|p| p.into_inner()) = m;
+    }
+
+    fn model(&self) -> Option<agent::Model> {
+        self.model.lock().unwrap_or_else(|p| p.into_inner()).clone()
     }
 
     pub fn get(&self, id: &str) -> Option<Arc<Run>> {
@@ -188,7 +201,7 @@ fn problem(e: &ApiError) -> Problem {
     }
 }
 
-fn tool_name(s: &str) -> McpToolName {
+pub(super) fn tool_name(s: &str) -> McpToolName {
     match s {
         "find" => McpToolName::Find,
         "describe" => McpToolName::Describe,
@@ -202,11 +215,12 @@ fn tool_name(s: &str) -> McpToolName {
 fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
     let started = Instant::now();
     let turn_id = format!("{}-t1", run.id);
+    let model = app.ask.model();
     run.push(&RunEvent::RunStarted {
         run_id: run.id.clone(),
         thread_id: thread.clone(),
         turn_id: turn_id.clone(),
-        model: None,
+        model: model.as_ref().map(|m| m.name.clone()),
     });
     // AI-06: a running row now, so a crash leaves a stub; the whole turn when the run ends.
     note(
@@ -314,7 +328,10 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
     };
     answer.sentences = checked;
     // A stopped turn keeps its calls and plan but no answer: it never said one.
-    let record = |end: history::End| {
+    let record = |end: history::End,
+                  sentences: &[Sentence],
+                  model: Option<String>,
+                  ask: &AskTools<'_, '_>| {
         let said = end == history::End::Done;
         let table = ask.table.to_json();
         note(
@@ -326,12 +343,12 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
                 &history::Finished {
                     end,
                     plan: json!(answer.plan).as_str().map(str::to_owned),
-                    answer: if said { &answer.sentences } else { &[] },
+                    answer: if said { sentences } else { &[] },
                     nodes: if said { &answer.nodes } else { &[] },
                     links: if said { &answer.links } else { &[] },
                     handles: table["handles"].clone(),
                     calls: &ask.log,
-                    model: None,
+                    model,
                     fact_hash: format!("g{}", snap.generation),
                     ms: started.elapsed().as_millis() as u64,
                 },
@@ -339,7 +356,7 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
         );
     };
     if run.cancel.load(Ordering::SeqCst) {
-        record(history::End::Stopped);
+        record(history::End::Stopped, &answer.sentences, None, &ask);
         return run.push(&RunEvent::Done {
             status: RunStatus::Stopped,
             stats: json!({"tool_calls": ask.log.len()}),
@@ -359,15 +376,64 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
             ms: c.ms,
         });
     }
-    record(history::End::Done);
+    // The engine's answer goes out at once; the model, when there is one, comes after it.
     run.push(&RunEvent::Answer {
         sentences: answer.sentences.clone(),
         nodes: answer.nodes.iter().cloned().map(NodeId).collect(),
         links: answer.links.iter().cloned().map(LinkId).collect(),
     });
+    let mut status = RunStatus::Done;
+    let mut final_sentences = answer.sentences.clone();
+    let mut extra = json!({});
+    if let Some(m) = &model {
+        let date = engine::fmt_dmy(t_ms.unwrap_or(now_ms));
+        // The checker reads the index as it is when the model finishes.
+        let check = |table: &[Handle], text: &str| match store.snapshot(Limits::default()) {
+            Ok(now) => {
+                Checker::new(table, t_ms.unwrap_or(now_ms), &SnapIndex(&now)).check_text(text)
+            }
+            Err(_) => {
+                Checker::new(table, t_ms.unwrap_or(now_ms), &SnapIndex(&snap)).check_text(text)
+            }
+        };
+        let rep = agent::run(run, m, &mut ask, &check, &answer.sentences, question, &date);
+        extra = json!({"model": m.name, "rounds": rep.rounds, "usage": rep.usage});
+        match rep.outcome {
+            agent::Outcome::Model(s) => final_sentences = s,
+            agent::Outcome::Fallback => status = RunStatus::Fallback,
+            agent::Outcome::Stopped => {
+                if run.timed_out.load(Ordering::SeqCst) {
+                    return fail(
+                        Problem {
+                            what: "the run ran past 120 s".into(),
+                            why: "each run has a time limit".into(),
+                            action: "ask a narrower question".into(),
+                        },
+                        RunStatus::Failed,
+                    );
+                }
+                record(
+                    history::End::Stopped,
+                    &final_sentences,
+                    Some(m.name.clone()),
+                    &ask,
+                );
+                return run.push(&RunEvent::Done {
+                    status: RunStatus::Stopped,
+                    stats: json!({"tool_calls": ask.log.len()}),
+                });
+            }
+        }
+    }
+    record(
+        history::End::Done,
+        &final_sentences,
+        model.as_ref().map(|m| m.name.clone()),
+        &ask,
+    );
     let table = ask.table.to_json();
     run.push(&RunEvent::Done {
-        status: RunStatus::Done,
+        status,
         stats: json!({
             "plan": answer.plan,
             "title": answer.title,
@@ -376,6 +442,7 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
             "handles": table["handles"],
             "left_out": table["left_out"],
             "ms": started.elapsed().as_millis() as u64,
+            "agent": extra,
         }),
     });
 }
