@@ -719,8 +719,18 @@ pub async fn post_summaries(
     axum::extract::State(app): axum::extract::State<std::sync::Arc<crate::routes::App>>,
     axum::extract::Path(ws): axum::extract::Path<String>,
     axum::extract::Query(q): axum::extract::Query<HashMap<String, String>>,
+    body: axum::body::Bytes,
 ) -> axum::response::Response {
     use cartograph_api::types::{ApiError, ErrorCode};
+    // Closed schemas (HD-04): the start takes no body, so one sent with it is refused, not ignored.
+    if !body.is_empty() {
+        return crate::routes::error(&ApiError::new(
+            ErrorCode::BadRequest,
+            "this request takes no body",
+            "POST …/summaries starts the summaries job and accepts no fields",
+            "send it with an empty body; pass ?files=1 for file summaries",
+        ));
+    }
     let files = q.get("files").is_some_and(|v| v == "1" || v == "true");
     if !app.workspace_ids().contains(&ws) {
         return crate::routes::error(&ApiError::new(
