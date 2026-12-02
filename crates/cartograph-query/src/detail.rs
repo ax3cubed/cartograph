@@ -11,7 +11,7 @@ use cartograph_api::types::{
     Change, Commit, CommitRef, Confidence, ConfidenceLevel, DensityBin, Evidence, EvidenceGroups,
     EvidenceKind, EvidenceSite, Interval, Lang, Layer, Lineage, LineageVia, Link, LinkBase,
     LinkChange, LinkDetail, LinkKind, LinkOperation, Metrics, Node, NodeDetail, NodeKind,
-    RankedNode,
+    NodeSummary, RankedNode,
 };
 use cartograph_core::{LinkId, NodeId};
 use cartograph_store::rusqlite::{self, OptionalExtension};
@@ -281,6 +281,7 @@ impl Snapshot<'_> {
                 owners: Vec::new(),
                 added: None,
                 removed: None,
+                summary: None,
             });
         };
         let (first, open, last): (Option<i64>, i64, Option<i64>) = self
@@ -301,7 +302,45 @@ impl Snapshot<'_> {
                 (0, Some(s)) => Some(self.commit_ref(s as u32)?),
                 _ => None,
             },
+            summary: None,
         })
+    }
+
+    /// AI-21: the model-written summary of a node, if one was materialised (`None` too in an index
+    /// that predates the table). Kept out of [`Self::node_detail`] so MCP never carries it (F8).
+    pub fn summary_of(&self, reference: &str, at: &At) -> Result<Option<NodeSummary>, QueryError> {
+        let (c, _) = self.step(at)?;
+        let g = self.adjacency()?;
+        let Some(row) = self.scope(&g, reference, c.seq)?.row else {
+            return Ok(None);
+        };
+        let q = self.conn().prepare_cached(
+            "SELECT s.text, s.model, s.input_count, s.written_at,
+                    coalesce((SELECT d.stale FROM derived d
+                              WHERE d.kind = 'summary' AND d.scope = CAST(s.node AS TEXT)), 0)
+             FROM summary s WHERE s.node = ?1",
+        );
+        let mut q = match q {
+            Ok(q) => q,
+            Err(rusqlite::Error::SqliteFailure(_, Some(m))) if m.contains("no such table") => {
+                return Ok(None);
+            }
+            Err(e) => return Err(e.into()),
+        };
+        let found = q.query_row([row], |r| {
+            Ok(NodeSummary {
+                text: r.get(0)?,
+                model: r.get(1)?,
+                input_count: r.get::<_, i64>(2)? as u32,
+                written_at: crate::rfc3339(r.get(3)?),
+                stale: r.get::<_, i64>(4)? != 0,
+            })
+        });
+        match found {
+            Ok(s) => Ok(Some(s)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e.into()),
+        }
     }
 
     /// `GET …/nodes/{id}/children`: the nodes one level down that are alive at `at`, services by

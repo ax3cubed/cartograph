@@ -25,6 +25,7 @@ fn handle() -> Handle {
         from: 0,
         to: None,
         ends: None,
+        reached_by: None,
     }
 }
 

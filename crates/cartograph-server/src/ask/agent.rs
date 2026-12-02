@@ -20,6 +20,7 @@ use serde_json::Value;
 
 use super::budget;
 use super::cite::Checked;
+use super::pack;
 use super::prompt::{self, Data};
 use super::runs::{MAX_OUTPUT_TOKENS, MAX_ROUND_TRIPS, Run, tool_name};
 use super::tools::{AskTools, Handle};
@@ -250,14 +251,6 @@ fn drive(
     cx: &mut Ctx,
 ) -> Outcome {
     let nonce = prompt::new_nonce();
-    let rows: Vec<String> = ask
-        .table
-        .rows()
-        .iter()
-        .map(|h| format!("[{}] {}", h.handle, h.label))
-        .collect();
-    let findings: Vec<Data> = rows.iter().map(|r| Data::Name(r)).collect();
-    // ponytail: no earlier turns yet; a thread's history and its nonce arrive with AI-06's reads.
     // AI-14: the findings are packed in order while the estimate fits the budget (the engine's rows
     // come first, so what is dropped is the tail); what's left out is reported, not hidden.
     let weigh = |p: &prompt::Prompt| {
@@ -272,6 +265,37 @@ fn drive(
     let bare = prompt::build(&nonce, tool_specs(), &[], date, &[], question);
     let limit = budget::budget(m.ultra, m.window);
     let room = limit.saturating_sub(budget::estimate(weigh(&bare), m.factor));
+    // AI-16: an ultra run adds the rows nearest the evidence, in what room the evidence leaves.
+    let mut unpacked = 0;
+    if m.ultra {
+        let spent: u32 = ask
+            .table
+            .rows()
+            .iter()
+            .map(|h| pack::cost(&nonce, &h.handle, &h.label, m.factor))
+            .sum();
+        let at = ask
+            .at()
+            .and_then(cartograph_query::parse_instant)
+            .map_or(cartograph_query::At::Now, cartograph_query::At::Time);
+        unpacked = pack::pack(
+            ask.snapshot(),
+            &mut ask.table,
+            &at,
+            &nonce,
+            m.factor,
+            room.saturating_sub(spent),
+        )
+        .left_out;
+    }
+    let rows: Vec<String> = ask
+        .table
+        .rows()
+        .iter()
+        .map(|h| format!("[{}] {}", h.handle, h.label))
+        .collect();
+    let findings: Vec<Data> = rows.iter().map(|r| Data::Name(r)).collect();
+    // ponytail: no earlier turns yet; a thread's history and its nonce arrive with AI-06's reads.
     let costs: Vec<u32> = findings
         .iter()
         .map(|f| budget::estimate(prompt::spotlight(&nonce, f).chars().count() + 1, m.factor))
@@ -284,7 +308,7 @@ fn drive(
     run.push(&RunEvent::Budget {
         used_tokens: cx.estimated,
         budget_tokens: limit,
-        left_out: ask.table.left_out + cx.dropped,
+        left_out: ask.table.left_out + cx.dropped + unpacked,
     });
     let mut effort = EFFORTS.get(m.tier).map(|e| (*e).to_owned());
     let mut steps: Vec<Step> = Vec::new();

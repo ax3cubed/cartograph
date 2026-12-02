@@ -211,6 +211,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/v1/activity/read", post(crate::activity::post_read))
         .route("/api/v1/w/{ws}/jobs", post(live::post_job))
         .route(
+            "/api/v1/w/{ws}/summaries",
+            post(crate::summaries::post_summaries),
+        )
+        .route(
             "/api/v1/jobs/{id}",
             get(live::get_job).delete(live::cancel_job),
         )

@@ -32,6 +32,7 @@ use sha2::{Digest, Sha256};
 
 pub mod acme;
 pub mod history;
+pub mod inject;
 pub mod layout;
 pub mod northwind;
 pub mod scale;
@@ -53,6 +54,12 @@ pub fn northwind() -> PathBuf {
 /// The `history` repository: renames, a force-push, a rebase, a merge, a deleted and re-added file.
 pub fn history() -> PathBuf {
     cached("history", &[history::SOURCE], history::generate, |_| {}).join("history")
+}
+
+/// The `inject` repository: planted prompt injections in a README, a file name, a docstring and a
+/// commit message, for the Ask evaluation (AI-22).
+pub fn inject() -> PathBuf {
+    cached("inject", &[inject::SOURCE], inject::generate, |_| {}).join("inject")
 }
 
 /// The `layout` folder: a pnpm monorepo, go.work, a submodule, worktrees, a shallow clone, a bare

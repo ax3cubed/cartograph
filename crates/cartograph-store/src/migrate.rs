@@ -50,6 +50,9 @@ pub const MIGRATIONS: &[Step] = &[
 /// the reverse order of `V5`.
 #[doc(hidden)]
 pub const UNDO_V5: &str = concat!(
+    // ---- AI-21 summaries: begin ----
+    "DROP TABLE summary; DELETE FROM derived WHERE kind = 'summary';\n",
+    // ---- AI-21 summaries: end ----
     // ---- AI-19 secret hits: begin ----
     "DROP TABLE secret_hit; DROP TABLE secret_blob;\n",
     // ---- AI-19 secret hits: end ----
@@ -75,6 +78,10 @@ pub const UNDO_V5: &str = concat!(
 
 /// The tables format 5 adds, as `schema.sql` declares them; one delimited block per phase-5 item.
 const V5: &str = concat!(
+    // ---- AI-21 summaries: begin ----
+    "CREATE TABLE summary (node INTEGER PRIMARY KEY REFERENCES node (id), text TEXT NOT NULL,
+       model TEXT NOT NULL, input_count INTEGER NOT NULL, written_at INTEGER NOT NULL) STRICT;\n",
+    // ---- AI-21 summaries: end ----
     // ---- AI-19 secret hits: begin ----
     "CREATE TABLE secret_blob (blob BLOB PRIMARY KEY, version TEXT NOT NULL) STRICT, WITHOUT ROWID;
      CREATE TABLE secret_hit (blob BLOB NOT NULL, rule TEXT NOT NULL, preview TEXT NOT NULL,

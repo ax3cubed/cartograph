@@ -485,6 +485,23 @@ pub struct NodeDetail {
     pub owners: Vec<String>,
     pub added: Option<CommitRef>,
     pub removed: Option<CommitRef>,
+    /// AI-21. Only the app's node route fills it; MCP never carries it (F8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<NodeSummary>,
+}
+
+/// AI-21: what a model wrote about a service, module or file. Untrusted text (F8): render it as
+/// text, always with the "Written by a model" chip and this provenance.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct NodeSummary {
+    pub text: String,
+    /// "llama3.1:8b".
+    pub model: String,
+    /// The files it was written from.
+    pub input_count: u32,
+    pub written_at: Timestamp,
+    /// Its inputs changed since; the text stays until the next run rewrites it.
+    pub stale: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -1673,6 +1690,8 @@ pub struct IndexingSettings {
 pub enum JobKind {
     Sync,
     Rebuild,
+    /// AI-21: the summaries job. Started by `POST /w/{ws}/summaries`, not by `/jobs`.
+    Summarize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

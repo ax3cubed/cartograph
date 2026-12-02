@@ -453,6 +453,13 @@ CREATE TABLE secret_hit (
   preview TEXT NOT NULL,
   PRIMARY KEY (blob, rule, preview)
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE summary (
+  node INTEGER PRIMARY KEY REFERENCES node (id),
+  text TEXT NOT NULL,
+  model TEXT NOT NULL,
+  input_count INTEGER NOT NULL,
+  written_at INTEGER NOT NULL
+) STRICT;
 CREATE TABLE symbol_blob (
   blob BLOB PRIMARY KEY,
   version TEXT NOT NULL,

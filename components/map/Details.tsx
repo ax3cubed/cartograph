@@ -48,6 +48,13 @@ const Details = forwardRef<HTMLElement, DetailsProps>(function Details({ ws, at,
         <>
           <h2>{title}</h2>
           <p className="lm-path">{file ? s.nodes.name[i] : d?.node.path || KIND[kind]}</p>
+          {d?.summary && (
+            <section className="lm-summary" aria-label="Summary">
+              <p><span className="lm-ai-chip">Written by a model</span>{d.summary.stale && <span className="lm-ai-chip">Out of date</span>}</p>
+              <p>{d.summary.text}</p>
+              <p className="lm-path">{d.summary.model} · from {d.summary.input_count} {d.summary.input_count === 1 ? "file" : "files"} · {d.summary.written_at.slice(0, 10)}</p>
+            </section>
+          )}
           {d && (
             <dl className="lm-facts">
               <div><dt>Used by</dt><dd>{d.metrics.fan_in}</dd></div>
