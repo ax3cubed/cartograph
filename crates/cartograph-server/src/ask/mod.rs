@@ -5,6 +5,8 @@ pub mod agent;
 pub mod budget;
 pub mod cite;
 pub mod engine;
+#[cfg(test)]
+mod eval;
 pub mod history;
 pub mod prompt;
 pub mod runs;
