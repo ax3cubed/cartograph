@@ -87,8 +87,15 @@ futures-util = { version = "0.3.34", default-features = false }
 # no network transport (F8).
 rmcp = { version = "=3.12.0", default-features = false, features = ["server", "transport-io"] }
 # The server's accept loop (header-read timeout, HD-11); both already come in through axum.
-hyper = { version = "1.12.0", features = ["http1", "server"] }
+hyper = { version = "1.12.0", features = ["http1", "server", "client"] }
 hyper-util = { version = "0.1.21", features = ["tokio", "server", "server-graceful", "service"] }
+# AI-01: the model provider client (cartograph-server's ai::provider). hyper's HTTP/1 client over a
+# socket the outbound policy pinned; TLS is tokio-rustls on the ring provider (no aws-lc-rs, so no
+# cmake or C toolchain) with the OS trust store. No reqwest, no openssl, no native-tls.
+http-body-util = "0.1.5"
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
+rustls-platform-verifier = "0.7.1"
 
 # XS-17: SQL in migrations and in string literals. Apache-2.0, pure Rust. No default features: the
 # stack-growing recursion guard (stacker) stays out, and the parser's own recursion limit is set at

@@ -1,10 +1,8 @@
-//! AI-07: `ModelClient`, the only model surface the loop sees. A provider implementation (genai or
-//! a thin native call, AI-01) sits behind it; the fake below drives the loop in tests without a
+//! AI-07: `ModelClient`, the only model surface the loop sees. A provider implementation (`provider`,
+//! AI-01) sits behind it; the fake below drives the loop in tests without a
 //! network.
 //!
-//! ponytail: no real provider implements it yet; the loop (`ask::agent`, AI-13) runs against the fake.
-//! The real client and its shared `reqwest::Client` are built once, with the outbound policy
-//! (AI-09) already in front of them.
+//! The real client is `ai::provider`; the fake below stays for the loop's tests.
 
 use std::pin::Pin;
 

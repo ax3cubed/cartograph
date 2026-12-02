@@ -71,11 +71,6 @@ pub fn run(out: &Out, dir: &Path, o: Opts) -> Result<(), Report> {
             ExitCode::Usage,
         ));
     };
-    // ponytail: no provider client is built into this binary yet, so a run is the engine's
-    // answer, as in the app. --model and --ultra say so instead of silently doing nothing.
-    if !o.no_model && (o.model.is_some() || o.ultra) && !out.quiet {
-        eprintln!("note: no model provider is built in yet; showing the graph answer");
-    }
     let req = RunRequest {
         question,
         at: o.at,
@@ -84,7 +79,12 @@ pub fn run(out: &Out, dir: &Path, o: Opts) -> Result<(), Report> {
         ultra: o.ultra && !o.no_model,
     };
     let mut r = Render::default();
-    runs::run_local(&data, &ws, req, None, |name, d| {
+    let model = if o.no_model {
+        None
+    } else {
+        runs::local_model(&data, o.model.as_deref())
+    };
+    runs::run_local(&data, &ws, req, model, |name, d| {
         let lines = r.event(name, d);
         if !out.json && !out.quiet {
             for line in lines {

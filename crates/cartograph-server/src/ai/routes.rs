@@ -33,19 +33,26 @@ fn kind(k: Kind) -> ProviderKind {
 
 /// The registry plus the environment's locked provider, if both variables are set.
 fn all(app: &App) -> Result<Vec<Provider>, registry::RegistryError> {
-    let mut v = registry::load(&app.data_dir)?;
-    v.extend(app.keys.env_provider());
+    providers(&app.data_dir, &app.keys)
+}
+
+pub(crate) fn providers(
+    data: &std::path::Path,
+    keys: &KeyStore,
+) -> Result<Vec<Provider>, registry::RegistryError> {
+    let mut v = registry::load(data)?;
+    v.extend(keys.env_provider());
     Ok(v)
 }
 
-fn origin(p: &Provider) -> String {
+pub(crate) fn origin(p: &Provider) -> String {
     policy::parse(&p.base_url)
         .map(|u| u.origin())
         .unwrap_or_default()
 }
 
 /// The provider's base URL is on this machine: a loopback address or `localhost`.
-fn is_local(p: &Provider) -> bool {
+pub(crate) fn is_local(p: &Provider) -> bool {
     policy::parse(&p.base_url).is_ok_and(|u| match u.host {
         policy::Host::Ip(ip) => ip.is_loopback(),
         policy::Host::Name(n) => n == "localhost",
@@ -304,11 +311,16 @@ pub fn outbound_policy(dir: &std::path::Path, own_port: Option<u16>) -> policy::
     }
 }
 
-fn selected(app: &App) -> Option<(Provider, bool)> {
-    let sel = std::fs::read(app.data_dir.join(SELECTION))
+/// The saved choice, or the default.
+pub(crate) fn read_selection(dir: &std::path::Path) -> Selection {
+    std::fs::read(dir.join(SELECTION))
         .ok()
         .and_then(|b| serde_json::from_slice::<Selection>(&b).ok())
-        .unwrap_or_else(default_selection);
+        .unwrap_or_else(default_selection)
+}
+
+fn selected(app: &App) -> Option<(Provider, bool)> {
+    let sel = read_selection(&app.data_dir);
     let p = all(app).ok()?.into_iter().find(|p| p.id == sel.provider)?;
     let key = app.keys.resolve(&p, &origin(&p)).is_some();
     Some((p, key))

@@ -676,7 +676,7 @@ pub(crate) fn run_job(
     progress: impl FnMut(&str, u64, u64),
     cancel: &AtomicBool,
 ) -> Result<(), Problem> {
-    let model = app.ask.model();
+    let model = app.model();
     let Some(model) = model else {
         return Err(refusal(&app.data_dir, None).unwrap_or_else(|| {
             problem(
@@ -697,7 +697,7 @@ pub(crate) fn run_job(
     .map(drop)
 }
 
-/// The CLI's run: in this process, with the model the caller has (none is built in yet).
+/// The CLI's run: in this process, with the model the caller has, else the saved selection.
 pub fn run_local(
     data: &Path,
     ws: &str,
@@ -706,10 +706,19 @@ pub fn run_local(
     progress: impl FnMut(&str, u64, u64),
     cancel: &AtomicBool,
 ) -> Result<Outcome, Problem> {
-    match model {
-        Some(m) => run(data, ws, m, opts, progress, cancel),
-        None => Err(refusal(data, None).expect("no model is a refusal")),
-    }
+    let chosen;
+    let model = match model {
+        Some(m) => m,
+        None => {
+            let keys = crate::ai::keys::KeyStore::open(data);
+            chosen = crate::ai::provider::selected_model(data, &keys);
+            match &chosen {
+                Some(m) => m,
+                None => return Err(refusal(data, None).expect("no model is a refusal")),
+            }
+        }
+    };
+    run(data, ws, model, opts, progress, cancel)
 }
 
 // ---------------------------------------------------------------- the route
@@ -740,7 +749,13 @@ pub async fn post_summaries(
             "list workspaces with GET /api/v1/workspaces",
         ));
     }
-    if let Some(p) = refusal(&app.data_dir, app.ask.model().as_ref()) {
+    // The key store may be read here (the OS keychain), so off the async threads.
+    let a = app.clone();
+    let refused = tokio::task::spawn_blocking(move || refusal(&a.data_dir, a.model().as_ref()))
+        .await
+        .ok()
+        .flatten();
+    if let Some(p) = refused {
         return crate::routes::error(&ApiError::new(
             ErrorCode::Unprocessable,
             &p.what,
