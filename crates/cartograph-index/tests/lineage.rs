@@ -193,8 +193,10 @@ fn a_huge_drop_hits_the_limit_and_is_noted() {
     f.commit("first");
     for i in 0..1_100 {
         f.remove(&format!("a/{i}.ts"));
+        // New basenames: gix (like Git) pairs files with the same unique basename before it
+        // applies the limit, and this test is about the limit.
         f.write(
-            &format!("b/{i}.ts"),
+            &format!("b/m{i}.ts"),
             &format!("export const v{i} = {i};\n// a\n// c\n"),
         );
     }
