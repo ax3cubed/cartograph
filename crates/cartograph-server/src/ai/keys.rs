@@ -373,6 +373,9 @@ pub fn env_provider(env: &dyn Fn(&str) -> Option<String>) -> Option<Provider> {
         key_env: None,
         allow_http: false,
         context_window: None,
+        input_per_mtok: None,
+        output_per_mtok: None,
+        cached_per_mtok: None,
         models: Vec::new(),
         origin: "env",
     })

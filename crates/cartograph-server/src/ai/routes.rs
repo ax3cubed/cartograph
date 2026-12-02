@@ -9,8 +9,8 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use cartograph_api::types::{
-    ApiError, Envelope, ErrorCode, KeySource, KeyWrite, MigrateKeys, Migrated, Provider as Api,
-    ProviderKind, Selection,
+    ApiError, Envelope, ErrorCode, KeySource, KeyWrite, MigrateKeys, Migrated, Privacy,
+    PrivacyStatus, Provider as Api, ProviderKind, Selection,
 };
 use cartograph_core::paths;
 
@@ -44,13 +44,18 @@ fn origin(p: &Provider) -> String {
         .unwrap_or_default()
 }
 
+/// The provider's base URL is on this machine: a loopback address or `localhost`.
+fn is_local(p: &Provider) -> bool {
+    policy::parse(&p.base_url).is_ok_and(|u| match u.host {
+        policy::Host::Ip(ip) => ip.is_loopback(),
+        policy::Host::Name(n) => n == "localhost",
+    })
+}
+
 fn api(keys: &KeyStore, p: &Provider) -> Api {
     let origin = origin(p);
     let src = keys.resolve(p, &origin).map(|(_, s)| s);
-    let local = policy::parse(&p.base_url).is_ok_and(|u| match u.host {
-        policy::Host::Ip(ip) => ip.is_loopback(),
-        policy::Host::Name(n) => n == "localhost",
-    });
+    let local = is_local(p);
     Api {
         id: p.id.clone(),
         name: p.name.clone(),
@@ -262,6 +267,111 @@ pub async fn migrate(State(app): State<Arc<App>>, bytes: Bytes) -> Response {
     .await;
     match done {
         Ok(Ok(out)) => json(StatusCode::OK, &Envelope::new(0, out)),
+        Ok(Err(r)) => r,
+        Err(_) => key_failed(&KeyError::Unavailable("the key store stopped".into())),
+    }
+}
+
+const PRIVACY: &str = "ai-privacy.json";
+
+/// AI-20's settings, next to the selection: `local_only` (default off), `summaries`, and the hosts
+/// whose one-time notice the user has seen.
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct PrivacyFile {
+    local_only: bool,
+    summaries: bool,
+    acknowledged: Vec<String>,
+}
+
+fn read_privacy(dir: &std::path::Path) -> PrivacyFile {
+    std::fs::read(dir.join(PRIVACY))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+/// What the outbound policy runs with.
+pub fn outbound_policy(dir: &std::path::Path, own_port: Option<u16>) -> policy::OutboundPolicy {
+    policy::OutboundPolicy {
+        own_port,
+        local_only: read_privacy(dir).local_only,
+    }
+}
+
+fn selected(app: &App) -> Option<(Provider, bool)> {
+    let sel = std::fs::read(app.data_dir.join(SELECTION))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Selection>(&b).ok())
+        .unwrap_or_else(default_selection);
+    let p = all(app).ok()?.into_iter().find(|p| p.id == sel.provider)?;
+    let key = app.keys.resolve(&p, &origin(&p)).is_some();
+    Some((p, key))
+}
+
+fn status(app: &App, f: &PrivacyFile) -> PrivacyStatus {
+    // Text leaves only when the chosen provider is remote and usable (it has a key).
+    let remote = selected(app).filter(|(p, key)| *key && !is_local(p));
+    let host = remote.and_then(|(p, _)| policy::parse(&p.base_url).ok().map(|u| u.origin()));
+    PrivacyStatus {
+        local_only: f.local_only,
+        summaries: f.summaries,
+        index_loopback_only: true,
+        ask_leaves_machine: host.is_some() && !f.local_only,
+        needs_notice: host.as_ref().is_some_and(|h| !f.acknowledged.contains(h)),
+        host,
+    }
+}
+
+/// `GET /api/v1/ai/privacy`.
+pub async fn get_privacy(State(app): State<Arc<App>>) -> Response {
+    let a = app.clone();
+    let st = tokio::task::spawn_blocking(move || status(&a, &read_privacy(&a.data_dir))).await;
+    match st {
+        Ok(st) => json(StatusCode::OK, &Envelope::new(0, st)),
+        Err(_) => key_failed(&KeyError::Unavailable("the key store stopped".into())),
+    }
+}
+
+/// `PUT /api/v1/ai/privacy`: the settings, and optionally a host whose notice was seen.
+pub async fn put_privacy(State(app): State<Arc<App>>, bytes: Bytes) -> Response {
+    let w: Privacy = match body(&bytes) {
+        Ok(w) => w,
+        Err(r) => return r,
+    };
+    let a = app.clone();
+    let done = tokio::task::spawn_blocking(move || {
+        let mut f = read_privacy(&a.data_dir);
+        f.local_only = w.local_only;
+        f.summaries = w.summaries;
+        if let Some(h) = w.acknowledge.filter(|h| !f.acknowledged.contains(h)) {
+            if h.is_empty() || h.len() > 300 || h.chars().any(char::is_control) {
+                return Err(error(&ApiError::new(
+                    ErrorCode::Unprocessable,
+                    "this host can't be saved",
+                    "a host is 1 to 300 characters",
+                    "acknowledge the host the notice named",
+                )));
+            }
+            f.acknowledged.push(h);
+        }
+        let bytes = serde_json::to_vec_pretty(&f).expect("plain data");
+        paths::create_private_dir(&a.data_dir)
+            .and_then(|()| paths::write_private(&a.data_dir.join(PRIVACY), &bytes))
+            .map_err(|e| {
+                tracing::error!(error = %e, "can't write ai-privacy.json");
+                error(&ApiError::new(
+                    ErrorCode::Internal,
+                    "can't save the setting",
+                    "the data folder isn't writable",
+                    "check the data folder's permissions and free space",
+                ))
+            })?;
+        Ok(status(&a, &f))
+    })
+    .await;
+    match done {
+        Ok(Ok(st)) => json(StatusCode::OK, &Envelope::new(0, st)),
         Ok(Err(r)) => r,
         Err(_) => key_failed(&KeyError::Unavailable("the key store stopped".into())),
     }

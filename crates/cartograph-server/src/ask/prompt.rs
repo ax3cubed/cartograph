@@ -4,6 +4,8 @@
 //! thread, not per turn, so history stays byte-identical and cached. Injected text can still
 //! change the wording of an answer; the citation checker (AI-12) is what catches that.
 
+use cartograph_core::secrets::Scanner;
+
 use super::tools::Handle;
 use crate::ai::client::{Message, Role, ToolSpec};
 
@@ -11,6 +13,8 @@ use crate::ai::client::{Message, Role, ToolSpec};
 pub const PROMPT_VERSION: u32 = 1;
 /// Replaces whitespace in free text (docstrings, commit messages, summaries).
 pub const DATAMARK: char = '\u{2594}';
+/// What anything the scanner finds in an outbound prompt is replaced with (AI-19).
+pub const REMOVED: &str = "[secret removed]";
 /// Names and paths are cut here.
 pub const NAME_CAP: usize = 200;
 
@@ -66,16 +70,22 @@ pub fn sorted(mut tools: Vec<ToolSpec>) -> Vec<ToolSpec> {
     tools
 }
 
+/// The last gate: `text` with anything that looks like a key replaced by [`REMOVED`].
+fn gate(text: &str) -> String {
+    Scanner::builtin().mask_with(text, REMOVED).into_owned()
+}
+
 /// Wrap one repo string. Any occurrence of the nonce is removed first (repeated until none is
 /// left, so removal cannot assemble a new one), so the data cannot close its own tag.
 pub fn spotlight(nonce: &str, d: &Data) -> String {
+    // Scanned before the datamark, which would split a multi-line key.
     let mut s = match d {
-        Data::Name(t) => t
+        Data::Name(t) => gate(t)
             .chars()
             .filter(|c| !c.is_control())
             .take(NAME_CAP)
             .collect::<String>(),
-        Data::Free(t) => t
+        Data::Free(t) => gate(t)
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(&DATAMARK.to_string()),
@@ -129,7 +139,7 @@ pub fn build(
         });
         messages.push(Message {
             role: Role::Assistant,
-            content: unhandle(nonce, t.answer, t.handles),
+            content: unhandle(nonce, &gate(t.answer), t.handles),
         });
     }
     let history_end = messages.len();

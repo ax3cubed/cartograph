@@ -50,6 +50,9 @@ pub const MIGRATIONS: &[Step] = &[
 /// the reverse order of `V5`.
 #[doc(hidden)]
 pub const UNDO_V5: &str = concat!(
+    // ---- AI-19 secret hits: begin ----
+    "DROP TABLE secret_hit; DROP TABLE secret_blob;\n",
+    // ---- AI-19 secret hits: end ----
     // ---- XS-28 concepts: begin ----
     "DROP TABLE concept_decision;\n",
     // ---- XS-28 concepts: end ----
@@ -72,6 +75,11 @@ pub const UNDO_V5: &str = concat!(
 
 /// The tables format 5 adds, as `schema.sql` declares them; one delimited block per phase-5 item.
 const V5: &str = concat!(
+    // ---- AI-19 secret hits: begin ----
+    "CREATE TABLE secret_blob (blob BLOB PRIMARY KEY, version TEXT NOT NULL) STRICT, WITHOUT ROWID;
+     CREATE TABLE secret_hit (blob BLOB NOT NULL, rule TEXT NOT NULL, preview TEXT NOT NULL,
+       PRIMARY KEY (blob, rule, preview)) STRICT, WITHOUT ROWID;\n",
+    // ---- AI-19 secret hits: end ----
     // ---- XS-25 symbols: begin ----
     "CREATE TABLE symbol_blob (blob BLOB PRIMARY KEY, version TEXT NOT NULL,
        defs INTEGER NOT NULL, refs INTEGER NOT NULL, payload BLOB NOT NULL) STRICT, WITHOUT ROWID;

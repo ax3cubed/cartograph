@@ -114,3 +114,34 @@ proptest::proptest! {
         proptest::prop_assert!(!inner.contains(N));
     }
 }
+
+#[test]
+fn secrets_in_repo_text_and_old_answers_never_leave() {
+    // Assembled at run time: no key-shaped literal in the source.
+    let aws = format!("AKIA{}", "QWERTYUIOPASDFGH");
+    let stripe = format!("sk_{}_{}", "live", "abcdefghij0123456789");
+    let pem = format!(
+        "-----BEGIN RSA {k}-----\nMIIEabc123\nxyz789\n-----END RSA {k}-----",
+        k = "PRIVATE KEY"
+    );
+    let doc = format!("Calls out with {aws} and\n{pem}");
+    let hs = [handle()];
+    let t = [Turn {
+        question: &format!("what is {stripe}?"),
+        answer: &format!("It is parse_config [e1] and {aws}."),
+        handles: &hs,
+    }];
+    let p = build(
+        N,
+        tools(),
+        &t,
+        "2026-01-01",
+        &[Data::Free(&doc), Data::Name(&stripe)],
+        &format!("explain {aws}"),
+    );
+    let all = format!("{p:?}");
+    for s in [&aws, &stripe, "MIIEabc123", "xyz789"] {
+        assert!(!all.contains(s), "{s} left in the prompt");
+    }
+    assert!(all.contains(REMOVED));
+}

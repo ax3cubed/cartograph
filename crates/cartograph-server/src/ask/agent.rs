@@ -18,6 +18,7 @@ use cartograph_api::types::{Sentence, Usage};
 use futures_util::StreamExt;
 use serde_json::Value;
 
+use super::budget;
 use super::cite::Checked;
 use super::prompt::{self, Data};
 use super::runs::{MAX_OUTPUT_TOKENS, MAX_ROUND_TRIPS, Run, tool_name};
@@ -42,6 +43,17 @@ pub struct Model {
     pub name: String,
     pub tier: usize,
     pub input_ceiling: u32,
+    /// The context window from the registry or the provider; `None` is the 64,000 default.
+    pub window: Option<u32>,
+    /// Set per run from the request.
+    pub ultra: bool,
+    /// Characters per token for this model, as ask.db has learned it.
+    pub factor: f64,
+    pub prices: Option<budget::Prices>,
+    pub local: bool,
+    /// Where the client connects, which the outbound policy judges before the loop starts.
+    pub base_url: String,
+    pub allow_http: bool,
 }
 
 /// How the model's part of a run ended.
@@ -58,6 +70,21 @@ pub struct Report {
     pub outcome: Outcome,
     pub usage: Usage,
     pub rounds: u32,
+    /// The estimate of what the first request held, the budget it was packed to, what the provider
+    /// said that request took, and the findings the budget left out.
+    pub estimated: u32,
+    pub budget: u32,
+    pub first_reported: Option<u32>,
+    pub dropped: u32,
+}
+
+/// What `drive` learns about the context besides how the run ended.
+#[derive(Default)]
+struct Ctx {
+    estimated: u32,
+    budget: u32,
+    first_reported: Option<u32>,
+    dropped: u32,
 }
 
 enum RoundErr {
@@ -138,10 +165,12 @@ async fn round(
                 prompt,
                 completion,
                 cached,
+                cache_write,
             })) => {
                 usage.prompt_tokens += prompt;
                 usage.completion_tokens += completion;
                 usage.cached_tokens += cached;
+                usage.cache_write_tokens += cache_write;
             }
         }
     }
@@ -171,7 +200,11 @@ pub fn run(
         prompt_tokens: 0,
         completion_tokens: 0,
         cached_tokens: 0,
+        cache_write_tokens: 0,
+        cost_usd: None,
+        local: m.local,
     };
+    let mut cx = Ctx::default();
     let mut rounds = 0;
     let rt = tokio::runtime::Handle::current();
     let outcome = drive(
@@ -185,7 +218,9 @@ pub fn run(
         date,
         &mut usage,
         &mut rounds,
+        &mut cx,
     );
+    usage.cost_usd = m.prices.as_ref().map(|p| budget::cost(&usage, p));
     if usage.prompt_tokens + usage.completion_tokens > 0 {
         run.push(&RunEvent::Usage(usage.clone()));
     }
@@ -193,6 +228,10 @@ pub fn run(
         outcome,
         usage,
         rounds,
+        estimated: cx.estimated,
+        budget: cx.budget,
+        first_reported: cx.first_reported,
+        dropped: cx.dropped,
     }
 }
 
@@ -208,6 +247,7 @@ fn drive(
     date: &str,
     usage: &mut Usage,
     rounds: &mut u32,
+    cx: &mut Ctx,
 ) -> Outcome {
     let nonce = prompt::new_nonce();
     let rows: Vec<String> = ask
@@ -218,7 +258,34 @@ fn drive(
         .collect();
     let findings: Vec<Data> = rows.iter().map(|r| Data::Name(r)).collect();
     // ponytail: no earlier turns yet; a thread's history and its nonce arrive with AI-06's reads.
-    let p = prompt::build(&nonce, tool_specs(), &[], date, &findings, question);
+    // AI-14: the findings are packed in order while the estimate fits the budget (the engine's rows
+    // come first, so what is dropped is the tail); what's left out is reported, not hidden.
+    let weigh = |p: &prompt::Prompt| {
+        let tools: usize = p
+            .tools
+            .iter()
+            .map(|t| t.name.len() + t.description.len() + t.schema.to_string().len())
+            .sum();
+        let msgs: usize = p.messages.iter().map(|x| x.content.chars().count()).sum();
+        p.system.chars().count() + tools + msgs
+    };
+    let bare = prompt::build(&nonce, tool_specs(), &[], date, &[], question);
+    let limit = budget::budget(m.ultra, m.window);
+    let room = limit.saturating_sub(budget::estimate(weigh(&bare), m.factor));
+    let costs: Vec<u32> = findings
+        .iter()
+        .map(|f| budget::estimate(prompt::spotlight(&nonce, f).chars().count() + 1, m.factor))
+        .collect();
+    let kept = budget::fit(&costs, room);
+    let p = prompt::build(&nonce, tool_specs(), &[], date, &findings[..kept], question);
+    cx.budget = limit;
+    cx.estimated = budget::estimate(weigh(&p), m.factor);
+    cx.dropped = (findings.len() - kept) as u32;
+    run.push(&RunEvent::Budget {
+        used_tokens: cx.estimated,
+        budget_tokens: limit,
+        left_out: ask.table.left_out + cx.dropped,
+    });
     let mut effort = EFFORTS.get(m.tier).map(|e| (*e).to_owned());
     let mut steps: Vec<Step> = Vec::new();
     let mut shown = false;
@@ -272,7 +339,12 @@ fn drive(
             };
             *rounds += 1;
             match rt.block_on(round(m.client.as_ref(), req, run, usage)) {
-                Ok(r) => break r,
+                Ok(r) => {
+                    if cx.first_reported.is_none() && usage.prompt_tokens > 0 {
+                        cx.first_reported = Some(usage.prompt_tokens);
+                    }
+                    break r;
+                }
                 Err(RoundErr::Stopped) => return Outcome::Stopped,
                 Err(RoundErr::Model(e)) if !retried && effort.is_some() && names_setting(&e) => {
                     retried = true;

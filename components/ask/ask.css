@@ -397,3 +397,4 @@ a.ref, a.ask-cite { text-decoration: none; }
 /* ---------- end of the /ask page ---------- */
 @media (prefers-reduced-motion: reduce) { .ask-step-mark i, .ask-float { animation: none; } }
 .ask-scroll { position: relative; } /* turns pin to the top by offsetTop */
+.ask-bar { display: block; width: 100%; height: 6px; margin: 4px 0; accent-color: var(--accent); }

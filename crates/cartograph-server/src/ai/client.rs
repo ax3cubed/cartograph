@@ -76,6 +76,7 @@ pub enum ModelEvent {
         prompt: u32,
         completion: u32,
         cached: u32,
+        cache_write: u32,
     },
     Done,
 }

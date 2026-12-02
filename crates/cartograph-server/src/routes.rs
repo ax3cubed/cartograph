@@ -282,6 +282,10 @@ pub fn router(app: Arc<App>) -> Router {
             get(crate::ai::routes::get_selection).put(crate::ai::routes::put_selection),
         )
         .route(
+            "/api/v1/ai/privacy",
+            get(crate::ai::routes::get_privacy).put(crate::ai::routes::put_privacy),
+        )
+        .route(
             "/api/v1/ai/migrate",
             axum::routing::post(crate::ai::routes::migrate),
         )

@@ -13,6 +13,7 @@ name = "cartograph"
 path = "src/main.rs"
 
 [dependencies]
+cartograph-api.workspace = true
 cartograph-core.workspace = true
 cartograph-discovery.workspace = true
 cartograph-facts.workspace = true
@@ -25,7 +26,6 @@ serde_json.workspace = true
 
 [dev-dependencies]
 # HD-11 generates its rejection tests from the route table; HD-06 compares fact hashes.
-cartograph-api.workspace = true
 cartograph-fixtures = { path = "../../fixtures/gen" }
 cartograph-git.workspace = true
 cartograph-store.workspace = true

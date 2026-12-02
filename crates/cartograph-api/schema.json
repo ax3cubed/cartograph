@@ -4094,8 +4094,16 @@
     "Privacy": {
       "additionalProperties": false,
       "properties": {
+        "acknowledge": {
+          "default": null,
+          "description": "A host the user has seen the off-machine notice for; remembered next to the settings.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "local_only": {
-          "description": "Pending ruling N2: refuse every non-loopback provider.",
+          "description": "Refuse every non-loopback provider for Ask and summaries (AI-20), in the policy itself.",
           "type": "boolean"
         },
         "summaries": {
@@ -4105,6 +4113,44 @@
       "required": [
         "local_only",
         "summaries"
+      ],
+      "type": "object"
+    },
+    "PrivacyStatus": {
+      "description": "What `GET /api/v1/ai/privacy` reports: the settings and two facts the server computed.",
+      "properties": {
+        "ask_leaves_machine": {
+          "description": "The selected provider is not on this machine and has a key, so Ask would send text out.",
+          "type": "boolean"
+        },
+        "host": {
+          "description": "The host that would receive code-derived text; absent when nothing would leave.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "index_loopback_only": {
+          "description": "The index and the MCP server accept only loopback connections. Always true (SRV-05).",
+          "type": "boolean"
+        },
+        "local_only": {
+          "type": "boolean"
+        },
+        "needs_notice": {
+          "description": "The one-time notice for `host` hasn't been acknowledged yet.",
+          "type": "boolean"
+        },
+        "summaries": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "local_only",
+        "summaries",
+        "index_loopback_only",
+        "ask_leaves_machine",
+        "needs_notice"
       ],
       "type": "object"
     },
@@ -6057,6 +6103,11 @@
     },
     "Usage": {
       "properties": {
+        "cache_write_tokens": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
         "cached_tokens": {
           "format": "uint32",
           "minimum": 0,
@@ -6067,6 +6118,18 @@
           "minimum": 0,
           "type": "integer"
         },
+        "cost_usd": {
+          "description": "Dollars, only when the registry entry has prices (AI-14).",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "local": {
+          "description": "The provider is local: show \"local\", not money.",
+          "type": "boolean"
+        },
         "prompt_tokens": {
           "format": "uint32",
           "minimum": 0,
@@ -6076,7 +6139,9 @@
       "required": [
         "prompt_tokens",
         "completion_tokens",
-        "cached_tokens"
+        "cached_tokens",
+        "cache_write_tokens",
+        "local"
       ],
       "type": "object"
     },
@@ -6364,6 +6429,9 @@
     "Privacy": {
       "$ref": "#/definitions/Privacy"
     },
+    "PrivacyStatus": {
+      "$ref": "#/definitions/PrivacyStatus"
+    },
     "Provider": {
       "$ref": "#/definitions/Provider"
     },
@@ -6531,6 +6599,7 @@
     "PathResult",
     "Prefs",
     "Privacy",
+    "PrivacyStatus",
     "Provider",
     "ProviderTest",
     "ProviderWrite",

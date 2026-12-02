@@ -30,6 +30,7 @@ use serde_json::json;
 use tokio::sync::watch;
 
 use super::agent;
+use super::budget;
 use super::cite::{Checker, SnapIndex};
 use super::engine::{self, Opts};
 use super::history;
@@ -215,7 +216,18 @@ pub(super) fn tool_name(s: &str) -> McpToolName {
 fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
     let started = Instant::now();
     let turn_id = format!("{}-t1", run.id);
-    let model = app.ask.model();
+    // AI-20: the policy judges the provider's address by name, before anything resolves or connects.
+    let mut blocked = None;
+    let model = app.ask.model().filter(|m| {
+        let pol = crate::ai::routes::outbound_policy(&app.data_dir, None);
+        blocked = pol.check_url(&m.base_url, m.allow_http).err();
+        blocked.is_none()
+    });
+    let model = model.map(|mut m| {
+        m.ultra = req.ultra;
+        m.factor = budget::factor(&app.data_dir, ws, &m.name);
+        m
+    });
     run.push(&RunEvent::RunStarted {
         run_id: run.id.clone(),
         thread_id: thread.clone(),
@@ -383,8 +395,15 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
         links: answer.links.iter().cloned().map(LinkId).collect(),
     });
     let mut status = RunStatus::Done;
+    if let Some(why) = blocked {
+        run.push(&RunEvent::Notice {
+            text: format!("Ask didn't call the model: {why}. The map's own answer stands."),
+        });
+        status = RunStatus::Fallback;
+    }
     let mut final_sentences = answer.sentences.clone();
     let mut extra = json!({});
+    let mut left_out = ask.table.left_out;
     if let Some(m) = &model {
         let date = engine::fmt_dmy(t_ms.unwrap_or(now_ms));
         // The checker reads the index as it is when the model finishes.
@@ -398,6 +417,21 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
         };
         let rep = agent::run(run, m, &mut ask, &check, &answer.sentences, question, &date);
         extra = json!({"model": m.name, "rounds": rep.rounds, "usage": rep.usage});
+        left_out += rep.dropped;
+        note(
+            "usage",
+            budget::record(
+                &app.data_dir,
+                ws,
+                &turn_id,
+                &m.name,
+                &rep.usage,
+                rep.estimated,
+                rep.budget,
+                rep.first_reported,
+                m.factor,
+            ),
+        );
         match rep.outcome {
             agent::Outcome::Model(s) => final_sentences = s,
             agent::Outcome::Fallback => status = RunStatus::Fallback,
@@ -440,7 +474,7 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
             "steps": answer.steps,
             "tool_calls": ask.log.len(),
             "handles": table["handles"],
-            "left_out": table["left_out"],
+            "left_out": left_out,
             "ms": started.elapsed().as_millis() as u64,
             "agent": extra,
         }),
@@ -576,16 +610,13 @@ fn refuse(code: ErrorCode, what: &str, why: &str, action: &str) -> Response {
     error(&ApiError::new(code, what, why, action))
 }
 
-/// `POST /api/v1/w/{ws}/ask/runs`.
-pub async fn post(State(app): State<Arc<App>>, Path(ws): Path<String>, bytes: Bytes) -> Response {
-    let req: RunRequest = match body(&bytes) {
-        Ok(r) => r,
-        Err(e) => return e,
+/// The limits every entry shares (the route and `cartograph ask`): `None` when the request is fine.
+pub fn invalid(req: &RunRequest) -> Option<ApiError> {
+    let bad = |what: &str, why: &str, action: &str| {
+        Some(ApiError::new(ErrorCode::BadRequest, what, why, action))
     };
-    let q = req.question.trim();
-    if q.is_empty() || req.question.chars().count() > MAX_QUESTION {
-        return refuse(
-            ErrorCode::BadRequest,
+    if req.question.trim().is_empty() || req.question.chars().count() > MAX_QUESTION {
+        return bad(
             "the question is empty or too long",
             &format!("a question is 1 to {MAX_QUESTION} characters"),
             "shorten it",
@@ -599,8 +630,7 @@ pub async fn post(State(app): State<Arc<App>>, Path(ws): Path<String>, bytes: By
                     .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
         })
     {
-        return refuse(
-            ErrorCode::BadRequest,
+        return bad(
             "the mentions or the thread id are not valid",
             &format!(
                 "a question names at most {MAX_MENTIONS} nodes, and a thread id is up to 64 letters, digits, - and _"
@@ -608,8 +638,78 @@ pub async fn post(State(app): State<Arc<App>>, Path(ws): Path<String>, bytes: By
             "pick fewer nodes, or start a new thread",
         );
     }
-    if let Some(Err(e)) = req.at.as_deref().map(At::parse) {
-        return error(&e.to_api());
+    match req.at.as_deref().map(At::parse) {
+        Some(Err(e)) => Some(e.to_api()),
+        _ => None,
+    }
+}
+
+/// AI-18: one run in this process, with no listener and no HTTP: the same `start` and `execute`
+/// the route uses, so the answer and the stored turn are the same. `on_event` gets each event as
+/// `(name, data)` in order. Ctrl-C stops the run, which stores a stopped turn.
+pub fn run_local(
+    data: &std::path::Path,
+    ws: &str,
+    req: RunRequest,
+    model: Option<agent::Model>,
+    mut on_event: impl FnMut(&str, &str),
+) -> Result<(), ApiError> {
+    let internal = |why: String| {
+        ApiError::new(
+            ErrorCode::Internal,
+            "the run didn't start",
+            &why,
+            "ask again",
+        )
+    };
+    if let Some(e) = invalid(&req) {
+        return Err(e);
+    }
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| internal(e.to_string()))?;
+    let info = crate::ServerInfo {
+        pid: std::process::id(),
+        host: std::net::Ipv4Addr::LOCALHOST.into(),
+        port: 0,
+        token: String::new(),
+        version: String::new(),
+    };
+    let app = Arc::new(App::new(data.to_owned(), None, &info));
+    app.ask.set_model(model);
+    let out = rt.block_on(async {
+        let run = start(&app, ws, req).ok_or_else(|| internal("another run is live".into()))?;
+        let mut sigint = std::pin::pin!(tokio::signal::ctrl_c());
+        let (mut seen, mut stopped) = (0, false);
+        loop {
+            let done = run.is_done();
+            for (name, data) in run.events(seen) {
+                seen += 1;
+                on_event(&name, &data);
+            }
+            if done {
+                return Ok(());
+            }
+            tokio::select! {
+                _ = &mut sigint, if !stopped => { run.stop(); stopped = true; }
+                () = tokio::time::sleep(Duration::from_millis(20)) => {}
+            }
+        }
+    });
+    // A blocking job that outlives the run is left behind rather than waited on.
+    rt.shutdown_timeout(Duration::from_secs(1));
+    out
+}
+
+/// `POST /api/v1/w/{ws}/ask/runs`.
+pub async fn post(State(app): State<Arc<App>>, Path(ws): Path<String>, bytes: Bytes) -> Response {
+    let req: RunRequest = match body(&bytes) {
+        Ok(r) => r,
+        Err(e) => return e,
+    };
+    if let Some(e) = invalid(&req) {
+        return error(&e);
     }
     if !app.workspace_ids().contains(&ws) {
         return refuse(

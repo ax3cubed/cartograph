@@ -23,6 +23,7 @@ pub mod owners;
 mod rows;
 pub mod rules;
 pub mod scip;
+pub mod secrets;
 pub mod shape;
 pub mod structure;
 pub mod symbols;

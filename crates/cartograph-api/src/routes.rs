@@ -196,8 +196,8 @@ pub fn routes() -> Vec<Route> {
         r("GET", "/api/v1/ai/selection", R, &[], None, Json(s::<Selection>), "AI-10", "The saved choice"),
         r("POST", "/api/v1/ai/migrate", W, &[], Some(s::<MigrateKeys>), Json(s::<Migrated>), "AI-10", "Move keys from the old browser storage to the keychain"),
         r("PUT", "/api/v1/ai/selection", W, &[], Some(s::<Selection>), Json(s::<Selection>), "AI-10", "Choose provider and model"),
-        r("GET", "/api/v1/ai/privacy", R, &[], None, Json(s::<Privacy>), "AI-20", "Privacy settings"),
-        r("PUT", "/api/v1/ai/privacy", W, &[], Some(s::<Privacy>), Json(s::<Privacy>), "AI-20", "Change privacy settings"),
+        r("GET", "/api/v1/ai/privacy", R, &[], None, Json(s::<PrivacyStatus>), "AI-20", "Privacy settings and where Ask sends text"),
+        r("PUT", "/api/v1/ai/privacy", W, &[], Some(s::<Privacy>), Json(s::<PrivacyStatus>), "AI-20", "Change privacy settings"),
     ]
 }
 

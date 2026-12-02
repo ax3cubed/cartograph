@@ -8,6 +8,7 @@ mod adapters;
 mod agents;
 mod ai;
 mod app;
+mod ask;
 mod check;
 mod doctor;
 mod hooks;
@@ -362,6 +363,18 @@ enum Command {
         /// Delete your Ask history.
         #[arg(long)]
         forget: bool,
+        /// Ask this model. Its key comes from the key store or the environment, never a flag.
+        #[arg(long, conflicts_with = "no_model")]
+        model: Option<String>,
+        /// Pack more of the map into the question.
+        #[arg(long, conflicts_with = "no_model")]
+        ultra: bool,
+        /// Answer from the graph alone, with no model.
+        #[arg(long)]
+        no_model: bool,
+        /// Continue this thread.
+        #[arg(long, value_name = "ID")]
+        thread: Option<String>,
         #[command(flatten)]
         dir: Dir,
     },
@@ -626,6 +639,31 @@ fn run(cli: Cli, out: &Out, name: &str) -> Result<(), Report> {
             &repo,
             at.as_deref(),
             &file,
+        )?,
+        Command::Ask {
+            question,
+            at,
+            history,
+            forget,
+            model,
+            ultra,
+            no_model,
+            thread,
+            dir,
+        } => ask::run(
+            out,
+            &named(&g, dir.or_cwd()),
+            ask::Opts {
+                question,
+                at,
+                history,
+                forget,
+                yes: g.yes,
+                model,
+                ultra,
+                no_model,
+                thread,
+            },
         )?,
         Command::Ai(c) => ai::run(out, c)?,
         Command::Doctor { dir, fix } => doctor::run(out, &named(&g, dir.or_cwd()), fix)?,

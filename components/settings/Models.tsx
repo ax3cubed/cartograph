@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { ClaudeIcon, GeminiIcon, GrokIcon, OpenAIIcon } from "@/components/ui/model-picker";
 import { DEFAULT_AI, PROVIDER_HOSTS, PROVIDER_NAMES, loadAi, saveAi, type AiSettings } from "@/lib/ai";
-import { loadProviders, loadSelection, migrateOnce, removeKey, saveKey, saveSelection } from "@/lib/api/ai";
+import { loadPrivacy, loadProviders, loadSelection, savePrivacy, type PrivacyStatus, migrateOnce, removeKey, saveKey, saveSelection } from "@/lib/api/ai";
 import type { MigrationResult } from "@/lib/api/aiMigrate";
 import { RequestError } from "@/lib/api/client";
 import { useLive } from "@/lib/api/live";
 import type { Provider } from "@/lib/model";
-import { Chip, SettingsPage, useFlash } from "./ui";
+import { Chip, SettingsPage, Switch, useFlash } from "./ui";
 import "./models.css";
 
 const MARK: Record<string, (p: { className?: string }) => React.ReactNode> = { anthropic: ClaudeIcon, openai: OpenAIIcon, google: GeminiIcon, xai: GrokIcon };
@@ -66,7 +66,11 @@ export default function Models() {
   const [providers, setProviders] = useState<Provider[]>(DEMO);
   const [moved, setMoved] = useState<MigrationResult | null>(null);
   const [error, setError] = useState("");
+  const [privacy, setPrivacy] = useState<PrivacyStatus | null>(null);
   const [saved, flash] = useFlash();
+  const localOnly = privacy?.local_only ?? false;
+  const setPriv = (p: { local_only: boolean; acknowledge?: string }) =>
+    savePrivacy({ local_only: p.local_only, summaries: privacy?.summaries ?? false, acknowledge: p.acknowledge }).then(setPrivacy, (e) => setError(said(e)));
 
   // Provider state is read once and kept here; a key write refreshes it.
   const refresh = useCallback(() => { loadProviders().then(setProviders, (e) => setError(said(e))); }, []);
@@ -77,6 +81,7 @@ export default function Models() {
     // A key found in the old browser entry moves first, so the list below already shows it as saved.
     migrateOnce().then((r) => { if (on) setMoved(r); }).finally(() => { if (on) refresh(); });
     loadSelection().then((s) => { if (on) setAi((a) => ({ ...a, provider: s.provider, model: s.model, tier: s.tier, ultra: s.ultra, models: s.models })); }, () => {});
+    loadPrivacy().then((p) => { if (on) setPrivacy(p); }, () => {});
     return () => { on = false; };
   }, [live, refresh]);
 
@@ -87,6 +92,7 @@ export default function Models() {
     saveSelection({ provider: next.provider, model: next.model, tier: next.tier, ultra: next.ultra, models: next.models }).then(flash, (e) => setError(said(e)));
   };
 
+  const host = privacy?.host?.replace(/^https?:\/\//, "").replace(/:443$/, "");
   return (
     <SettingsPage title="Models" saves="app" saved={saved}
       intro={<>Choose the AI service that words Ask&apos;s answers. With no key saved, answers come from the map alone and nothing leaves this machine.</>}>
@@ -95,6 +101,23 @@ export default function Models() {
           <h2 id="set-md-p">Services</h2>
           <p className="set-note">Ask uses one service at a time. Cartograph keeps API keys in your system keychain, never in this browser, and never shows one again after you save it.</p>
           {moved && <Moved r={moved} />}
+          {privacy && (
+            <div className="set-md-priv">
+              <div className="set-sec-head"><h3 id="set-md-lo">Keep Ask on this machine</h3><Switch on={localOnly} onChange={(v) => void setPriv({ local_only: v })} labelledBy="set-md-lo" /></div>
+              <p className="set-note" role="status">
+                {privacy.ask_leaves_machine
+                  ? <>Ask sends code-derived text (names, paths, snippets) to {host}.</>
+                  : localOnly ? <>Only this machine: services that aren&apos;t on this computer are refused before any connection.</> : <>Nothing leaves this machine. Ask answers from the map alone until you save a key for a service.</>}
+                {" "}The index and the editor server only accept connections from this machine.
+              </p>
+              {privacy.needs_notice && privacy.host && (
+                <p className="set-note" role="alert">
+                  The first Ask run will send code-derived text to {host}.{" "}
+                  <button type="button" className="set-btn is-sm" onClick={() => void setPriv({ local_only: localOnly, acknowledge: privacy.host ?? undefined })}>Understood</button>
+                </p>
+              )}
+            </div>
+          )}
           {error && <p className="set-note set-md-bad" role="alert">{error}</p>}
           <ul className="set-md-provs">
             {providers.map((p) => {
@@ -108,7 +131,7 @@ export default function Models() {
                     {ai.provider === p.id && <Chip tone="acc">Chosen for Ask</Chip>}
                   </span>
                   <span className="set-actions">
-                    {ai.provider !== p.id && <button type="button" className="set-btn is-sm" aria-label={`Choose for Ask: ${PROVIDER_NAMES[p.id] ?? p.name}`} onClick={() => use(p)}>Choose for Ask</button>}
+                    {ai.provider !== p.id && <button type="button" className="set-btn is-sm" disabled={localOnly && !p.local} aria-label={`Choose for Ask: ${PROVIDER_NAMES[p.id] ?? p.name}`} onClick={() => use(p)}>Choose for Ask</button>}
                   </span>
                   {live && !p.local && <div className="set-md-key"><KeyForm p={p} onChange={refresh} /></div>}
                 </li>

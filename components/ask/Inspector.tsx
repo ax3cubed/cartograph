@@ -43,7 +43,10 @@ export default function Inspector({ answer, onClose }: { answer: Answer; onClose
             <h2 id="ask-i-steps">Steps</h2>
             {answer.steps.map((s, i) => <div key={i} className="ask-step"><span>{i + 1}</span><span>{s}</span></div>)}
             <div className="ask-step"><span>{answer.steps.length + 1}</span><span><b>Found</b> {nodes} nodes and {links} links across {answer.tools.length} tool call{answer.tools.length === 1 ? "" : "s"}.</span></div>
-            {answer.budget && <div className="ask-step"><span>{answer.steps.length + 2}</span><span><b>Assembled</b> {fmtNum(answer.budget.used)} of {fmtNum(answer.budget.limit)} tokens. {answer.leftOut ?? 0} nodes left out.</span></div>}
+            {answer.budget && <div className="ask-step"><span>{answer.steps.length + 2}</span><span><b>Assembled</b> about {fmtNum(answer.budget.used)} of {fmtNum(answer.budget.limit)} tokens (an estimate). {answer.leftOut ?? 0} nodes left out.
+              <progress className="ask-bar" max={answer.budget.limit} value={Math.min(answer.budget.used, answer.budget.limit)} aria-label="Estimated tokens against the budget" />
+              {answer.usage && <span className="ask-mono" style={{ display: "block" }}>Provider reported {fmtNum(answer.usage.input)} in, {fmtNum(answer.usage.output)} out, {fmtNum(answer.usage.cachedRead)} cache read, {fmtNum(answer.usage.cacheWrite)} cache write · {answer.usage.local ? "local" : answer.usage.costUsd !== undefined ? `$${answer.usage.costUsd.toFixed(4)}` : "no price set"}</span>}
+            </span></div>}
           </section>
 
           <section className="ask-sec" aria-labelledby="ask-i-tools">

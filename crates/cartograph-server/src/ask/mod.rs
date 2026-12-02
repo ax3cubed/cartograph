@@ -2,6 +2,7 @@
 //! without a model (AI-03), the run API that streams it (AI-04) and the citation checker (AI-12).
 
 pub mod agent;
+pub mod budget;
 pub mod cite;
 pub mod engine;
 pub mod history;

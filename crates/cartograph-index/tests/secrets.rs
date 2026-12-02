@@ -104,3 +104,84 @@ fn no_planted_secret_survives_in_any_text_column_of_the_index() {
     }
     assert!(found.is_empty(), "{found:?}");
 }
+
+/// AI-19: planted AWS, Stripe and RSA key material gives the three S06 rows, each a file, a rule
+/// and a masked preview; no value is stored, and none reaches FTS.
+#[test]
+fn planted_keys_give_three_secret_rows_and_no_values() {
+    // Assembled at run time, so this source holds no key-shaped literal.
+    let aws = format!("AKIA{}", "QWERTYUIOPASDFGH");
+    let stripe = format!("sk_{}_{}", "live", "abcdefghij0123456789");
+    let k = "PRIVATE KEY";
+    let body = "MIIEowIBAAKCAQEAcanarybodyline";
+    let pem =
+        format!("export const k = `-----BEGIN RSA {k}-----\n{body}\n-----END RSA {k}-----\n`;\n");
+    let d = tempfile::tempdir().unwrap();
+    let mut f = Fixture::init(&d.path().join("repo"));
+    f.write(
+        "billing/.env.example",
+        &format!("AWS_ACCESS_KEY_ID={aws}\n"),
+    );
+    f.write(
+        "billing/pay.ts",
+        &format!("// docs: {stripe}\nexport const a = 1;\n"),
+    );
+    f.write("auth/certs.ts", &pem);
+    f.commit("add files");
+    let w = Workspace {
+        dir: d.path().join("ws"),
+        repos: vec![RepoSpec {
+            name: "repo".into(),
+            path: f.dir.clone(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut cache = FactCache::open(&d.path().join("facts.db")).unwrap();
+    match sync(&w, &SyncOptions::default(), &mut cache).unwrap() {
+        SyncOutcome::Synced(_) => {}
+        SyncOutcome::AlreadyRunning => panic!("nothing else is running"),
+    }
+    let ix = Index::open_read(&w.index_path()).unwrap();
+    let rows = cartograph_index::secrets::list(&ix.conn).unwrap();
+    let got: Vec<(&str, &str)> = rows.iter().map(|r| (r.0.as_str(), r.1.as_str())).collect();
+    assert_eq!(
+        got,
+        [
+            ("auth/certs.ts", "private-key"),
+            ("billing/.env.example", "aws-access-key"),
+            ("billing/pay.ts", "stripe-key"),
+        ]
+    );
+    for (_, _, preview) in &rows {
+        for v in [&aws, &stripe, body] {
+            assert!(!preview.contains(v), "{preview}");
+        }
+    }
+    for (t, c) in text_columns(&ix) {
+        for v in [&aws, &stripe, body] {
+            let n: i64 = ix
+                .conn
+                .query_row(
+                    &format!("SELECT count(*) FROM \"{t}\" WHERE instr(\"{c}\", ?1) > 0"),
+                    [v],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(n, 0, "{t}.{c} holds a planted value");
+        }
+    }
+    // The search table (docstring and summary columns included) can't find any of it.
+    for v in [&aws, &stripe, "canarybodyline"] {
+        let q = cartograph_store::search::fts_query(v).unwrap();
+        let n: i64 = ix
+            .conn
+            .query_row(
+                "SELECT count(*) FROM search WHERE search MATCH ?1",
+                [q],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(n, 0, "FTS finds {v}");
+    }
+}

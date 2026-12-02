@@ -38,14 +38,31 @@ fn start_run(
     client: Arc<dyn ModelClient>,
     ceiling: u32,
 ) -> Arc<Run> {
+    start_asking(rt, app, client, ceiling, Q)
+}
+
+fn start_asking(
+    rt: &tokio::runtime::Runtime,
+    app: &Arc<App>,
+    client: Arc<dyn ModelClient>,
+    ceiling: u32,
+    question: &str,
+) -> Arc<Run> {
     app.ask.set_model(Some(Model {
         client,
         name: "fake-1".into(),
         tier: 1,
         input_ceiling: ceiling,
+        window: None,
+        ultra: false,
+        factor: budget::BASE_FACTOR,
+        prices: None,
+        local: false,
+        base_url: "http://127.0.0.1:11434".into(),
+        allow_http: false,
     }));
     let req = RunRequest {
-        question: Q.into(),
+        question: question.into(),
         at: None,
         thread_id: None,
         mentions: vec![],
@@ -115,6 +132,7 @@ fn usage(prompt: u32, completion: u32) -> ModelEvent {
         prompt,
         completion,
         cached: 0,
+        cache_write: 0,
     }
 }
 
@@ -324,5 +342,86 @@ fn unknown_tools_and_calls_past_the_limit_return_errors_and_count() {
         !events(&run, "tool.call")
             .iter()
             .any(|c| c["tool"] == "sync")
+    );
+}
+
+/// AI-20: with `local_only` on, a run against a remote provider never reaches the client (the
+/// fake counts the requests it got, which is every connection it would have opened), and a run
+/// against Ollama still goes through.
+#[test]
+fn local_only_stops_a_remote_provider_before_any_connection() {
+    for (url, reaches) in [
+        ("https://api.anthropic.com", false),
+        ("http://localhost:11434", true),
+    ] {
+        let (_d, app, rt) = app();
+        let put = rt.block_on(crate::ai::routes::put_privacy(
+            axum::extract::State(app.clone()),
+            axum::body::Bytes::from_static(br#"{"local_only":true,"summaries":false}"#),
+        ));
+        assert_eq!(put.status(), 200);
+        let fake = Arc::new(Fake::new(vec![vec![
+            text("Nothing to add."),
+            ModelEvent::Done,
+        ]]));
+        app.ask.set_model(Some(Model {
+            client: fake.clone(),
+            name: "m".into(),
+            tier: 1,
+            input_ceiling: 100_000,
+            window: None,
+            ultra: false,
+            factor: budget::BASE_FACTOR,
+            prices: None,
+            local: false,
+            base_url: url.into(),
+            allow_http: false,
+        }));
+        let req = RunRequest {
+            question: Q.into(),
+            at: None,
+            thread_id: None,
+            mentions: vec![],
+            ultra: false,
+        };
+        let run = rt.block_on(async { start(&app, WS, req) }).unwrap();
+        wait(&run);
+        let calls = fake.seen.lock().unwrap().len();
+        assert_eq!(calls > 0, reaches, "{url}: {}", transcript(&run));
+        if !reaches {
+            assert_eq!(status(&run), "fallback");
+            assert!(
+                notice(&run).contains("local_only is on"),
+                "{}",
+                notice(&run)
+            );
+        }
+    }
+}
+
+/// AI-19: a canary key pasted into the question (as a docstring's text would arrive) is in no
+/// request the model gets, in any round.
+#[test]
+fn a_canary_secret_is_in_no_prompt_the_model_sees() {
+    // Assembled at run time so the source holds no key-shaped literal.
+    let canary = format!("AKIA{}", "QWERTYUIOPASDFGH");
+    let q = format!("{Q} The docstring says key={canary}");
+    let (_d, app, rt) = app();
+    let fake = Arc::new(Fake::new(vec![
+        vec![neighbors(), usage(100, 10), ModelEvent::Done],
+        vec![text(GOOD), usage(150, 20), ModelEvent::Done],
+    ]));
+    let run = start_asking(&rt, &app, fake.clone(), DEFAULT_INPUT_CEILING, &q);
+    wait(&run);
+    let seen = fake.seen.lock().unwrap();
+    assert_eq!(seen.len(), 2);
+    for r in seen.iter() {
+        let all = format!("{r:?}");
+        assert!(!all.contains(&canary), "the canary reached the model");
+    }
+    assert!(
+        format!("{:?}", seen[0].messages).contains("removed"),
+        "{:?}",
+        seen[0].messages
     );
 }

@@ -2036,6 +2036,11 @@ pub struct Usage {
     pub prompt_tokens: u32,
     pub completion_tokens: u32,
     pub cached_tokens: u32,
+    pub cache_write_tokens: u32,
+    /// Dollars, only when the registry entry has prices (AI-14).
+    pub cost_usd: Option<f64>,
+    /// The provider is local: show "local", not money.
+    pub local: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
@@ -2134,7 +2139,25 @@ pub struct Migrated {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Privacy {
-    /// Pending ruling N2: refuse every non-loopback provider.
+    /// Refuse every non-loopback provider for Ask and summaries (AI-20), in the policy itself.
     pub local_only: bool,
     pub summaries: bool,
+    /// A host the user has seen the off-machine notice for; remembered next to the settings.
+    #[serde(default)]
+    pub acknowledge: Option<String>,
+}
+
+/// What `GET /api/v1/ai/privacy` reports: the settings and two facts the server computed.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct PrivacyStatus {
+    pub local_only: bool,
+    pub summaries: bool,
+    /// The index and the MCP server accept only loopback connections. Always true (SRV-05).
+    pub index_loopback_only: bool,
+    /// The selected provider is not on this machine and has a key, so Ask would send text out.
+    pub ask_leaves_machine: bool,
+    /// The host that would receive code-derived text; absent when nothing would leave.
+    pub host: Option<String>,
+    /// The one-time notice for `host` hasn't been acknowledged yet.
+    pub needs_notice: bool,
 }
