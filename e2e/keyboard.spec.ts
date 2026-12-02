@@ -109,9 +109,13 @@ test("Ask keys: ⌘. stops an answer's run without error and ⌘I opens the retr
 test("no shortcut fires while focus is in a field or a contenteditable", async ({ page, go }) => {
   await go("/");
   const filter = page.getByLabel("Filter", { exact: true });
-  await filter.focus();
-  await page.keyboard.type("i?t[]12");
-  await expect(filter).toHaveValue("i?t[]12");
+  // keys typed before hydration are lost on a slow runner; type again until the input is live
+  await expect(async () => {
+    await filter.fill("");
+    await filter.focus();
+    await page.keyboard.type("i?t[]12");
+    await expect(filter).toHaveValue("i?t[]12", { timeout: 1000 });
+  }).toPass();
   expect(path(page)).toBe("/");
   await expect(help(page)).toBeHidden();
   await expect(page.getByRole("group", { name: "Show as" }).getByRole("button", { name: "Map" })).toHaveAttribute("aria-pressed", "true");
