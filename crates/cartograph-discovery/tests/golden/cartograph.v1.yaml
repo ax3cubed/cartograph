@@ -1,0 +1,22 @@
+version: 1
+workspace:
+  name: acme
+  file: acme.code-workspace
+repos:
+- name: billing-api
+  path: billing-api
+  remote: https://github.com/acme/billing-api.git
+  default_branch: main
+- name: platform
+  path: ../platform
+  default_branch: main
+  scopes:
+  - packages/auth
+  - packages/events
+options:
+  exclude:
+  - '**/dist'
+services:
+- name: auth
+  repo: platform
+  path: packages/auth
