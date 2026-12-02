@@ -488,6 +488,18 @@ export type Bin = "day" | "week" | "month";
  * via the `definition` "MarkerKind".
  */
 export type MarkerKind = "rename" | "rewrite";
+/**
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "ContextHandleKind".
+ */
+export type ContextHandleKind = "node" | "link" | "commit" | "operation";
+/**
+ * What became of one row the turn reached (AI-17).
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "HandleOutcome".
+ */
+export type HandleOutcome = "cited" | "dropped" | "context" | "cut";
 
 /**
  * Every Cartograph HTTP wire type. Generated from crates/cartograph-api; do not edit.
@@ -2802,26 +2814,112 @@ export interface TimelineMarker {
   label: string;
 }
 /**
- * The retrieval inspector (board A6).
+ * The retrieval inspector (AI-17): what a turn's model was given and what became of each row.
+ * Stored with the turn when it ran, so it reads the same later.
  *
  * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "TurnContext".
  */
 export interface TurnContext {
   blocks: ContextBlock[];
-  budget_tokens: number;
-  system_prompt: string;
+  /**
+   * The token budget the findings were packed to; 0 when no model ran.
+   */
+  budget: number;
+  handles: ContextHandle[];
+  /**
+   * Rows the packer or the budget left out, and rows past the handle cap.
+   */
+  left_out: number;
+  messages: ContextMessage[];
+  /**
+   * The handles the packer ranked from.
+   */
+  seeds: string[];
+  system: string;
+  tokens: ContextTokens;
+  tools: ContextTool[];
+  ultra: boolean;
   usage?: Usage | null;
 }
 /**
+ * One block of the prompt's findings, as the model saw it. Repo text: show it as text.
+ *
  * This interface was referenced by `CartographApi`'s JSON-Schema
  * via the `definition` "ContextBlock".
  */
 export interface ContextBlock {
-  cited: boolean;
-  dropped: boolean;
+  /**
+   * The handle the block carries; none for the question.
+   */
+  handle?: string | null;
   label: string;
+  /**
+   * The block as sent, inside its delimiters, with the nonce replaced by `NONCE`.
+   */
+  text: string;
   tokens: number;
+}
+/**
+ * One row of the evidence table, with how it got there and what became of it.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "ContextHandle".
+ */
+export interface ContextHandle {
+  /**
+   * The interval in which the object is true, in ms.
+   */
+  from: number;
+  handle: string;
+  id: string;
+  kind: ContextHandleKind;
+  label: string;
+  outcome: HandleOutcome;
+  /**
+   * The tool that returned it, `pagerank` when the Ultra packer added it, or `engine` for a row the
+   * graph engine linked itself.
+   */
+  reached_by?: string | null;
+  /**
+   * The packer's score; only for a row it added.
+   */
+  score?: number | null;
+  to?: number | null;
+}
+/**
+ * A message as sent, rebuilt from the stored parts; the nonce is `NONCE`.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "ContextMessage".
+ */
+export interface ContextMessage {
+  content: string;
+  role: string;
+}
+/**
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "ContextTokens".
+ */
+export interface ContextTokens {
+  /**
+   * The estimate of what the first request held.
+   */
+  estimated: number;
+  /**
+   * What the provider said that request took, when it said.
+   */
+  reported?: number | null;
+}
+/**
+ * A tool definition the model was given.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "ContextTool".
+ */
+export interface ContextTool {
+  description: string;
+  name: string;
 }
 /**
  * A reference that didn't resolve (IDX-22). `text` is the raw specifier: untrusted text (F8),

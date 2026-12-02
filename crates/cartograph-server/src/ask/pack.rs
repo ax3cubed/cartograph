@@ -11,12 +11,14 @@ use super::prompt::{self, Data};
 use super::tools::{HandleKind, HandleTable};
 
 /// What packing added.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Packed {
     /// The handles of the rows added, best first.
     pub added: Vec<String>,
     /// Ranked rows that did not fit, or got no handle.
     pub left_out: u32,
+    /// The score of each row added, by handle (AI-17).
+    pub scores: Vec<(String, f64)>,
 }
 
 /// Tokens of one finding line as the prompt will carry it.
@@ -45,8 +47,9 @@ pub fn pack(
         .map(|h| h.id.clone())
         .collect();
     let mut added = Vec::new();
+    let mut scores = Vec::new();
     let mut used = 0u32;
-    let ranked = snap.personalised_rank(&seeds, at, |node, _| {
+    let ranked = snap.personalised_rank(&seeds, at, |node, score| {
         let next = format!("e{}", table.rows().len() + 1);
         let c = cost(nonce, &next, &node.path, factor);
         if budget::fit(&[c], room.saturating_sub(used)) == 0 {
@@ -57,6 +60,7 @@ pub fn pack(
         };
         table.set_reached(&h, "pagerank");
         used += c;
+        scores.push((h.clone(), score));
         added.push(h);
         true
     });
@@ -64,5 +68,6 @@ pub fn pack(
     Packed {
         left_out: candidates.saturating_sub(added.len()) as u32,
         added,
+        scores,
     }
 }

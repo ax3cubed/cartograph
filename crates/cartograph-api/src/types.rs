@@ -2033,20 +2033,97 @@ pub struct Thread {
     pub turns: Vec<AskTurn>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-pub struct ContextBlock {
-    pub label: String,
-    pub tokens: u32,
-    pub cited: bool,
-    pub dropped: bool,
+/// What became of one row the turn reached (AI-17).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum HandleOutcome {
+    /// The answer cites it.
+    Cited,
+    /// It had a handle but did not fit the budget, so the model never saw it.
+    Dropped,
+    /// The model saw it and the answer did not cite it.
+    Context,
+    /// The model saw it, but its label was cut to the length cap.
+    Cut,
 }
 
-/// The retrieval inspector (board A6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ContextHandleKind {
+    Node,
+    Link,
+    Commit,
+    Operation,
+}
+
+/// One row of the evidence table, with how it got there and what became of it.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct ContextHandle {
+    pub handle: String,
+    pub kind: ContextHandleKind,
+    pub id: String,
+    pub label: String,
+    /// The interval in which the object is true, in ms.
+    pub from: i64,
+    pub to: Option<i64>,
+    pub outcome: HandleOutcome,
+    /// The tool that returned it, `pagerank` when the Ultra packer added it, or `engine` for a row the
+    /// graph engine linked itself.
+    pub reached_by: Option<String>,
+    /// The packer's score; only for a row it added.
+    pub score: Option<f64>,
+}
+
+/// One block of the prompt's findings, as the model saw it. Repo text: show it as text.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct ContextBlock {
+    /// The handle the block carries; none for the question.
+    pub handle: Option<String>,
+    pub label: String,
+    /// The block as sent, inside its delimiters, with the nonce replaced by `NONCE`.
+    pub text: String,
+    pub tokens: u32,
+}
+
+/// A tool definition the model was given.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct ContextTool {
+    pub name: String,
+    pub description: String,
+}
+
+/// A message as sent, rebuilt from the stored parts; the nonce is `NONCE`.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct ContextMessage {
+    pub role: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct ContextTokens {
+    /// The estimate of what the first request held.
+    pub estimated: u32,
+    /// What the provider said that request took, when it said.
+    pub reported: Option<u32>,
+}
+
+/// The retrieval inspector (AI-17): what a turn's model was given and what became of each row.
+/// Stored with the turn when it ran, so it reads the same later.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct TurnContext {
-    pub budget_tokens: u32,
+    pub system: String,
+    pub tools: Vec<ContextTool>,
+    pub handles: Vec<ContextHandle>,
     pub blocks: Vec<ContextBlock>,
-    pub system_prompt: String,
+    pub messages: Vec<ContextMessage>,
+    /// The token budget the findings were packed to; 0 when no model ran.
+    pub budget: u32,
+    pub tokens: ContextTokens,
+    /// Rows the packer or the budget left out, and rows past the handle cap.
+    pub left_out: u32,
+    pub ultra: bool,
+    /// The handles the packer ranked from.
+    pub seeds: Vec<String>,
     pub usage: Option<Usage>,
 }
 

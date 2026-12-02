@@ -1,0 +1,219 @@
+---
+source: crates/cartograph-server/src/ask/inspect/tests.rs
+expression: "serde_json::to_string_pretty(&c).unwrap()"
+---
+{
+  "system": "",
+  "tools": [],
+  "handles": [
+    {
+      "handle": "e1",
+      "kind": "node",
+      "id": "n23",
+      "label": "schema.ts",
+      "from": 0,
+      "to": null,
+      "outcome": "context",
+      "reached_by": "impact",
+      "score": null
+    },
+    {
+      "handle": "e2",
+      "kind": "node",
+      "id": "n22",
+      "label": "bus.ts",
+      "from": 0,
+      "to": null,
+      "outcome": "cited",
+      "reached_by": "impact",
+      "score": null
+    },
+    {
+      "handle": "e3",
+      "kind": "node",
+      "id": "n24",
+      "label": "publisher.ts",
+      "from": 0,
+      "to": null,
+      "outcome": "cited",
+      "reached_by": "impact",
+      "score": null
+    },
+    {
+      "handle": "e4",
+      "kind": "node",
+      "id": "n27",
+      "label": "paymentEvents.ts",
+      "from": 0,
+      "to": null,
+      "outcome": "cited",
+      "reached_by": "impact",
+      "score": null
+    },
+    {
+      "handle": "e5",
+      "kind": "node",
+      "id": "n37",
+      "label": "userEvents.ts",
+      "from": 0,
+      "to": null,
+      "outcome": "cited",
+      "reached_by": "impact",
+      "score": null
+    },
+    {
+      "handle": "e6",
+      "kind": "node",
+      "id": "n19",
+      "label": "charge.ts",
+      "from": 0,
+      "to": null,
+      "outcome": "cited",
+      "reached_by": "impact",
+      "score": null
+    },
+    {
+      "handle": "e7",
+      "kind": "node",
+      "id": "n32",
+      "label": "refund.ts",
+      "from": 0,
+      "to": null,
+      "outcome": "cited",
+      "reached_by": "impact",
+      "score": null
+    },
+    {
+      "handle": "e8",
+      "kind": "node",
+      "id": "n18",
+      "label": "createInvoice.ts",
+      "from": 0,
+      "to": null,
+      "outcome": "cited",
+      "reached_by": "impact",
+      "score": null
+    },
+    {
+      "handle": "e9",
+      "kind": "node",
+      "id": "n39",
+      "label": "@northwind/billing-service",
+      "from": 0,
+      "to": null,
+      "outcome": "context",
+      "reached_by": "impact",
+      "score": null
+    },
+    {
+      "handle": "e10",
+      "kind": "node",
+      "id": "n40",
+      "label": "@northwind/notifications",
+      "from": 0,
+      "to": null,
+      "outcome": "context",
+      "reached_by": "impact",
+      "score": null
+    },
+    {
+      "handle": "e11",
+      "kind": "node",
+      "id": "n41",
+      "label": "@northwind/shared-libs",
+      "from": 0,
+      "to": null,
+      "outcome": "context",
+      "reached_by": "impact",
+      "score": null
+    },
+    {
+      "handle": "e12",
+      "kind": "link",
+      "id": "l11",
+      "label": "charge.ts imports publisher.ts",
+      "from": 1750161600000,
+      "to": null,
+      "outcome": "context",
+      "reached_by": "engine",
+      "score": null
+    },
+    {
+      "handle": "e13",
+      "kind": "link",
+      "id": "l14",
+      "label": "bus.ts imports schema.ts",
+      "from": 1747742400000,
+      "to": null,
+      "outcome": "context",
+      "reached_by": "engine",
+      "score": null
+    },
+    {
+      "handle": "e14",
+      "kind": "link",
+      "id": "l16",
+      "label": "publisher.ts imports schema.ts",
+      "from": 1750161600000,
+      "to": null,
+      "outcome": "context",
+      "reached_by": "engine",
+      "score": null
+    },
+    {
+      "handle": "e15",
+      "kind": "link",
+      "id": "l19",
+      "label": "paymentEvents.ts imports schema.ts",
+      "from": 1751976000000,
+      "to": null,
+      "outcome": "context",
+      "reached_by": "engine",
+      "score": null
+    },
+    {
+      "handle": "e16",
+      "kind": "link",
+      "id": "l24",
+      "label": "refund.ts imports publisher.ts",
+      "from": 1764072000000,
+      "to": null,
+      "outcome": "context",
+      "reached_by": "engine",
+      "score": null
+    },
+    {
+      "handle": "e17",
+      "kind": "link",
+      "id": "l26",
+      "label": "userEvents.ts imports bus.ts",
+      "from": 1778587200000,
+      "to": null,
+      "outcome": "context",
+      "reached_by": "engine",
+      "score": null
+    },
+    {
+      "handle": "e18",
+      "kind": "link",
+      "id": "l7",
+      "label": "createInvoice.ts imports charge.ts",
+      "from": 1745928000000,
+      "to": null,
+      "outcome": "context",
+      "reached_by": "engine",
+      "score": null
+    }
+  ],
+  "blocks": [],
+  "messages": [],
+  "budget": 0,
+  "tokens": {
+    "estimated": 0,
+    "reported": null
+  },
+  "left_out": 0,
+  "ultra": false,
+  "seeds": [],
+  "usage": null
+}

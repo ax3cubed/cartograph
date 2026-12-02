@@ -274,6 +274,10 @@ pub fn router(app: Arc<App>) -> Router {
             get(crate::ask::history::get_thread).delete(crate::ask::history::delete_thread),
         )
         .route(
+            "/api/v1/w/{ws}/ask/turns/{id}/context",
+            get(crate::ask::inspect::get_context),
+        )
+        .route(
             "/api/v1/ai/providers",
             get(crate::ai::routes::get_providers),
         )

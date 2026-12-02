@@ -71,7 +71,7 @@ pub fn sorted(mut tools: Vec<ToolSpec>) -> Vec<ToolSpec> {
 }
 
 /// The last gate: `text` with anything that looks like a key replaced by [`REMOVED`].
-fn gate(text: &str) -> String {
+pub(super) fn gate(text: &str) -> String {
     Scanner::builtin().mask_with(text, REMOVED).into_owned()
 }
 
@@ -94,6 +94,40 @@ pub fn spotlight(nonce: &str, d: &Data) -> String {
         s = s.replace(nonce, "");
     }
     format!("<data-{nonce}>{s}</data-{nonce}>")
+}
+
+/// What the nonce shows as wherever the inspector (AI-17) displays a prompt.
+pub const NONCE_SHOWN: &str = "NONCE";
+
+/// `text` with the thread's nonce hidden. The exact nonce goes first; then anything shaped like
+/// one in a tag (`data-` and 32 hex digits) or in the turn's declaration (`nonce: ` and 32 hex
+/// digits), so a nonce the caller no longer has can't be served either.
+pub fn redact_nonce(text: &str, nonce: &str) -> String {
+    let mut s = text.to_owned();
+    while !nonce.is_empty() && s.contains(nonce) {
+        s = s.replace(nonce, NONCE_SHOWN);
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < s.len() {
+        let rest = &s[i..];
+        let lead = ["data-", "nonce: "]
+            .into_iter()
+            .find(|l| rest.starts_with(l));
+        if let Some(l) = lead {
+            let hex = &rest.as_bytes()[l.len()..];
+            if hex.len() >= 32 && hex[..32].iter().all(u8::is_ascii_hexdigit) {
+                out.push_str(l);
+                out.push_str(NONCE_SHOWN);
+                i += l.len() + 32;
+                continue;
+            }
+        }
+        let c = rest.chars().next().unwrap_or(' ');
+        out.push(c);
+        i += c.len_utf8();
+    }
+    out
 }
 
 /// An old answer with its `[eN]` markers replaced by the cited row's label, so the handle cannot

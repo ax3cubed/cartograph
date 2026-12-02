@@ -14,12 +14,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use cartograph_api::events::RunEvent;
-use cartograph_api::types::{Sentence, Usage};
+use cartograph_api::types::{ContextBlock, ContextTool, Sentence, Usage};
 use futures_util::StreamExt;
 use serde_json::Value;
 
 use super::budget;
 use super::cite::Checked;
+use super::inspect::Captured;
 use super::pack;
 use super::prompt::{self, Data};
 use super::runs::{MAX_OUTPUT_TOKENS, MAX_ROUND_TRIPS, Run, tool_name};
@@ -77,6 +78,9 @@ pub struct Report {
     pub budget: u32,
     pub first_reported: Option<u32>,
     pub dropped: u32,
+    /// What the model was given, for the retrieval inspector (AI-17); `None` when the run ended
+    /// before the first request was built.
+    pub context: Option<Captured>,
 }
 
 /// What `drive` learns about the context besides how the run ended.
@@ -86,6 +90,7 @@ struct Ctx {
     budget: u32,
     first_reported: Option<u32>,
     dropped: u32,
+    captured: Option<Captured>,
 }
 
 enum RoundErr {
@@ -222,6 +227,11 @@ pub fn run(
         &mut cx,
     );
     usage.cost_usd = m.prices.as_ref().map(|p| budget::cost(&usage, p));
+    let context = cx.captured.take().map(|mut c| {
+        c.reported = cx.first_reported;
+        c.usage = Some(usage.clone());
+        c
+    });
     if usage.prompt_tokens + usage.completion_tokens > 0 {
         run.push(&RunEvent::Usage(usage.clone()));
     }
@@ -233,6 +243,7 @@ pub fn run(
         budget: cx.budget,
         first_reported: cx.first_reported,
         dropped: cx.dropped,
+        context,
     }
 }
 
@@ -266,7 +277,15 @@ fn drive(
     let limit = budget::budget(m.ultra, m.window);
     let room = limit.saturating_sub(budget::estimate(weigh(&bare), m.factor));
     // AI-16: an ultra run adds the rows nearest the evidence, in what room the evidence leaves.
+    let seeds: Vec<String> = ask
+        .table
+        .rows()
+        .iter()
+        .filter(|h| h.kind == super::tools::HandleKind::Node)
+        .map(|h| h.handle.clone())
+        .collect();
     let mut unpacked = 0;
+    let mut scores = Vec::new();
     if m.ultra {
         let spent: u32 = ask
             .table
@@ -278,15 +297,16 @@ fn drive(
             .at()
             .and_then(cartograph_query::parse_instant)
             .map_or(cartograph_query::At::Now, cartograph_query::At::Time);
-        unpacked = pack::pack(
+        let packed = pack::pack(
             ask.snapshot(),
             &mut ask.table,
             &at,
             &nonce,
             m.factor,
             room.saturating_sub(spent),
-        )
-        .left_out;
+        );
+        unpacked = packed.left_out;
+        scores = packed.scores;
     }
     let rows: Vec<String> = ask
         .table
@@ -305,10 +325,54 @@ fn drive(
     cx.budget = limit;
     cx.estimated = budget::estimate(weigh(&p), m.factor);
     cx.dropped = (findings.len() - kept) as u32;
+    let left_out = ask.table.left_out + cx.dropped + unpacked;
+    // AI-17: what the first request held, with the nonce already hidden, kept for the inspector.
+    let seen = |i: usize| {
+        let h = &ask.table.rows()[i];
+        ContextBlock {
+            handle: Some(h.handle.clone()),
+            label: h.label.chars().take(prompt::NAME_CAP).collect(),
+            text: prompt::redact_nonce(&prompt::spotlight(&nonce, &findings[i]), &nonce),
+            tokens: costs[i],
+        }
+    };
+    let mut blocks: Vec<ContextBlock> = (0..kept).map(seen).collect();
+    let q = prompt::spotlight(&nonce, &Data::Free(question));
+    blocks.push(ContextBlock {
+        handle: None,
+        label: "question".into(),
+        tokens: budget::estimate(q.chars().count() + 1, m.factor),
+        text: prompt::redact_nonce(&q, &nonce),
+    });
+    cx.captured = Some(Captured {
+        system: p.system.clone(),
+        tools: p
+            .tools
+            .iter()
+            .map(|t| ContextTool {
+                name: t.name.clone(),
+                description: t.description.clone(),
+            })
+            .collect(),
+        date: date.to_owned(),
+        blocks,
+        dropped: ask.table.rows()[kept..]
+            .iter()
+            .map(|h| h.handle.clone())
+            .collect(),
+        seeds,
+        scores,
+        ultra: m.ultra,
+        budget: limit,
+        estimated: cx.estimated,
+        left_out,
+        reported: None,
+        usage: None,
+    });
     run.push(&RunEvent::Budget {
         used_tokens: cx.estimated,
         budget_tokens: limit,
-        left_out: ask.table.left_out + cx.dropped + unpacked,
+        left_out,
     });
     let mut effort = EFFORTS.get(m.tier).map(|e| (*e).to_owned());
     let mut steps: Vec<Step> = Vec::new();

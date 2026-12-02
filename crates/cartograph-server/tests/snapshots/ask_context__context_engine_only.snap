@@ -1,0 +1,93 @@
+---
+source: crates/cartograph-server/tests/ask_context.rs
+expression: "serde_json::to_string_pretty(&v).unwrap()"
+---
+{
+  "schema": 1,
+  "generation": 0,
+  "data": {
+    "system": "",
+    "tools": [],
+    "handles": [
+      {
+        "handle": "e1",
+        "kind": "node",
+        "id": "n2",
+        "label": "a.ts",
+        "from": 1600000060000,
+        "to": null,
+        "outcome": "cited",
+        "reached_by": "describe",
+        "score": null
+      },
+      {
+        "handle": "e2",
+        "kind": "node",
+        "id": "n3",
+        "label": "b.ts",
+        "from": 0,
+        "to": null,
+        "outcome": "cited",
+        "reached_by": "neighbors",
+        "score": null
+      },
+      {
+        "handle": "e3",
+        "kind": "link",
+        "id": "l1",
+        "label": "a.ts imports b.ts",
+        "from": 1600000060000,
+        "to": null,
+        "outcome": "context",
+        "reached_by": "neighbors",
+        "score": null
+      },
+      {
+        "handle": "e4",
+        "kind": "node",
+        "id": "n4",
+        "label": "c.ts",
+        "from": 0,
+        "to": null,
+        "outcome": "cited",
+        "reached_by": "neighbors",
+        "score": null
+      },
+      {
+        "handle": "e5",
+        "kind": "link",
+        "id": "l2",
+        "label": "c.ts imports a.ts",
+        "from": 1600000120000,
+        "to": null,
+        "outcome": "context",
+        "reached_by": "neighbors",
+        "score": null
+      },
+      {
+        "handle": "e6",
+        "kind": "commit",
+        "id": "00e957a9a06d119216866e0f2000f516b39c8071",
+        "label": "00e957a two",
+        "from": 1600000120000,
+        "to": null,
+        "outcome": "cited",
+        "reached_by": "engine",
+        "score": null
+      }
+    ],
+    "blocks": [],
+    "messages": [],
+    "budget": 0,
+    "tokens": {
+      "estimated": 0,
+      "reported": null
+    },
+    "left_out": 0,
+    "ultra": false,
+    "seeds": [],
+    "usage": null
+  },
+  "next_cursor": null,
+  "truncated": false
+}
