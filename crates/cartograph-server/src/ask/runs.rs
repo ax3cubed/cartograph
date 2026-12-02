@@ -107,9 +107,12 @@ pub struct Runs {
     live: AtomicUsize,
     next: AtomicU64,
     /// The provider a run uses after the engine, when one is ready (AI-13).
-    // ponytail: nothing sets it outside tests until a provider client exists (the real HTTP
-    // client is a separate item); with it unset every run is the engine's answer.
+    // Tests and `run_local` set it; unset, `App::model` builds the real client from the saved
+    // selection.
     model: Mutex<Option<agent::Model>>,
+    /// `set_model` was called, so the model (or its absence) is the caller's and `App::model` does
+    /// not fall back to the saved selection: `--no-model` and the tests rely on it.
+    fixed: AtomicBool,
     map: Mutex<Kept>,
 }
 
@@ -132,11 +135,16 @@ impl Runs {
     }
 
     pub fn set_model(&self, m: Option<agent::Model>) {
+        self.fixed.store(true, Ordering::SeqCst);
         *self.model.lock().unwrap_or_else(|p| p.into_inner()) = m;
     }
 
     pub(crate) fn model(&self) -> Option<agent::Model> {
         self.model.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    pub(crate) fn is_fixed(&self) -> bool {
+        self.fixed.load(Ordering::SeqCst)
     }
 
     pub fn get(&self, id: &str) -> Option<Arc<Run>> {
@@ -219,7 +227,7 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
     let turn_id = format!("{}-t1", run.id);
     // AI-20: the policy judges the provider's address by name, before anything resolves or connects.
     let mut blocked = None;
-    let model = app.ask.model().filter(|m| {
+    let model = app.model().filter(|m| {
         let pol = crate::ai::routes::outbound_policy(&app.data_dir, None);
         blocked = pol.check_url(&m.base_url, m.allow_http).err();
         blocked.is_none()
@@ -684,6 +692,17 @@ pub fn invalid(req: &RunRequest) -> Option<ApiError> {
         Some(Err(e)) => Some(e.to_api()),
         _ => None,
     }
+}
+
+/// The model the saved selection names, on the real provider client, for a run in this process.
+/// `name` replaces the selection's model id (`--model`).
+pub fn local_model(data: &std::path::Path, name: Option<&str>) -> Option<agent::Model> {
+    let keys = crate::ai::keys::KeyStore::open(data);
+    let mut m = crate::ai::provider::selected_model(data, &keys)?;
+    if let Some(n) = name {
+        m.name = n.to_owned();
+    }
+    Some(m)
 }
 
 /// AI-18: one run in this process, with no listener and no HTTP: the same `start` and `execute`

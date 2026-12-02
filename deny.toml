@@ -61,10 +61,14 @@ deny = [
   { crate = "libgit2-sys", reason = "B7: read git with gix" },
   # I2: AGPL.
   { crate = "forceatlas2", reason = "I2: AGPL; use graphology's layout or our own Barnes-Hut" },
-  # No network client in the indexing crates (IDX-01). When cartograph-ai lands, add it as the
-  # only wrapper, e.g. { crate = "reqwest", wrappers = ["genai", "cartograph-ai"] }.
+  # No network client in the indexing crates (IDX-01). Ask's model client is the one exception: it
+  # is hand-written on hyper in cartograph-server, with TLS from tokio-rustls (ring, no
+  # aws-lc-rs) and the OS trust store. The high-level clients stay banned, and the TLS crates may
+  # only be pulled in by cartograph-server.
   { crate = "reqwest", reason = "IDX-01: no network crates outside Ask" },
   { crate = "ureq", reason = "IDX-01: no network crates outside Ask" },
+  { crate = "hyper-rustls", wrappers = ["cartograph-server"], reason = "IDX-01: TLS only in Ask" },
+  { crate = "tokio-rustls", wrappers = ["cartograph-server"], reason = "IDX-01: TLS only in Ask" },
 ]
 
 [sources]

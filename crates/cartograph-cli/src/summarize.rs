@@ -23,8 +23,6 @@ pub fn run(out: &Out, dir: &Path, files: bool) -> Result<(), Report> {
             action: "run `cartograph init` here first".into(),
             exit_code: ExitCode::Error,
         })?;
-    // ponytail: no provider client is built into this binary yet (as for `ask`), so with the
-    // setting on this stops at "no model is ready"; the job itself is tested against a fake.
     let done = summaries::run_local(
         &data,
         &ws,

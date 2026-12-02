@@ -15,9 +15,8 @@
 //! parser reads differently, which is how an SSRF filter is bypassed. Anything outside
 //! `scheme://host[:port][/path]` with an ASCII name, a dotted-quad or a bracketed IPv6 is refused.
 //!
-//! ponytail: `https` requests go through the real client (reqwest, with this policy's [`Pinned`]
-//! as its only resolver) when the loop lands; [`get_capped`] here is the plain-`http` path, used
-//! for loopback servers such as Ollama and by the redirect tests.
+//! `ai::provider` is the client: it takes a [`Pinned`] from here and connects to that address only;
+//! [`get_capped`] is the small plain-`http` GET used for model lists and by the redirect tests.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 use std::time::Duration;

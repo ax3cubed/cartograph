@@ -39,6 +39,16 @@ pub struct App {
 }
 
 impl App {
+    /// The model a run or a summaries job uses: the one set for tests, else the saved selection on
+    /// the real provider client. Reads the key store, so call it off the async threads.
+    pub(crate) fn model(&self) -> Option<crate::ask::agent::Model> {
+        self.ask.model().or_else(|| {
+            (!self.ask.is_fixed())
+                .then(|| crate::ai::provider::selected_model(&self.data_dir, &self.keys))
+                .flatten()
+        })
+    }
+
     pub fn new(data_dir: PathBuf, home: Option<PathBuf>, info: &ServerInfo) -> Self {
         let p = info.port;
         let keys = crate::ai::keys::KeyStore::open(&data_dir);
