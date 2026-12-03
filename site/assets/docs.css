@@ -39,7 +39,7 @@ b,strong{font-weight:600}
 .top nav{display:flex;flex-wrap:wrap;gap:6px 18px}
 .top a[aria-current]{color:var(--text);text-decoration:none;font-weight:600}
 .toc{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.9375rem}
-.note{padding:14px 18px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;background:var(--panel)}
+.note{padding:14px 18px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
 .note p{max-width:none}
 .cmdlist{padding:0;list-style:none}
 .cmdlist li{display:grid;grid-template-columns:minmax(0,9rem) minmax(0,1fr);gap:4px 16px;max-width:none}
