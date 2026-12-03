@@ -209,7 +209,7 @@ jobs:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50 # 25 targets × 60 s plus the build
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The dated nightly in fuzz/NIGHTLY: cargo-fuzz needs -Z flags, and a date keeps runs reproducible.
