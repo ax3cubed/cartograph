@@ -12,6 +12,13 @@ publish.workspace = true
 name = "cartograph"
 path = "src/main.rs"
 
+[features]
+# HD-08: `xtask chaos` builds with this; FAILPOINTS="name=return(kind)" then injects faults.
+failpoints = [
+  "cartograph-core/failpoints", "cartograph-store/failpoints", "cartograph-facts/failpoints",
+  "cartograph-index/failpoints",
+]
+
 [dependencies]
 cartograph-api.workspace = true
 cartograph-core.workspace = true

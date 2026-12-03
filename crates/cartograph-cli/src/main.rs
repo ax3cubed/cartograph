@@ -484,6 +484,7 @@ fn main() -> ProcessExit {
     let out = Out::new(cli.global.json, cli.global.quiet, cli.global.no_color);
     // SRV-25: a panic or a failed command leaves a record for `cartograph report`.
     failure::install_panic_hook();
+    cartograph_core::fault::init(); // HD-08: reads FAILPOINTS; nothing without the feature
     failure::begin(&name, &report_roots());
     let code = match run(cli, &out, &name) {
         Ok(()) => ExitCode::Ok,

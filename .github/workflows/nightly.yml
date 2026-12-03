@@ -94,3 +94,27 @@ jobs:
           name: fuzz-crash-${{ matrix.target }}
           path: fuzz/artifacts/
           if-no-files-found: ignore
+
+  # HD-08: crash and fault injection. `cargo xtask chaos` kills a sync 1,000 times at random points
+  # (SIGKILL on Linux and macOS; Windows has no signals std can send, so it is TerminateProcess
+  # there and the SIGINT test is skipped), then runs the fault suite: SIGINT and cancel, a failed
+  # write at each write site, damaged index files, and two syncs at once. A failure prints its kill
+  # seed; replay it with `cargo xtask chaos --seed N`.
+  chaos:
+    name: Chaos, 1,000 kills (${{ matrix.os }}, HD-08)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: chaos
+          save-if: false
+      - name: Chaos
+        run: cargo xtask chaos --kills 1000 --profile perf

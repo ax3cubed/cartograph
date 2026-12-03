@@ -1383,6 +1383,7 @@ fn write_cache(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
     o.open(&tmp)?.write_all(bytes)?;
+    cartograph_core::fault::io("index::snapshot_write")?;
     std::fs::rename(&tmp, path)
 }
 

@@ -122,6 +122,12 @@ impl FactCache {
         &mut self,
         rows: impl IntoIterator<Item = (&'a [u8], &'a str, &'a str, Vec<u8>)>,
     ) -> rusqlite::Result<()> {
+        if let Some(code) = cartograph_core::fault::sqlite_code("facts::cache_put") {
+            return Err(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(code),
+                Some("injected fault".into()),
+            ));
+        }
         let tx = self.conn.transaction()?;
         {
             let mut st = tx.prepare_cached(

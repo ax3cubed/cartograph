@@ -120,6 +120,9 @@ jobs:
       PROPTEST_CASES: ${{ github.event_name == 'pull_request' && '32' || '256' }}
       CARTOGRAPH_KILL_POINTS: ${{ github.event_name == 'pull_request' && '10' || '100' }}
       CARTOGRAPH_KILLS: ${{ github.event_name == 'pull_request' && '10' || '100' }}
+      # HD-08: the chaos test's kill loop (the fault tests need `--features failpoints` and run in the
+      # nightly job: `cargo xtask chaos`).
+      CARTOGRAPH_CHAOS_KILLS: ${{ github.event_name == 'pull_request' && '5' || '25' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Toolchain from rust-toolchain.toml
