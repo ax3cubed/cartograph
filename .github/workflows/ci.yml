@@ -60,7 +60,7 @@ jobs:
           # fixtures/ and the demo data that northwind is generated from feed the Rust goldens (HD-03).
           hit "^(crates/|fixtures/|fuzz/|scripts/egress\.sh$|scripts/fuzz\.sh$|lib/workspace\.ts$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|deny\.toml$|\.gitattributes$)|$ci" && echo rust=true >> "$GITHUB_OUTPUT" || echo rust=false >> "$GITHUB_OUTPUT"
           hit "^(app/|components/|lib/|public/|scripts/|e2e/|playwright\.config\.ts$|crates/cartograph-api/|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$|next\.config\.ts$|postcss\.config\.mjs$|\.node-version$|\.npmrc$)|$ci" && echo web=true >> "$GITHUB_OUTPUT" || echo web=false >> "$GITHUB_OUTPUT"
-          hit "^(Cargo\.lock|bench/Cargo\.lock|pnpm-lock\.yaml|package\.json|deny\.toml|scripts/check-licenses\.mjs)$|$ci" && echo deps=true >> "$GITHUB_OUTPUT" || echo deps=false >> "$GITHUB_OUTPUT"
+          hit "^(Cargo\.lock|bench/Cargo\.lock|fuzz/Cargo\.lock|pnpm-lock\.yaml|package\.json|deny\.toml|scripts/check-licenses\.mjs)$|$ci" && echo deps=true >> "$GITHUB_OUTPUT" || echo deps=false >> "$GITHUB_OUTPUT"
           hit "^bench/|$ci" && echo bench=true >> "$GITHUB_OUTPUT" || echo bench=false >> "$GITHUB_OUTPUT"
           if [ "$full" = true ]; then
             echo 'os=["ubuntu-latest","macos-latest","windows-latest"]' >> "$GITHUB_OUTPUT"
@@ -325,6 +325,9 @@ jobs:
       # GPL, AGPL, PolyForm and every licence not on the allow list fail; so do git2 and forceatlas2.
       - run: cargo deny --locked check
       - run: cargo audit --deny warnings
+      # The fuzz harness is its own workspace (HD-07): same rules, its own lockfile.
+      - run: cargo deny --manifest-path fuzz/Cargo.toml --locked check
+      - run: cargo audit --deny warnings --file fuzz/Cargo.lock
       - run: pnpm audit --prod
       - run: node scripts/check-licenses.mjs
       # Two CycloneDX files: the binary's crates and the app's npm packages. Merging them into one
