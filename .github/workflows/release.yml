@@ -15,6 +15,13 @@ name: Release (dry run)
 # `environment: release`. Nothing else in this file changes.
 on:
   workflow_dispatch:
+    inputs:
+      sign:
+        # Attestations and keyless cosign write public Sigstore/Rekor entries. Off for plain dry
+        # runs, so nothing public is recorded before the product name is settled.
+        description: Attest and cosign-sign the archives (writes public transparency-log entries)
+        type: boolean
+        default: false
   pull_request:
     paths:
       - dist-workspace.toml
@@ -177,12 +184,15 @@ jobs:
         run: sha256sum -c ./*.sha256
       # Build provenance for every archive (HD-13). Verify with:
       #   gh attestation verify <archive> --repo ax3cubed/cartograph
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - if: inputs.sign
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*.tar.gz
       # Keyless cosign: the signing identity is this workflow, so there is no key to store.
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - if: inputs.sign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign the archives with cosign
+        if: inputs.sign
         working-directory: dist
         run: |
           for f in *.tar.gz; do
