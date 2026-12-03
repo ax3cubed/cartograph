@@ -560,6 +560,38 @@ fn entry(stdio: bool) -> Value {
     }
 }
 
+/// The fuzz target `config_edit`'s entry point (HD-07, SRV-31): every file format the installer
+/// edits, given `old` as the user's file. An install must not differ the second time (it is
+/// idempotent) and a remove must not panic. Not a stable API.
+#[doc(hidden)]
+pub fn fuzz_edit(old: &str) {
+    for format in [
+        Format::Json {
+            parent: "mcpServers",
+            stdio: false,
+        },
+        Format::Json {
+            parent: "servers",
+            stdio: true,
+        },
+        Format::Toml,
+        Format::Block,
+        Format::Rule,
+    ] {
+        let _ = edit(format, Some(old), false);
+        let Ok(Some(new)) = edit(format, Some(old), true) else {
+            continue;
+        };
+        let again = edit(format, Some(&new), true);
+        assert_eq!(
+            again.as_ref().map(|a| a.as_deref()),
+            Ok(Some(new.as_str())),
+            "{format:?}"
+        );
+        let _ = edit(format, Some(&new), false);
+    }
+}
+
 /// The file's new text after an install (`true`) or a structural remove. `None` is no file.
 fn edit(format: Format, old: Option<&str>, install: bool) -> Result<Option<String>, String> {
     match (format, install) {

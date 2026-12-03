@@ -1,0 +1,4 @@
+POST /mcp
+
+
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"cartograph_find","arguments":{"query":"invoice","limit":5}}}

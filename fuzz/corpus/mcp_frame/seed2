@@ -1,0 +1,4 @@
+POST /mcp
+
+
+{"jsonrpc":"2.0","method":"notifications/initialized"}

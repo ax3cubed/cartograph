@@ -1,0 +1,4 @@
+[Section]
+^[Optional]
+/src/**/*.ts @a @b
+\#hash @c

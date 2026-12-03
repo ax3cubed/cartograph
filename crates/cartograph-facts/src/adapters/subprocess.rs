@@ -505,6 +505,26 @@ fn parse_line(line: &[u8], id: u64, blob: &str, path: &str, lines: u64) -> Resul
     Ok(Parsed::Fact(fact))
 }
 
+/// The fuzz target `ndjson_fact`'s entry point (HD-07, SRV-31, H4): `data` as an adapter's stdout,
+/// read by the real line reader and checked line by line as a reply to one request, stopping where
+/// `Proc::extract` stops. The number of facts it accepted. Not a stable API.
+#[doc(hidden)]
+pub fn fuzz_ndjson(data: &[u8]) -> usize {
+    let (tx, rx) = sync_channel(64);
+    let owned = data.to_vec();
+    let reader = std::thread::spawn(move || read_lines(std::io::Cursor::new(owned), tx));
+    let mut facts = 0;
+    for line in rx {
+        let Ok(line) = line else { break };
+        match parse_line(&line, 1, "b", "p", 100) {
+            Ok(Parsed::Fact(_)) => facts += 1,
+            Ok(Parsed::Done) | Err(_) => break,
+        }
+    }
+    let _ = reader.join();
+    facts
+}
+
 /// The adapters allowed to run in a workspace, and what was left out and why.
 #[derive(Debug, Clone, Default)]
 pub struct SubSet {

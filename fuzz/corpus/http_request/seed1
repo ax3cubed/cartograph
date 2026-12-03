@@ -1,0 +1,2 @@
+GET /api/v1/w/abc/search?q=invoice&limit=5&cursor=o10
+Sec-Fetch-Site: same-origin

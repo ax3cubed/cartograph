@@ -1,0 +1,2 @@
+get
+^/api/(v[0-9]+)/health$

@@ -17,6 +17,8 @@ pub mod agents;
 pub mod ai;
 pub mod ask;
 mod corrections;
+#[doc(hidden)]
+pub mod fuzzing;
 mod guard;
 mod impact;
 mod live;
@@ -42,6 +44,36 @@ use serde::{Deserialize, Serialize};
 /// A registered workspace as sync and the freshness check see it (registry plus manifest); the
 /// CLI's `status` uses the same lookup.
 pub use sync::{manifest_path, workspace, workspace_checked, workspace_ids};
+
+/// Every path the router registers, read from the built router itself (axum lists them in its
+/// `Debug` output) so the security suite (SRV-31) covers a route the day it is added. Path
+/// parameters keep their `{name}` form. Not a stable API.
+#[doc(hidden)]
+pub fn route_paths() -> Vec<String> {
+    let info = ServerInfo {
+        pid: 0,
+        host: std::net::Ipv4Addr::LOCALHOST.into(),
+        port: 1,
+        token: String::new(),
+        version: String::new(),
+    };
+    let app = Arc::new(routes::App::new(PathBuf::from("."), None, &info));
+    let dump = format!("{:?}", routes::router(app));
+    let (_, paths) = dump
+        .split_once("paths: {")
+        .expect("the router's Debug lists paths");
+    // The list ends at the Node's own closing brace; a `{ws}` in a path is followed by a quote.
+    let paths = paths.split_once("} }").expect("paths end").0;
+    let mut out: Vec<String> = paths
+        .split("RouteId(")
+        .skip(1)
+        .filter_map(|e| e.split_once("): \""))
+        .filter_map(|(_, rest)| rest.split_once('"').map(|(p, _)| p.to_owned()))
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
 
 /// What `cartograph open` passes in.
 #[derive(Debug, Clone)]
