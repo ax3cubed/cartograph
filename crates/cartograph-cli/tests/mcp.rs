@@ -133,3 +133,59 @@ fn the_stdio_server_lists_eight_tools_and_tool_prints_what_it_returns() {
     let v: Value = serde_json::from_slice(&listed.stdout).unwrap();
     assert_eq!(v["tools"].as_array().unwrap().len(), 8);
 }
+
+#[test]
+fn mcp_token_is_stable_rotates_and_http_serves_only_with_it() {
+    use std::io::Read;
+    let d = tempfile::tempdir().unwrap();
+    let home = d.path().join("home");
+    let run = |args: &[&str]| {
+        let o = cartograph(&home, d.path()).args(args).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        String::from_utf8(o.stdout).unwrap().trim().to_owned()
+    };
+    let t = run(&["mcp", "token"]);
+    assert_eq!(t.len(), 64);
+    assert_eq!(run(&["mcp", "token"]), t);
+    let new = run(&["mcp", "token", "--rotate"]);
+    assert_ne!(new, t);
+    assert_eq!(run(&["mcp", "token"]), new);
+
+    let mut child = cartograph(&home, d.path())
+        .args(["mcp", "--http"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut first = String::new();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut first)
+        .unwrap();
+    assert!(!first.contains(&new), "the token is never printed on start");
+    let url = first.trim().strip_prefix("MCP on ").unwrap().to_owned();
+    let port: u16 = url
+        .trim_start_matches("http://127.0.0.1:")
+        .trim_end_matches("/mcp")
+        .parse()
+        .unwrap();
+    let ask = |auth: &str| {
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let body = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+        write!(
+            s,
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\n{auth}Connection: close\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        let mut out = String::new();
+        s.read_to_string(&mut out).unwrap();
+        out
+    };
+    assert!(ask("").starts_with("HTTP/1.1 401"));
+    // ping needs a session; a valid token gets past the guard and is told so.
+    assert!(ask(&format!("Authorization: Bearer {new}\r\n")).starts_with("HTTP/1.1 400"));
+    let info = std::fs::read_to_string(home.join("mcp.json")).unwrap();
+    assert!(info.contains(&port.to_string()) && !info.contains(&new));
+    child.kill().unwrap();
+    child.wait().unwrap();
+}

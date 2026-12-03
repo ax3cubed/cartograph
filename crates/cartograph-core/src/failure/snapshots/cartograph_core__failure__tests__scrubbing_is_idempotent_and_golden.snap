@@ -1,0 +1,5 @@
+---
+source: crates/cartograph-core/src/failure/tests.rs
+expression: once
+---
+open <repo-1>/<depth-2>.ts and <path>/<depth-4>.py: bad object <oid>

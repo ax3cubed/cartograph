@@ -17,6 +17,7 @@ import Inspector from "./ask/Inspector";
 import { TurnView, type Nav } from "./ask/Message";
 import ModeSwitch, { useMoveAsk } from "./ask/ModeSwitch";
 import { activeThread, askStore, focusComposer, resume, run, stop, useAsk, type Thread } from "./ask/store";
+import { useAction } from "./shell/keymap";
 import "./ask/ask.css";
 
 const TIER_OF: Record<ThinkingEffort, number> = { none: 0, low: 0, medium: 1, high: 2, max: 4 };
@@ -116,6 +117,9 @@ export default function Ask({ t, answer, onAnswer, onOpen, onCitation, context, 
   const handed = initialQuestion?.trim() && initialQuestion !== appliedQuestion ? initialQuestion : undefined;
 
   useEffect(() => setAi(loadAi()), []);
+  // FE-22: Stop an answer, and open the retrieval inspector on the newest answer, from the keymap
+  useAction("stop", () => stop());
+  useAction("inspector", () => { const last = turns[turns.length - 1]; if (last) setInspecting(last.a); });
   // AI-10: the binary holds the choice, and keys from the old browser entry move there on first load.
   useEffect(() => {
     if (!live) return;

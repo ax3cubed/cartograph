@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
-import { ChevronDown, FolderPlus, FileDown, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ChevronDown, FolderPlus, FileDown, Link2, X } from "lucide-react";
+import { parseLink, serialise } from "@/lib/viewState";
+import { usePath } from "./usePath";
 import { getCurrentWorkspace, getWorkspaces } from "@/lib/source";
 import { usePopover } from "./usePopover";
 import { toast } from "./toast";
@@ -24,6 +27,11 @@ export default function WorkspaceSwitcher() {
   const { open, setOpen, ref } = usePopover();
   const [recents, setRecents] = useState<Recent[]>([]);
   const menu = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+  const path = usePath();
+  const [linking, setLinking] = useState(false);
+  const [pasted, setPasted] = useState("");
+  const [linkErr, setLinkErr] = useState("");
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => { setRecents(load()); }, []);
   useEffect(() => { if (open) menu.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus(); }, [open]);
@@ -35,6 +43,19 @@ export default function WorkspaceSwitcher() {
     if (to >= 0) { e.preventDefault(); items[to].focus(); }
   };
   const drop = (r: Recent) => { const next = recents.filter((x) => x.file !== r.file); setRecents(next); save(next); };
+  /** FE-17: a pasted cartograph:// link. The workspace is found by name in the registry; the rest is a view state read against the schema. */
+  const openLink = () => {
+    const l = parseLink(pasted);
+    if (!l) { setLinkErr("That isn't a Cartograph link. A link starts with cartograph:// and the workspace name."); return; }
+    const w = reg.data?.find((x) => x.name === l.workspace);
+    if (!w) { setLinkErr(`This machine has no workspace named ${l.workspace}. Add it with that name, then open the link again.`); return; }
+    pickWorkspace(w.id);
+    const hash = serialise(l.state);
+    // the router's pushState fires no hashchange, so on the map's own route the hash is set directly
+    if (path === l.route) location.hash = hash; else router.push(`${l.route}#${hash}`);
+    setLinking(false); setPasted(""); setLinkErr(""); setOpen(false);
+    toast(`Opened the link in ${w.name}`);
+  };
   const picked = (f?: File) => {
     if (!f) return;
     setOpen(false);
@@ -64,6 +85,17 @@ export default function WorkspaceSwitcher() {
               </button>
             ))}
             <Link href="/welcome/add" role="menuitem" className="sh-wsm-act" onClick={() => { rememberOrigin(); setOpen(false); }}><FolderPlus size={17} aria-hidden />Add workspace…</Link>
+            <button type="button" role="menuitem" className="sh-wsm-act" aria-expanded={linking} onClick={() => setLinking(!linking)}><Link2 size={17} aria-hidden />Open link…</button>
+            {linking && (
+              <form className="sh-wsm-link" onSubmit={(e) => { e.preventDefault(); openLink(); }}>
+                <label><span>Paste a link</span>
+                  <input type="text" value={pasted} autoFocus spellCheck={false} autoComplete="off" placeholder="cartograph://northwind/#v=1…" aria-describedby={linkErr ? "sh-wsm-link-err" : undefined} aria-invalid={linkErr ? "true" : undefined}
+                    onChange={(e) => { setPasted(e.target.value); setLinkErr(""); }} onKeyDown={(e) => { if (e.key !== "Escape") e.stopPropagation(); }} />
+                </label>
+                <button type="submit" className="btn" disabled={!pasted.trim()}>Open</button>
+                {linkErr && <p id="sh-wsm-link-err" className="sh-pop-note" role="alert">{linkErr}</p>}
+              </form>
+            )}
           </> : <>
           <span className="sh-k">Recent indexes</span>
           {recents.length === 0 && <p className="sh-pop-note">None yet. Indexes you open will be listed here.</p>}

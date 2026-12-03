@@ -16,6 +16,7 @@ mod init;
 mod link;
 mod mcp;
 mod output;
+mod report;
 mod schedule;
 mod scip;
 mod status;
@@ -26,7 +27,7 @@ mod verify;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode as ProcessExit;
 
-use cartograph_core::{ExitCode, Report, logging, paths};
+use cartograph_core::{ExitCode, Report, failure, logging, paths};
 use cartograph_facts::FactCache;
 use cartograph_facts::cache::create_private_dir;
 use clap::{Args, FromArgMatches, Parser, Subcommand, ValueEnum};
@@ -92,6 +93,16 @@ impl Dir {
             .or(self.dir_flag)
             .unwrap_or_else(|| PathBuf::from("."))
     }
+}
+
+#[derive(Subcommand)]
+enum McpAction {
+    /// Print the token --http clients send as a bearer token (made on first use).
+    Token {
+        /// Replace the token; clients using the old one are refused from the next request.
+        #[arg(long)]
+        rotate: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -286,13 +297,18 @@ enum Command {
         #[command(flatten)]
         dir: Dir,
     },
-    /// Run the MCP server over stdio.
+    /// Run the MCP server over stdio, or over loopback HTTP with --http.
     Mcp {
+        #[command(subcommand)]
+        action: Option<McpAction>,
         #[command(flatten)]
         dir: Dir,
-        /// Listen on loopback HTTP instead, with Host, Origin and token checks.
+        /// Listen on 127.0.0.1 only, with Host, Origin and bearer-token checks (opt-in).
         #[arg(long)]
         http: bool,
+        /// The port for --http [default: a random free port, written to mcp.json].
+        #[arg(long, requires = "http", value_name = "N")]
+        port: Option<u16>,
         /// List the tools and exit.
         #[arg(long)]
         list: bool,
@@ -466,14 +482,41 @@ fn main() -> ProcessExit {
     let name = matches.subcommand_name().unwrap_or_default().to_owned();
     let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     let out = Out::new(cli.global.json, cli.global.quiet, cli.global.no_color);
+    // SRV-25: a panic or a failed command leaves a record for `cartograph report`.
+    failure::install_panic_hook();
+    failure::begin(&name, &report_roots());
     let code = match run(cli, &out, &name) {
         Ok(()) => ExitCode::Ok,
         Err(report) => {
+            if name != "report"
+                && report.exit_code == ExitCode::Error
+                && let Ok(data) = paths::data_dir()
+            {
+                let _ = failure::record_error(&data, &[report.what.clone(), report.why.clone()]);
+            }
             out.error(&report);
             report.exit_code
         }
     };
     ProcessExit::from(code as u8)
+}
+
+/// The folders named on the command line, then the current one: `<repo-1>`, `<repo-2>` in a report.
+fn report_roots() -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = std::env::args_os()
+        .skip(1)
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
+        .filter_map(|p| p.canonicalize().ok())
+        .collect();
+    roots.extend(std::env::current_dir().ok());
+    let mut seen = Vec::new();
+    roots.retain(|r| {
+        let new = !seen.contains(r);
+        seen.push(r.clone());
+        new
+    });
+    roots
 }
 
 fn run(cli: Cli, out: &Out, name: &str) -> Result<(), Report> {
@@ -568,14 +611,25 @@ fn run(cli: Cli, out: &Out, name: &str) -> Result<(), Report> {
         Command::Hooks { action, dir } => hooks::run(out, &named(&g, dir.or_cwd()), action)?,
         Command::Schedule { action } => schedule::run(out, action)?,
         Command::Mcp {
+            action: Some(McpAction::Token { rotate }),
+            ..
+        } => mcp::token(out, rotate)?,
+        Command::Mcp {
             list: true,
             http: false,
             ..
         } => mcp::list(out),
         Command::Mcp {
             dir,
+            http: true,
+            port,
+            ..
+        } => mcp::serve_http(&dir.or_cwd(), port, g.verbose)?,
+        Command::Mcp {
+            dir,
             http: false,
             list: false,
+            ..
         } => mcp::serve(&dir.or_cwd(), g.verbose)?,
         Command::Tool {
             name,
@@ -678,6 +732,7 @@ fn run(cli: Cli, out: &Out, name: &str) -> Result<(), Report> {
         Command::Summarize { files, dir } => summarize::run(out, &named(&g, dir.or_cwd()), files)?,
         Command::Ai(c) => ai::run(out, c)?,
         Command::Doctor { dir, fix } => doctor::run(out, &named(&g, dir.or_cwd()), fix)?,
+        Command::Report { .. } => report::run(out)?,
         _ => return Err(not_built(name)),
     }
     Ok(())

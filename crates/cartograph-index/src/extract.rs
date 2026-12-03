@@ -45,6 +45,8 @@ pub fn extract(
         blobs: todo.len(),
         ..Default::default()
     };
+    cartograph_core::failure::note_step("extract");
+    cartograph_core::failure::note_count("blobs", todo.len());
     for chunk in todo.chunks(1000) {
         let mut miss = Vec::new();
         for &(oid, kind) in chunk {
@@ -68,7 +70,12 @@ pub fn extract(
                             Err(GitError::TooLarge { .. }) => {
                                 BlobFacts::Skipped(SkipReason::TooLarge)
                             }
-                            Err(e) => return Err(e),
+                            Err(e) => {
+                                // For `cartograph report`: which extractor was reading.
+                                let x = extractor_of(kind);
+                                cartograph_core::failure::note_extractor(x.name(), x.version());
+                                return Err(e);
+                            }
                         };
                         Ok((oid, kind, facts))
                     },

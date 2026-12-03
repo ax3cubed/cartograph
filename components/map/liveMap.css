@@ -111,3 +111,6 @@
 .lm-more[open] > summary { margin-bottom: 8px; }
 .lm-time > .timeline { grid-area: auto; }
 .lm-over { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; max-width: none; z-index: 1; pointer-events: none; }
+.lm-shares { display: inline-flex; align-items: center; gap: 6px; }
+.lm-share { display: inline-flex; align-items: center; gap: 6px; }
+.lm-share[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }

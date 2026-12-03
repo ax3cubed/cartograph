@@ -5,7 +5,7 @@ use std::io::Read;
 use std::path::Path;
 
 use cartograph_core::{ExitCode, Report, logging};
-use cartograph_server::mcp::{Tools, registry, registry_summary, stdio};
+use cartograph_server::mcp::{Tools, http, registry, registry_summary, stdio};
 use serde_json::{Value, json};
 
 use crate::output::Out;
@@ -26,6 +26,43 @@ pub fn serve(dir: &Path, verbose: u8) -> Result<(), Report> {
         action: "check the log in the data folder's logs/".into(),
         exit_code: ExitCode::Error,
     })
+}
+
+/// `cartograph mcp --http`: Streamable HTTP on 127.0.0.1 (SRV-20). The URL goes to stdout; the
+/// token never does (`cartograph mcp token` prints it on request). Logs go to `logs/`.
+pub fn serve_http(dir: &Path, port: Option<u16>, verbose: u8) -> Result<(), Report> {
+    let data = data_dir()?;
+    let _guard = logging::init(&data.join("logs"), verbose).ok();
+    let stop = |e: std::io::Error| Report {
+        what: "the MCP HTTP server stopped".into(),
+        why: e.to_string(),
+        action: "leave --port out to use any free port, and check the data folder's permissions"
+            .into(),
+        exit_code: ExitCode::Error,
+    };
+    http::serve(
+        Tools::new(data.clone(), dir.to_owned()),
+        &data,
+        port,
+        |url| {
+            println!("MCP on {url}");
+            println!("send `Authorization: Bearer <token>`; `cartograph mcp token` prints it");
+        },
+    )
+    .map_err(stop)
+}
+
+/// `cartograph mcp token [--rotate]`: the bearer token in `mcp.token`, made on first use.
+pub fn token(out: &Out, rotate: bool) -> Result<(), Report> {
+    let data = data_dir()?;
+    let t = http::token(&data, rotate).map_err(|e| Report {
+        what: "can't read or write mcp.token".into(),
+        why: e.to_string(),
+        action: "check the data folder's permissions".into(),
+        exit_code: ExitCode::Error,
+    })?;
+    out.print(&t, json!({"token": t}));
+    Ok(())
 }
 
 /// `cartograph mcp --list`: the registry.

@@ -307,7 +307,7 @@ fn base64url(bytes: &[u8]) -> String {
 /// Writes `name` in `dir` as 0600 through a temporary file and a rename. The folder is created
 /// 0700 when missing.
 // ponytail: Windows relies on the profile folder's ACL until SRV-26 sets one.
-fn write_private(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_private(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
     let mut b = std::fs::DirBuilder::new();
     b.recursive(true);
     #[cfg(unix)]
@@ -319,10 +319,33 @@ fn write_private(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
     let mut f = o.open(&tmp)?;
+    // Before any secret is written: only the current user (and no inherited entries) may read it.
+    #[cfg(windows)]
+    restrict_to_user(&tmp)?;
     f.write_all(bytes)?;
     f.sync_all()?;
     drop(f);
     std::fs::rename(&tmp, dir.join(name))
+}
+
+/// Windows: `icacls` drops inherited entries and grants the current user alone. Untested on
+/// Windows CI so far; it fails closed (the file is not used if the ACL can't be set).
+#[cfg(windows)]
+fn restrict_to_user(path: &Path) -> std::io::Result<()> {
+    let user = std::env::var("USERNAME").map_err(std::io::Error::other)?;
+    let ok = std::process::Command::new("icacls")
+        .arg(path)
+        .args(["/inheritance:r", "/grant:r"])
+        .arg(format!("{user}:F"))
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()?
+        .success();
+    if ok {
+        Ok(())
+    } else {
+        Err(std::io::Error::other("icacls could not restrict the file"))
+    }
 }
 
 #[cfg(test)]

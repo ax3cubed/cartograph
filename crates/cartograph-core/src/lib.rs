@@ -2,6 +2,7 @@
 //! and logging.
 
 pub mod error;
+pub mod failure;
 pub mod ids;
 pub mod logging;
 pub mod paths;

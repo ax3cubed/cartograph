@@ -65,6 +65,8 @@ Dark is the default and lives on bare `:root` in `app/globals.css`. `:root[data-
 | `--edge` | Map links and spokes | `#9aa3b8` | `#7d869b` |
 | `--shadow-1` to `--shadow-4` | Raised, row, popover, dialog | black at .35 to .6 | ink at .12 to .2 |
 
+Motion and shape: `--ease` (the one easing curve, exponential ease-out) and `--r` (14px, the older name for `--radius-lg`). Domain hues: `--hue-1` to `--hue-6` (gold, teal, rose, violet, steel blue, amber) and `--steel` for everything past six; `data-hues="safe"` swaps in an Okabe-Ito based set under the same names.
+
 Also tokens: `--seg`, `--seg-on`, `--bar`, `--tick`, `--tick-major`, `--chart`, `--chart-line`, `--hair`, `--scrim`, `--on-node`, `--node-mix`, `--stroke-keep`, `--demo-hue`. `--slab2` and `--accent-ink` are aliases of `--slab-hi` and `--on-accent`.
 
 Other `data-*` modes (board S07), all set on `<html>`:
@@ -105,7 +107,7 @@ State chips share one vocabulary across header, panel and Ask: `Demo data` (demo
 ## App shell (decision I9)
 
 - **Header** (60px): brand, workspace switcher with a `Demo data` chip, view tabs, search (`Cmd+K`), index status chip, pins slot, Ask, activity bell with unread count, settings. Components: `components/shell/AppShell.tsx`.
-- **Header tabs:** Map, Entrypoints, Contracts, Concepts, Coverage, Impact. Real links to `/`, `/entrypoints`, `/contracts`, `/concepts`, `/coverage`, `/impact`. The current tab has `aria-current="page"`, `--text` colour, weight 600 and a 2px `--accent` underline; the others are `--muted`. Map modes (Network, Adaptive, Ontology) live inside the Map view, not in the tabs. Ask is not a tab: its one header entry is the Ask button beside notifications, which opens the chat in its current mode and is marked current on `/ask`.
+- **Header tabs:** Map, Entrypoints, Contracts, Concepts, Coverage, Impact, Rules. Real links to `/`, `/entrypoints`, `/contracts`, `/concepts`, `/coverage`, `/impact`, `/rules`. The current tab has `aria-current="page"`, `--text` colour, weight 600 and a 2px `--accent` underline; the others are `--muted`. Map modes (Network, Adaptive, Ontology) live inside the Map view, not in the tabs. Ask is not a tab: its one header entry is the Ask button beside notifications, which opens the chat in its current mode and is marked current on `/ask`.
 - **Settings nav:** a fixed 248px left column on `--panel`, with a `Back to the map` link, then three groups with 11px uppercase `--muted` labels. Workspace (named after the workspace): Sources and connections, Repositories, Indexing, Services and domains, Call matching. AI: Models, Use from your editor, Retrieval and privacy. This app: Appearance, Keyboard. Items are 40px high with a 10px radius; the current one has `aria-current="page"`, a `--slab` fill, `--text` colour and weight 600. Routes are `/settings/<section>`. Below 900px the nav becomes a wrapped row above the page.
 - **Empty state pattern:** a centred icon, a title that says what will appear, one sentence on why it isn't there yet, and one action that fills it. Use `components/shell/EmptyState.tsx` and never leave a blank panel.
 - **Prefixes:** shell `.sh-`, sidebar `.sb-`, map `.map-`, timeline `.tl-`, views `.view-`, settings `.set-`, ask `.ask-`. The older unprefixed classes in `globals.css` (`.chip`, `.row`, `.seg`, `.badge`, `.btn` and so on) belong to the map and panel; do not reuse their names.
@@ -123,7 +125,7 @@ One right-hand column holds the Details and Ask tabs. Right side only: free dock
 | Below 640px | Bottom sheet with peek (title and KPIs), half and full heights |
 | Content | Each tab fills the column (`height: 100%`) and scrolls inside; no absolute positioning |
 
-Keys: `]` toggles the sidebar, `[` toggles the rail, `/` opens Ask and focuses the composer, `Esc` in the composer returns focus to the map. Keys are ignored while typing in a field.
+Keys come from the keymap (see Keyboard): `]` toggles the sidebar, `/` opens Ask and focuses the composer, `Esc` in the composer returns focus to the map. Keys are ignored while typing in a field.
 
 - **Details:** sticky node header, then a jump bar (Overview, Connections, Changes, Corrections) over collapsible sections in that order. Inspectors push onto a back stack with a `‹ Back` crumb. Scroll resets on selection change.
 - **Ask** (Cartograph AI, mark `components/brand/AiMark.tsx`, board B1): one chat in three modes sharing one store (`components/ask/store.ts`, `cartograph:ask`): **Sidebar** (this tab), **Floating** (a movable, resizable panel on any route, minimises to a launcher) and **Full page** (`/ask`, laid out like Claire: no sidebar, past chats in a header history menu, a 660px conversation column, the composer as the hero of a new chat). An "Open in" menu switches modes; leaving the sidebar closes it. The composer (`components/ask/Composer.tsx`) is assistant-ui's `ComposerPrimitive` with `@` and `/` suggestions, one focus ring on the container, Enter sends, Shift+Enter breaks a line, Stop replaces Send while streaming. In the sidebar: thread oldest first, "Past questions" folded at the top, composer pinned to the bottom with the model picker, a removable `@name` context chip, suggestion chips only while the thread is empty. A citation selects the node and switches to Details with a `‹ Back to answer` crumb.
@@ -131,6 +133,32 @@ Keys: `]` toggles the sidebar, `[` toggles the rail, `/` opens Ask and focuses t
 ## ViewSplit (views)
 
 Entrypoints, Contracts, Concepts, Coverage and Impact share one layout: a list or table on the left, the selected item's detail on the right, one `<h1>` and a one-line purpose above. Rows are a single tab stop with arrow keys (roving tabindex). Selection lives in the URL hash. Below 900px the detail stacks under the list. A view links to the map as `/#focus=<id>&back=<route>` or `/#trace=<id>&back=<route>`, and the map shows a `‹ Back to <View>` chip.
+
+## Hash schema
+
+View state that must survive a reload lives in the URL hash as `#key=value&key=value` (decision A2). Nothing goes in the query string or in a path. This describes what the code reads today; a typed schema is a separate item (FE-17) and replaces this list when it lands. A bare `#value` is an older link form (`/impact#<sha>`, `/contracts#<spec>`) and is still read.
+
+| Route | Keys | Meaning |
+| --- | --- | --- |
+| `/` (map) | `focus=<node id>` | Select the node once the data is in |
+| | `trace=<node id>` | Select it and trace what it reaches |
+| | `commit=<sha>` | Draw the map at that commit |
+| | `back=<route>` | Show the `‹ Back to <View>` chip that returns to the view |
+| | `renderer=webgl` | Force the WebGL map |
+| | `ask` or `ask=<question>` | Open the floating Ask |
+| `/entrypoints` | `row`, `kind`, `sort`, `q` | Selected row, kind filter, sort order, search text |
+| `/contracts` | `row`, `spec` | Selected operation, selected spec |
+| `/concepts` | `concept` | Selected concept |
+| `/coverage` | `row` | Selected gap |
+| `/impact` | `sha`, `row` | Commit, selected link |
+| `/rules` | `rule` | Selected rule |
+| any view | `empty`, `indexing` (bare) | Force the empty or the building-index state |
+
+Views write with `replaceState`, so selecting a row never adds a history entry. Unknown keys are ignored.
+
+## Keyboard (decision S08)
+
+Every shortcut is a row of `DEFAULT_SHORTCUTS` in `lib/settings.ts`. One dispatcher (`components/shell/Shortcuts.tsx`) reads the keymap, with the person's changes from Settings, Keyboard (`cartograph:keys`), and turns each key event into an action that the part of the app it belongs to listens for (`useAction` in `components/shell/keymap.ts`). Rebinding in Settings takes effect at once, on every route. A shortcut never fires while focus is in an `input`, `textarea`, `select` or a contenteditable, or while a dialog is open. `?` opens the list, built from the live keymap. Rows marked as a set (arrows, 1 2 3, + −) are listed but not rebound one by one.
 
 ## Saving settings
 

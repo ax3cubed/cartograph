@@ -11,6 +11,7 @@
 //! paths are cut to 200 characters and stripped of control characters. No tool runs code or uses
 //! the network, and `sync` acts only on the workspace the registry names.
 
+pub mod http;
 pub mod stdio;
 
 use std::collections::HashMap;

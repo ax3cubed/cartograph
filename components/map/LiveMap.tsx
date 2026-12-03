@@ -12,9 +12,14 @@ import { fmtDate, fmtNum } from "@/lib/date";
 import AppShell, { ASK_EVENT, VIEW_TABS } from "../shell/AppShell";
 import AddedHint from "../shell/AddedHint";
 import { askStore, focusComposer } from "../ask/store";
+import { actionOf, useAction } from "../shell/keymap";
 import EmptyState from "../shell/EmptyState";
 import Timeline, { DAY, type Tick } from "../timeline/Timeline";
 import { nearest } from "../timeline/bins";
+import { toast } from "../shell/toast";
+import { parse, safeBack, toLink, type ViewState } from "@/lib/viewState";
+import ShareBar from "./ShareBar";
+import { download, fileName, MAX_SVG_ELEMENTS, pngFromSvg, svgElements, svgFile, type GLExport } from "./share";
 import TableView from "./TableView";
 import CorrectionList from "./CorrectionList";
 import Details from "./Details";
@@ -128,6 +133,8 @@ function LiveMap() {
   const [back, setBack] = useState<string | null>(null);
   const [trace, setTrace] = useState<{ id: string; nodes: Set<string>; links: Set<string> } | null>(null);
   const [focusTick, setFocusTick] = useState(0);
+  const glExport = useMemo<GLExport>(() => ({}), []);
+  const [flyLevel, setFlyLevel] = useState<{ level: Level; n: number }>({ level: "service", n: 0 });
 
   // a workspace past the SVG map's size starts fetching the WebGL map before its data arrives
   useEffect(() => { if ((current?.files ?? 0) > MAX_DRAWN / 2) void import("./WebGLMap").then((m) => m.loadLibs()); }, [current?.files]);
@@ -174,12 +181,22 @@ function LiveMap() {
     const read = () => {
       const p = readHash();
       if (p.get("renderer") === "webgl") setForceGL(true);
-      setBack(p.get("back"));
-      const c = p.get("commit");
-      if (c) { setSha(c); setKnob(c); }
-      const f = p.get("focus") ?? p.get("trace");
+      // FE-17: the hash is read against the schema (lib/viewState.ts); a link is another person's input
+      const v = parse(location.hash);
+      setBack(safeBack(v.back));
+      if (p.has("v")) {
+        // a share link is the whole view: what it doesn't name goes back to its default
+        setDay(""); setKnob(null); setSha(""); setCmp(null); setSide(false); setMode("map"); setFilter(""); setTrace(null); setSelKey(null);
+      }
+      if (v.t) { setDay(v.t); setKnob(null); setSha(""); }
+      if (v.commit) { setSha(v.commit); setKnob(v.commit); }
+      if (v.cmp) setCmp(v.cmp);
+      if (v.view) { setMode(v.view === "table" ? "table" : "map"); setSide(v.view === "side"); }
+      if (v.q !== undefined) setFilter(v.q);
+      if (v.lod) { setGlLevel(v.lod); setFlyLevel((f) => ({ level: v.lod!, n: f.n + 1 })); }
+      const f = v.focus ?? v.trace;
       if (f) pendingFocus.current = f;
-      if (p.get("trace")) void traceFrom(p.get("trace")!);
+      if (v.trace) void traceFrom(v.trace);
       setFocusTick((k) => k + 1);
     };
     // Ask on the map (#ask, #ask=<question>, the header's Ask): the floating chat
@@ -193,6 +210,15 @@ function LiveMap() {
     // traceFrom reads the workspace when it runs
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // a commit from the hash is looked up in the index's own list: a short sha becomes the full one, an unknown one is dropped
+  useEffect(() => {
+    if (!sha || !commitList || bySha.has(sha)) return;
+    const hit = sha.length >= 7 ? commits.filter((c) => c.sha.startsWith(sha)) : [];
+    if (hit.length === 1) { setSha(hit[0].sha); setKnob(hit[0].sha); return; }
+    setSha(""); setKnob(null);
+    toast("That link names a commit this index doesn't have, so the map shows now.");
+  }, [sha, commitList, bySha, commits]);
 
   // ---------- what is drawn ----------
   const size = s ? s.nodes.id.length + s.links.from.length : 0;
@@ -293,19 +319,23 @@ function LiveMap() {
     const f = pendingFocus.current;
     if (!f || !s || !structure) return;
     pendingFocus.current = null;
+    // an id from a link is a name to look up: one the index doesn't have is dropped, never followed
+    if (!s.nodes.id.includes(f) && !holderSvc.has(f)) { toast("That link names something this index doesn't have at this date, so it was left out."); return; }
     selectId(f);
     // selectId reads the current slice and structure
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s, structure, focusTick]);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      const inPanel = panel.current?.contains(document.activeElement);
-      setSelKey(null);
-      if (inPanel) back$.current?.focus();
-    };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
+  // FE-22: these keys come from <Shortcuts>, so the keymap in Settings rules them
+  useAction("back", () => {
+    const inPanel = panel.current?.contains(document.activeElement);
+    setSelKey(null);
+    if (inPanel) back$.current?.focus();
+  });
+  useAction("now", () => { setDay(""); setKnob(null); setSha(""); });
+  useAction("modes", (h) => { if (h.key === "1") setMode("map"); else if (h.key === "2") setMode("table"); });
+  useAction("zoom", (h) => {
+    // the SVG camera; the WebGL map and the table have their own
+    setView((v) => { const b = v ?? L?.box; if (!b) return v; const k = h.key === "+" ? 0.8 : 1.25; const cx = b.x + b.w / 2, cy = b.y + b.h / 2; return { x: cx - (b.w * k) / 2, y: cy - (b.h * k) / 2, w: b.w * k, h: b.h * k }; });
   });
   const open = (i: number, from: HTMLElement) => { select(i); back$.current = from; requestAnimationFrame(() => panel.current?.focus()); };
 
@@ -398,6 +428,42 @@ function LiveMap() {
     );
   };
 
+  // ---------- FE-17: the link and the exports ----------
+  const shareState: ViewState = {
+    t: day || undefined, commit: sha || undefined, lod: gl ? glLevel : undefined, focus: sel?.id, trace: trace?.id,
+    cmp: cmp ? { a: Math.round(cmp.a), b: Math.round(cmp.b) } : undefined,
+    view: mode === "table" ? "table" : side && cmp ? "side" : undefined, q: filter.trim() || undefined,
+  };
+  const link = toLink(current?.name ?? "", "/", shareState);
+  const paneReason = mode !== "map" || lost ? "Switch to the map to export it." : side && cmp ? "Export one pane at a time: pick Overlay first." : null;
+  // the SVG map draws one element per file and link, and three per folder
+  const drawnEls = !gl && L && s ? vis.nodes.length + vis.links.length + 3 * L.centres.size + 4 : size;
+  const pngReason = paneReason ?? (gl && !glLevels ? "The map is still loading." : !gl && !s ? "The map is still loading." : null);
+  const svgReason = paneReason ?? (gl
+    ? (size > MAX_SVG_ELEMENTS ? `This view has ${fmtNum(size)} elements. SVG export stops at ${fmtNum(MAX_SVG_ELEMENTS)}. Export a PNG, or narrow the view.` : "This map is drawn in WebGL, which has no SVG. Export a PNG.")
+    : !s ? "The map is still loading." : drawnEls > MAX_SVG_ELEMENTS ? `This view has ${fmtNum(drawnEls)} elements. SVG export stops at ${fmtNum(MAX_SVG_ELEMENTS)}.` : null);
+  const stamp = day || localDay(new Date(today));
+  const savePng = async () => {
+    let blob: Blob;
+    if (gl) blob = await glExport.png!();
+    else {
+      const el = document.querySelector<SVGSVGElement>("svg.lm-svg")!;
+      const r = el.getBoundingClientRect();
+      blob = await pngFromSvg(svgFile(el), r.width || 1200, r.height || 800);
+    }
+    const name = fileName(current?.name ?? "", "png", stamp);
+    download(blob, name);
+    toast(`Saved ${name}`);
+  };
+  const saveSvg = async () => {
+    const el = document.querySelector<SVGSVGElement>("svg.lm-svg");
+    if (!el) throw new Error("There is no drawn map to save.");
+    if (svgElements(el) > MAX_SVG_ELEMENTS) throw new Error(`The view has more than ${fmtNum(MAX_SVG_ELEMENTS)} elements.`);
+    const name = fileName(current?.name ?? "", "svg", stamp);
+    download(new Blob([svgFile(el)], { type: "image/svg+xml" }), name);
+    toast(`Saved ${name}`);
+  };
+
   const counts = levelSlice ? `${n(levelVis.nodes.length, gl ? NOUN[glLevel].one : "file")} · ${n(levelVis.links.length, gl && glLevel !== "file" ? "link" : "import link")}` : "";
   const earlier = cmp ? fmtDate(Math.min(cmp.a, cmp.b), "dmy") : "", later = cmp ? fmtDate(Math.max(cmp.a, cmp.b), "dmy") : "";
   let body: ReactNode;
@@ -413,7 +479,7 @@ function LiveMap() {
         {!glLevels && <div className="lm-msg lm-over">Loading the map…</div>}
         {(side && cmp ? (["a", "b"] as const) : [null]).map((pane) => (
           <WebGLMap key={pane ?? "one"} levels={pane && glDrawn ? onlySide(glDrawn, pane === "a" ? "earlier" : "later") : glDrawn} L={glL} hue={hueOf} trace={traceSet}
-            sel={sel} onSelect={(x) => setSelKey(x)} onLevel={setGlLevel} focus={focusTick} onLost={setLost} camera={camHolder} />
+            sel={sel} onSelect={(x) => setSelKey(x)} onLevel={setGlLevel} focus={focusTick} onLost={setLost} camera={camHolder} exporter={glExport} flyLevel={flyLevel} />
         ))}
       </div>
     );
@@ -457,6 +523,7 @@ function LiveMap() {
             )}
             {trace && <button type="button" className="lm-chip is-acc" onClick={() => setTrace(null)}>Tracing {nameOf(trace.id).split("/").pop()} · {trace.nodes.size} reached<X size={13} aria-label="Clear trace" /></button>}
             {ws && <CorrectionList ws={ws} />}
+            {ws && <ShareBar link={link} png={{ reason: pngReason, save: savePng }} svg={{ reason: svgReason, save: saveSvg }} />}
             {gl && <span className="lm-chip">{NOUN[glLevel].one[0].toUpperCase() + NOUN[glLevel].one.slice(1)} level</span>}
             <span id="lm-at-note" className="lm-note" aria-live="polite">
               {s && !g.error ? <>{counts}{cmp ? <> · comparing {earlier} with {later}</> : s.at && <> · at commit <code>{s.at.sha.slice(0, 7)}</code></>}</> : null}
@@ -538,7 +605,9 @@ function useWalk(s: GraphSlice | undefined, vis: { nodes: number[] }, deg: { inn
     else if (tree.folders.length) toFolder(tree.folders[0]);
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
-    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    // FE-22: which shortcut this is comes from the keymap, so a rebound Enter, Esc or L works here too
+    const act = actionOf(e.nativeEvent);
+    const step = act?.id === "move" ? (act.key === "→" || act.key === "↓" ? 1 : -1) : 0;
     if (step) {
       e.preventDefault(); cycle.current = null;
       if (here !== null) {
@@ -549,14 +618,14 @@ function useWalk(s: GraphSlice | undefined, vis: { nodes: number[] }, deg: { inn
         const f = tree.folders[Math.max(0, Math.min(tree.folders.length - 1, k + step))];
         if (f) toFolder(f);
       }
-    } else if (e.key === "Enter") {
+    } else if (act?.id === "focus") {
       e.preventDefault();
       const first = folder && here === null ? tree.files.get(folder)?.[0] : undefined;
       if (first !== undefined) toFile(first);
-    } else if (e.key === "Escape" && here !== null) {
+    } else if (act?.id === "back" && here !== null) {
       e.preventDefault(); e.stopPropagation(); cycle.current = null;
       toFolder(topFolder(name(here)));
-    } else if (e.key.toLowerCase() === "l" && !e.metaKey && !e.ctrlKey && !e.altKey && here !== null) {
+    } else if (act?.id === "link" && here !== null) {
       e.preventDefault();
       const c = cycle.current && cycle.current.from !== here && linkedTo(cycle.current.from).includes(here) ? cycle.current : { from: here, k: 0 };
       const all = linkedTo(c.from);
