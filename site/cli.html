@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Every cartograph command and option, as the program prints them.">
+<link rel="icon" href="assets/favicon.svg">
+<title>Cartograph command reference</title>
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+<main class="page">
+
+<header>
+  <div class="top">
+    <a class="brand" href="index.html">Cartograph</a>
+    <nav aria-label="Pages"><a href="get-started.html">Get started</a><a href="cli.html" aria-current="page">Command reference</a><a href="research.html">Research</a></nav>
+  </div>
+  <h1>Command reference</h1>
+  <p class="lede">Every command and option, as <code>--help</code> prints them. This page is generated from the command definitions by <code>cargo xtask docs</code>, and CI fails if it differs from them. For a walk-through, start with <a href="get-started.html">Get started</a>.</p>
+  <nav class="toc" aria-label="Commands">
+<a href="#cartograph">cartograph</a>
+<a href="#cartograph-init">cartograph init</a>
+<a href="#cartograph-sync">cartograph sync</a>
+<a href="#cartograph-status">cartograph status</a>
+<a href="#cartograph-index">cartograph index</a>
+<a href="#cartograph-verify">cartograph verify</a>
+<a href="#cartograph-hooks">cartograph hooks</a>
+<a href="#cartograph-schedule">cartograph schedule</a>
+<a href="#cartograph-open">cartograph open</a>
+<a href="#cartograph-mcp">cartograph mcp</a>
+<a href="#cartograph-mcp-token">cartograph mcp token</a>
+<a href="#cartograph-tool">cartograph tool</a>
+<a href="#cartograph-impact">cartograph impact</a>
+<a href="#cartograph-check">cartograph check</a>
+<a href="#cartograph-ask">cartograph ask</a>
+<a href="#cartograph-summarize">cartograph summarize</a>
+<a href="#cartograph-ai">cartograph ai</a>
+<a href="#cartograph-ai-providers">cartograph ai providers</a>
+<a href="#cartograph-ai-key">cartograph ai key</a>
+<a href="#cartograph-ai-key-set">cartograph ai key set</a>
+<a href="#cartograph-ai-key-rm">cartograph ai key rm</a>
+<a href="#cartograph-ai-test">cartograph ai test</a>
+<a href="#cartograph-agents">cartograph agents</a>
+<a href="#cartograph-doctor">cartograph doctor</a>
+<a href="#cartograph-report">cartograph report</a>
+<a href="#cartograph-clean">cartograph clean</a>
+  </nav>
+</header>
+
+<section id="cartograph">
+<h2><code>cartograph</code></h2>
+<pre><code>A codebase map with history.
+
+Usage: cartograph [OPTIONS] &lt;COMMAND&gt;
+
+Commands:
+  init       Find the workspace, write cartograph.yaml, build the first index
+  sync       Index the commits added since the last run
+  status     Each repo's indexed commit, its HEAD and how far behind it is
+  index      Index one repository's history (temporary single-repo form, IDX-07)
+  verify     Compare fact hashes with another index or the manifest
+  hooks      Install, remove or show the git hooks that sync after each commit
+  schedule   Sync every workspace hourly, or stop doing so
+  open       Serve the app on 127.0.0.1 and open it in the browser
+  mcp        Run the MCP server over stdio, or over loopback HTTP with --http
+  tool       Run one MCP tool and print its JSON result
+  impact     What a branch, a commit range, some paths or your uncommitted changes would affect
+  check      Fail on stale corrections or broken architecture rules
+  ask        Ask the map a question
+  summarize  Have a model write a short description of each service and module (off by default)
+  ai         The model providers Ask can use
+  agents     Write MCP config for the coding agents on this machine
+  doctor     Check the setup and print the command that fixes each problem
+  report     Write a report of the last failure, with paths and code removed. Nothing is sent
+  clean      Delete the cache, or with --all the index too
+  help       Print this message or the help of the given subcommand(s)
+
+Options:
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help
+  -V, --version           Print version
+
+Every command takes [dir], the current folder by default. Exit codes: 0 done, 1 failed, 2 bad arguments or no workspace, 3 `status --check` found a repo behind.</code></pre>
+</section>
+
+<section id="cartograph-init">
+<h2><code>cartograph init</code></h2>
+<pre><code>Find the workspace, write cartograph.yaml, build the first index
+
+Usage: cartograph init [OPTIONS] [DIR]
+
+Arguments:
+  [DIR]  The folder to work on [default: the current folder]
+
+Options:
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+      --no-index          Write the manifest only; don't index
+      --hooks             Also install the git hooks
+  -q, --quiet             Print nothing but errors
+      --agents            Also set up the coding agents found on this machine
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-sync">
+<h2><code>cartograph sync</code></h2>
+<pre><code>Index the commits added since the last run
+
+Usage: cartograph sync [OPTIONS] [DIR]
+
+Arguments:
+  [DIR]  The folder to work on [default: the current folder]
+
+Options:
+      --workspace &lt;FILE&gt;      The .code-workspace file to use instead of finding one
+      --fetch                 Fetch each repo's remote first
+      --json                  Print one JSON object, {"schema":1,…}, on stdout
+  -q, --quiet                 Print nothing but errors
+      --wait                  Wait for a sync that is already running
+      --background            Run in the background and return at once
+      --no-color              No colour, as NO_COLOR does
+      --all-workspaces        Every registered workspace, one after another (what the hourly schedule runs)
+  -y, --yes                   Answer yes to every question; needed for destructive commands without a terminal
+      --unsandboxed-adapters  Run an approved subprocess adapter with no sandbox, on a system that has none
+  -v, --verbose...            More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help                  Print help</code></pre>
+</section>
+
+<section id="cartograph-status">
+<h2><code>cartograph status</code></h2>
+<pre><code>Each repo's indexed commit, its HEAD and how far behind it is
+
+Usage: cartograph status [OPTIONS] [DIR]
+
+Arguments:
+  [DIR]  The folder to work on [default: the current folder]
+
+Options:
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --check             Exit 3 when any repo is behind
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+      --line              One line with counts and fixed words only, for a session-start hook
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+      --unresolved        List every import that didn't resolve, with its file and line
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-index">
+<h2><code>cartograph index</code></h2>
+<pre><code>Index one repository's history (temporary single-repo form, IDX-07)
+
+Usage: cartograph index [OPTIONS] [DIR]
+
+Arguments:
+  [DIR]  The folder to work on [default: the current folder]
+
+Options:
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+      --rebuild           Build the index again from nothing, then rename it into place
+      --out &lt;FILE&gt;        Where to write the index [default: &lt;data&gt;/workspaces/&lt;id&gt;/index.cartograph]
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-verify">
+<h2><code>cartograph verify</code></h2>
+<pre><code>Compare fact hashes with another index or the manifest
+
+Usage: cartograph verify [OPTIONS] [OTHER] [DIR]
+
+Arguments:
+  [OTHER]  The other index
+  [DIR]    The folder to work on [default: the current folder]
+
+Options:
+      --manifest          Compare with the committed manifest instead
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-hooks">
+<h2><code>cartograph hooks</code></h2>
+<pre><code>Install, remove or show the git hooks that sync after each commit
+
+Usage: cartograph hooks [OPTIONS] &lt;ACTION&gt; [DIR]
+
+Arguments:
+  &lt;ACTION&gt;  [possible values: install, remove, status]
+  [DIR]     The folder to work on [default: the current folder]
+
+Options:
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-schedule">
+<h2><code>cartograph schedule</code></h2>
+<pre><code>Sync every workspace hourly, or stop doing so
+
+Usage: cartograph schedule [OPTIONS] &lt;ACTION&gt;
+
+Arguments:
+  &lt;ACTION&gt;  [possible values: hourly, off, status]
+
+Options:
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-open">
+<h2><code>cartograph open</code></h2>
+<pre><code>Serve the app on 127.0.0.1 and open it in the browser
+
+Usage: cartograph open [OPTIONS] [LINK] [DIR]
+
+Arguments:
+  [LINK]  A cartograph:// link to open at
+  [DIR]   The folder to work on [default: the current folder]
+
+Options:
+      --register-scheme    Make cartograph:// links open here (a .desktop file on Linux, HKCU on Windows)
+      --workspace &lt;FILE&gt;   The .code-workspace file to use instead of finding one
+      --json               Print one JSON object, {"schema":1,…}, on stdout
+      --unregister-scheme  Undo --register-scheme
+  -q, --quiet              Print nothing but errors
+      --no-color           No colour, as NO_COLOR does
+  -y, --yes                Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...         More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help               Print help</code></pre>
+</section>
+
+<section id="cartograph-mcp">
+<h2><code>cartograph mcp</code></h2>
+<pre><code>Run the MCP server over stdio, or over loopback HTTP with --http
+
+Usage: cartograph mcp [OPTIONS] [DIR] [COMMAND]
+
+Commands:
+  token  Print the token --http clients send as a bearer token (made on first use)
+  help   Print this message or the help of the given subcommand(s)
+
+Arguments:
+  [DIR]  The folder to work on [default: the current folder]
+
+Options:
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+      --http              Listen on 127.0.0.1 only, with Host, Origin and bearer-token checks (opt-in)
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+      --port &lt;N&gt;          The port for --http [default: a random free port, written to mcp.json]
+      --list              List the tools and exit
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-mcp-token">
+<h2><code>cartograph mcp token</code></h2>
+<pre><code>Print the token --http clients send as a bearer token (made on first use)
+
+Usage: cartograph mcp token [OPTIONS]
+
+Options:
+      --rotate            Replace the token; clients using the old one are refused from the next request
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-tool">
+<h2><code>cartograph tool</code></h2>
+<pre><code>Run one MCP tool and print its JSON result
+
+Usage: cartograph tool [OPTIONS] &lt;NAME&gt; [ARGS] [DIR]
+
+Arguments:
+  &lt;NAME&gt;  The tool's name
+  [ARGS]  The tool's arguments, as JSON [default: read from stdin]
+  [DIR]   The folder to work on [default: the current folder]
+
+Options:
+      --format &lt;FORMAT&gt;   Print the structured JSON, or the Markdown an agent reads [default: json] [possible values: md, json]
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-impact">
+<h2><code>cartograph impact</code></h2>
+<pre><code>What a branch, a commit range, some paths or your uncommitted changes would affect
+
+Usage: cartograph impact [OPTIONS] [ref] [DIR]
+
+Arguments:
+  [ref]  A branch, tag or commit, or a range such as `abc123..`
+  [DIR]  The folder to work on [default: the current folder]
+
+Options:
+      --working-tree      Use the uncommitted changes. Nothing is written to the index
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+      --since &lt;SINCE&gt;     Use what changed after this commit or date on the indexed branch
+      --path &lt;PATH&gt;       Use these files or nodes (repeat the flag for more)
+  -q, --quiet             Print nothing but errors
+      --limit &lt;LIMIT&gt;     Rows per page, 1 to 200 [default: 50]
+      --no-color          No colour, as NO_COLOR does
+      --cursor &lt;CURSOR&gt;   Continue from the cursor a truncated answer printed
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+      --wait              Wait for a sync to finish first
+      --format &lt;FORMAT&gt;   Output format [default: md] [possible values: md, json]
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-check">
+<h2><code>cartograph check</code></h2>
+<pre><code>Fail on stale corrections or broken architecture rules
+
+Usage: cartograph check [OPTIONS] [DIR]
+
+Arguments:
+  [DIR]  The folder to work on [default: the current folder]
+
+Options:
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+      --update-baseline   Write cartograph.baseline.json: accept the rule violations there are now
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-ask">
+<h2><code>cartograph ask</code></h2>
+<pre><code>Ask the map a question
+
+Usage: cartograph ask [OPTIONS] [QUESTION] [DIR]
+
+Arguments:
+  [QUESTION]  The question
+  [DIR]       The folder to work on [default: the current folder]
+
+Options:
+      --at &lt;AT&gt;           Answer as of this date or commit
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --history           Show past questions
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+      --forget            Delete your Ask history
+  -q, --quiet             Print nothing but errors
+      --model &lt;MODEL&gt;     Ask this model. Its key comes from the key store or the environment, never a flag
+      --no-color          No colour, as NO_COLOR does
+      --ultra             Pack more of the map into the question
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+      --no-model          Answer from the graph alone, with no model
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+      --thread &lt;ID&gt;       Continue this thread
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-summarize">
+<h2><code>cartograph summarize</code></h2>
+<pre><code>Have a model write a short description of each service and module (off by default)
+
+Usage: cartograph summarize [OPTIONS] [DIR]
+
+Arguments:
+  [DIR]  The folder to work on [default: the current folder]
+
+Options:
+      --files             Also write one for every file
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-ai">
+<h2><code>cartograph ai</code></h2>
+<pre><code>The model providers Ask can use
+
+Usage: cartograph ai [OPTIONS] &lt;COMMAND&gt;
+
+Commands:
+  providers  List the model providers, built in and from providers.toml, with whether a key is saved
+  key        Save or remove a provider's key
+  test       Check a provider's address and key without sending a request
+  help       Print this message or the help of the given subcommand(s)
+
+Options:
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-ai-providers">
+<h2><code>cartograph ai providers</code></h2>
+<pre><code>List the model providers, built in and from providers.toml, with whether a key is saved
+
+Usage: cartograph ai providers [OPTIONS]
+
+Options:
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-ai-key">
+<h2><code>cartograph ai key</code></h2>
+<pre><code>Save or remove a provider's key
+
+Usage: cartograph ai key [OPTIONS] &lt;COMMAND&gt;
+
+Commands:
+  set   Save a key, read from stdin (never from an argument)
+  rm    Remove a saved key
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-ai-key-set">
+<h2><code>cartograph ai key set</code></h2>
+<pre><code>Save a key, read from stdin (never from an argument)
+
+Usage: cartograph ai key set [OPTIONS] &lt;PROVIDER&gt;
+
+Arguments:
+  &lt;PROVIDER&gt;  
+
+Options:
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-ai-key-rm">
+<h2><code>cartograph ai key rm</code></h2>
+<pre><code>Remove a saved key
+
+Usage: cartograph ai key rm [OPTIONS] &lt;PROVIDER&gt;
+
+Arguments:
+  &lt;PROVIDER&gt;  
+
+Options:
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-ai-test">
+<h2><code>cartograph ai test</code></h2>
+<pre><code>Check a provider's address and key without sending a request
+
+Usage: cartograph ai test [OPTIONS] &lt;PROVIDER&gt;
+
+Arguments:
+  &lt;PROVIDER&gt;  A provider id from `ai providers`
+
+Options:
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-agents">
+<h2><code>cartograph agents</code></h2>
+<pre><code>Write MCP config for the coding agents on this machine
+
+Usage: cartograph agents [OPTIONS] &lt;ACTION&gt; [DIR]
+
+Arguments:
+  &lt;ACTION&gt;  [possible values: install, remove, status]
+  [DIR]     The folder to work on [default: the current folder]
+
+Options:
+      --project           In the project instead of at user level
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+      --per-repo          In each repo
+  -q, --quiet             Print nothing but errors
+      --shared            In a file the team commits
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-doctor">
+<h2><code>cartograph doctor</code></h2>
+<pre><code>Check the setup and print the command that fixes each problem
+
+Usage: cartograph doctor [OPTIONS] [DIR]
+
+Arguments:
+  [DIR]  The folder to work on [default: the current folder]
+
+Options:
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --fix               Run the fixes that can be undone
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-report">
+<h2><code>cartograph report</code></h2>
+<pre><code>Write a report of the last failure, with paths and code removed. Nothing is sent
+
+Usage: cartograph report [OPTIONS] [DIR]
+
+Arguments:
+  [DIR]  The folder to work on [default: the current folder]
+
+Options:
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+<section id="cartograph-clean">
+<h2><code>cartograph clean</code></h2>
+<pre><code>Delete the cache, or with --all the index too
+
+Usage: cartograph clean [OPTIONS] [DIR]
+
+Arguments:
+  [DIR]  The folder to work on [default: the current folder]
+
+Options:
+      --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
+      --cache             The parse cache
+      --json              Print one JSON object, {"schema":1,…}, on stdout
+      --all               The cache and the index
+  -q, --quiet             Print nothing but errors
+      --no-color          No colour, as NO_COLOR does
+  -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
+  -v, --verbose...        More output on stderr: -v info, -vv debug, -vvv trace
+  -h, --help              Print help</code></pre>
+</section>
+
+</main>
+</body>
+</html>

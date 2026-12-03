@@ -14,20 +14,24 @@
 //! `cargo xtask large-repos` (HD-10, IDX-28) is in `large_repos.rs`.
 //!
 //! Usage: `cargo xtask chaos [--kills N] [--seed N] [--profile NAME] [--faults-only | --kills-only]`
+//!
+//! `cargo xtask docs [--check]` (HD-15) writes the CLI reference page, `site/cli.html`.
 
+mod docs;
 mod large_repos;
 
 use std::process::{Command, ExitCode};
 
 const USAGE: &str = "usage: cargo xtask chaos [--kills N] [--seed N] [--profile NAME] \
                      [--faults-only | --kills-only]\n       cargo xtask large-repos --row NAME [--bin PATH] [--isolate] [--mirrors DIR] \
-                     [--work DIR] [--out DIR] [--manifest FILE]";
+                     [--work DIR] [--out DIR] [--manifest FILE]\n       cargo xtask docs [--check]";
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         Some("chaos") => chaos(args.collect()),
         Some("large-repos") => large_repos::run(args.collect()),
+        Some("docs") => docs::run(args.collect()),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::from(2)
