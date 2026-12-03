@@ -182,7 +182,13 @@ fn a_turn_with_a_model_reads_back_as_it_ran() {
         serde_json::to_value(&c).unwrap(),
         serde_json::to_value(&again).unwrap()
     );
-    insta::assert_snapshot!("with_a_model", serde_json::to_string_pretty(&c).unwrap());
+    // the prompt carries today's date; pin it so the golden doesn't change at midnight
+    let json = serde_json::to_string_pretty(&c).unwrap();
+    let json = match json.split_once("Date: ") {
+        Some((head, tail)) => format!("{head}Date: DATE{}", &tail[tail.find("\\n").unwrap()..]),
+        None => json,
+    };
+    insta::assert_snapshot!("with_a_model", json);
 }
 
 #[test]

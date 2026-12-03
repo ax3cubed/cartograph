@@ -386,6 +386,7 @@ fn local_only_refuses_a_remote_url_before_any_lookup_or_connect() {
                 Arc::new(|| OutboundPolicy {
                     own_port: None,
                     local_only: true,
+                    ..Default::default()
                 }),
                 dns.clone(),
                 Arc::default(),
@@ -572,4 +573,48 @@ fn the_selection_builds_a_model_only_when_it_is_usable() {
     assert!(!m.local);
     select(dir.path(), "google", "gemini");
     assert!(selected_model(dir.path(), &k).is_none());
+}
+
+fn gated_client(url: &str, ack: &[&str], dns: Arc<Counting>) -> HttpClient {
+    let ack: Vec<String> = ack.iter().map(|s| s.to_string()).collect();
+    HttpClient::with(
+        Protocol::Anthropic,
+        url,
+        true,
+        Some(SecretString::from(KEY.to_owned())),
+        Arc::new(move || OutboundPolicy {
+            acknowledged: Some(ack.clone()),
+            ..Default::default()
+        }),
+        dns,
+        Arc::default(),
+        Limits::default(),
+    )
+}
+
+#[test]
+fn an_unacknowledged_remote_host_is_refused_before_any_lookup_or_connect() {
+    run(async {
+        let dns = Arc::new(Counting(AtomicUsize::new(0)));
+        // Acknowledging one host doesn't cover another.
+        for url in ["https://api.anthropic.com", "http://models.example.com"] {
+            let c = gated_client(url, &["https://elsewhere.example.com:443"], dns.clone());
+            let e = err(collect(&c).await);
+            assert!(e.contains("acknowledged"), "{e}");
+            assert!(!e.contains(KEY));
+        }
+        assert_eq!(dns.0.load(Ordering::SeqCst), 0, "a name was looked up");
+    });
+}
+
+#[test]
+fn a_loopback_provider_needs_no_acknowledgement() {
+    run(async {
+        let body = format!("{}data: {{\"type\":\"message_stop\"}}\n\n", sse_head());
+        let (addr, seen) = serve(move |s| reply(s, body.clone())).await;
+        let dns = Arc::new(Counting(AtomicUsize::new(0)));
+        let c = gated_client(&format!("http://{addr}"), &[], dns);
+        ok(collect(&c).await);
+        assert_eq!(seen.lock().unwrap().len(), 1);
+    });
 }

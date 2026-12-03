@@ -8,7 +8,8 @@
 //! whatever the setting: link-local (`169.254.0.0/16`, `fe80::/10`, which covers cloud metadata),
 //! multicast, unspecified and Cartograph's own port. Loopback and private ranges are allowed, since
 //! Ollama, LM Studio and a team endpoint on a LAN are the normal case. With `local_only` on, only
-//! loopback is reachable, and a remote host is refused from its name, before anything resolves.
+//! loopback is reachable, and a remote host is refused from its name, before anything resolves. A remote host also needs its
+//! privacy notice acknowledged (`acknowledged`), refused the same way until it is.
 //!
 //! The URL parser is deliberately strict and small instead of a general one: a general parser
 //! accepts forms (`http://2130706433/`, `http://0x7f.1/`, `http://a@b/`, backslashes) that a second
@@ -43,6 +44,10 @@ pub enum Refusal {
     OwnPort(u16),
     #[error("local_only is on: {0} is not on this machine")]
     LocalOnly(String),
+    #[error(
+        "{0} is a remote host whose privacy notice hasn't been acknowledged; acknowledge it in Settings, under privacy"
+    )]
+    Unacknowledged(String),
     #[error("the host didn't resolve")]
     NoAddress,
     #[error("the endpoint answered with a redirect, which is never followed")]
@@ -103,11 +108,16 @@ impl Resolver for SystemResolver {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct OutboundPolicy {
     /// The port Cartograph itself listens on.
     pub own_port: Option<u16>,
     pub local_only: bool,
+    /// The origins (`scheme://host:port`) whose privacy notice was acknowledged. `Some` gates:
+    /// a remote (non-loopback) host outside the list is refused by name, before any lookup.
+    /// `None` is the ungated policy of pure URL checks; the server always builds `Some`
+    /// (`ai::routes::outbound_policy`), and every real connection takes its policy from there.
+    pub acknowledged: Option<Vec<String>>,
 }
 
 /// Strips an IPv6 address down to the IPv4 address it carries (v4-mapped, v4-compatible, NAT64
@@ -280,6 +290,12 @@ impl OutboundPolicy {
         };
         if !url.https && !to_loopback && !allow_http {
             return Err(Refusal::PlainHttp);
+        }
+        if let Some(ack) = &self.acknowledged
+            && !to_loopback
+            && !ack.contains(&url.origin())
+        {
+            return Err(Refusal::Unacknowledged(url.origin()));
         }
         Ok(url)
     }

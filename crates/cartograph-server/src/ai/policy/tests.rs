@@ -45,6 +45,7 @@ fn pol() -> OutboundPolicy {
     OutboundPolicy {
         own_port: Some(4318),
         local_only: false,
+        ..Default::default()
     }
 }
 
@@ -144,6 +145,7 @@ fn local_only_refuses_a_remote_host_by_name_before_resolving() {
     let p = OutboundPolicy {
         own_port: None,
         local_only: true,
+        ..Default::default()
     };
     let dns = Table::with("api.anthropic.com", &[&["203.0.113.9"]]);
     for url in [
@@ -289,6 +291,7 @@ fn the_own_port_is_refused_even_on_loopback() {
         let p = OutboundPolicy {
             own_port: Some(port),
             local_only: false,
+            ..Default::default()
         };
         assert_eq!(
             p.pin(&format!("http://127.0.0.1:{port}"), false, &SystemResolver),
@@ -316,4 +319,55 @@ fn the_origin_binds_scheme_host_and_port() {
     assert_ne!(o("https://a.example"), o("https://b.example"));
     assert_ne!(o("http://127.0.0.1:1"), o("http://127.0.0.1:2"));
     assert_eq!(o("http://[::1]:8080"), "http://[::1]:8080");
+}
+
+fn gated(ack: &[&str]) -> OutboundPolicy {
+    OutboundPolicy {
+        acknowledged: Some(ack.iter().map(|s| s.to_string()).collect()),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn an_unacknowledged_remote_host_is_refused_by_name_before_any_lookup() {
+    let dns = Table::with("api.example.com", &[&["203.0.113.9"]]);
+    let p = gated(&[]);
+    for url in ["https://api.example.com", "https://203.0.113.9"] {
+        assert!(
+            matches!(p.pin(url, false, &dns), Err(Refusal::Unacknowledged(_))),
+            "{url}"
+        );
+    }
+    assert_eq!(dns.lookups.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn an_acknowledged_host_proceeds_and_a_new_host_needs_its_own_acknowledgement() {
+    let dns = Table::with("api.example.com", &[&["203.0.113.9"]]);
+    let dns2 = Table::with("other.example.com", &[&["203.0.113.10"]]);
+    let p = gated(&["https://api.example.com:443"]);
+    assert!(p.pin("https://api.example.com", false, &dns).is_ok());
+    assert_eq!(dns.lookups.load(Ordering::SeqCst), 1);
+    // Same name, other port: a different origin, so not acknowledged.
+    assert!(p.check_url("https://api.example.com:8443", false).is_err());
+    // A changed host is refused again, with no lookup.
+    assert_eq!(
+        p.pin("https://other.example.com", false, &dns2),
+        Err(Refusal::Unacknowledged(
+            "https://other.example.com:443".into()
+        ))
+    );
+    assert_eq!(dns2.lookups.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn loopback_needs_no_acknowledgement() {
+    let p = gated(&[]);
+    for url in [
+        "http://localhost:11434",
+        "http://127.0.0.1:1234",
+        "http://[::1]:8080",
+    ] {
+        assert!(p.check_url(url, false).is_ok(), "{url}");
+    }
 }

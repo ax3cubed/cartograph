@@ -305,9 +305,11 @@ pub fn summaries_enabled(dir: &std::path::Path) -> bool {
 
 /// What the outbound policy runs with.
 pub fn outbound_policy(dir: &std::path::Path, own_port: Option<u16>) -> policy::OutboundPolicy {
+    let f = read_privacy(dir);
     policy::OutboundPolicy {
         own_port,
-        local_only: read_privacy(dir).local_only,
+        local_only: f.local_only,
+        acknowledged: Some(f.acknowledged),
     }
 }
 
