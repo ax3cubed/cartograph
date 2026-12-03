@@ -26,11 +26,13 @@ const HELM_TEMPLATE: &str = "manifest-deploy/helm-template";
 const MAX_HOSTS: usize = 5_000;
 
 /// The documents of a YAML file, as data. serde_norway's alias and depth limits bound a hostile
-/// file (XS-30); at most 100 documents are read.
+/// file (XS-30); at most 100 documents are read. Reading stops at the first document that fails:
+/// after an error serde_norway's event stream is out of step, and the next document can panic
+/// ("unexpected end of mapping", found by the deploy_yaml fuzz target).
 pub fn yaml_docs(text: &str) -> Vec<Value> {
     serde_norway::Deserializer::from_str(text)
         .take(100)
-        .filter_map(|d| Value::deserialize(d).ok())
+        .map_while(|d| Value::deserialize(d).ok())
         .collect()
 }
 
@@ -224,6 +226,15 @@ impl Extractor for ManifestDeploy {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// HD-07: the deploy_yaml fuzz target's first crash. A bad document followed by another one
+    /// panicked inside serde_norway; now it reads up to the bad document and stops.
+    #[test]
+    fn a_bad_document_before_another_does_not_panic() {
+        let text = include_str!("deploy_crash_1.yaml");
+        let _ = yaml_docs(text);
+        let _ = hosts(K8S, text);
+    }
 
     fn hosts(kind: &'static str, text: &str) -> Vec<String> {
         ManifestDeploy
