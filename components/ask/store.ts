@@ -120,7 +120,8 @@ function patchTurn(threadId: string, turnId: string, a: Answer) {
   set({ threads: get().threads.map((th) => (th.id !== threadId ? th : { ...th, turns: th.turns.map((x) => (x.id === turnId ? { ...x, a } : x)) })) });
 }
 
-let ctl: { c: AbortController; turn: string } | null = null;
+// stopLater: Stop came before the run had an id; the reader keeps going only until the id arrives, then DELETEs it.
+let ctl: { c: AbortController; turn: string; stopLater?: boolean } | null = null;
 
 /** Stop: tells the server to end the run, drops the connection, and keeps what has arrived. */
 export function stop() {
@@ -129,8 +130,13 @@ export function stop() {
   if (!cur) return;
   const found = findTurn(cur.turn);
   const a = found?.turn.a;
-  if (a?.run) stopRun(a.ws, a.run.id).catch(() => { /* the run ends on its own limits */ });
-  cur.c.abort();
+  if (a?.run) {
+    stopRun(a.ws, a.run.id).catch(() => { /* the run ends on its own limits */ });
+    cur.c.abort();
+  } else {
+    // No run id yet: dropping the connection now would leave the run going on the server (N8: only Stop cancels).
+    cur.stopLater = true;
+  }
   if (found && a?.status === "running") patchTurn(found.thread.id, cur.turn, { ...a, status: "stopped", tail: undefined });
   if (get().live) set({ live: null }, false);
 }
@@ -140,9 +146,17 @@ async function drive(threadId: string, turnId: string, onShow?: (a: Answer) => v
   const first = findTurn(turnId)?.turn.a;
   if (!first) return;
   const c = new AbortController();
-  ctl = { c, turn: turnId };
+  const me: { c: AbortController; turn: string; stopLater?: boolean } = { c, turn: turnId };
+  ctl = me;
   set({ live: turnId }, false);
-  const show = (a: Answer) => { if (!c.signal.aborted) { patchTurn(threadId, turnId, a); onShow?.(a); } };
+  const show = (a: Answer) => {
+    if (c.signal.aborted) return;
+    if (me.stopLater) {
+      if (a.run) { stopRun(a.ws, a.run.id).catch(() => { /* the run ends on its own limits */ }); c.abort(); }
+      return;
+    }
+    patchTurn(threadId, turnId, a); onShow?.(a);
+  };
   try {
     await follow(
       first,
