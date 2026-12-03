@@ -1,0 +1,10 @@
+openapi: 3.0.0
+info: {title: c, version: '1'}
+paths:
+  /a:
+    $ref: '#/paths/~1b'
+  /b:
+    $ref: '#/paths/~1a'
+components:
+  schemas:
+    A: {$ref: '#/components/schemas/A'}

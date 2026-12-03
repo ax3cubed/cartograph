@@ -32,7 +32,7 @@
 .lm-panel li button:hover, .lm-panel li button:focus-visible { background: var(--accent-soft); color: var(--text); }
 .lm-none { margin: 0; color: var(--muted); font-size: 0.75rem; }
 .lm-panel > .btn { align-self: flex-start; }
-@media (max-width: 700px) { .lm-main { flex-direction: column; } .lm-panel { width: auto; max-width: none; max-height: 45%; border-left: 0; border-top: 1px solid var(--line); } }
+@media (max-width: 900px) { .lm-main { flex-direction: column; } .lm-panel { width: auto; max-width: none; max-height: 45%; border-left: 0; border-top: 1px solid var(--line); } }
 /* FE-12: Map | Table, the tables, the walk's folder ring. */
 .lm-seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--seg); box-shadow: inset 0 1px 0 var(--hair); }
 .lm-seg button { min-height: 28px; padding: 4px 14px; border-radius: 999px; color: var(--muted); font-size: 0.8125rem; font-weight: 500; }
@@ -59,7 +59,7 @@
 .lm-mono { font-family: var(--font-mono), monospace; font-size: 0.75rem; color: var(--text); }
 .lm-tempty { padding: 16px; }
 .lm-hint { margin: 0; color: var(--muted); font-size: 0.75rem; }
-@media (max-width: 700px) { .lm-tbox th:first-child, .lm-tbox td:first-child { width: 40%; } }
+@media (max-width: 900px) { .lm-tbox th:first-child, .lm-tbox td:first-child { width: 40%; } }
 /* FE-08: the WebGL map. The stage fills the canvas; sigma draws into it. */
 .lm-one, .lm-side { flex: 1; min-width: 0; display: flex; }
 .lm-side { gap: 1px; background: var(--line); }

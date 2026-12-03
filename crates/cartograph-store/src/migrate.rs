@@ -463,7 +463,10 @@ pub fn install(index: &Path) -> Result<(), StoreError> {
 pub(crate) fn install_with(index: &Path, between: impl FnOnce()) -> Result<(), StoreError> {
     let tmp = new_path(index);
     std::fs::File::open(&tmp)
-        .and_then(|f| f.sync_all())
+        .and_then(|f| {
+            cartograph_core::fault::io("store::install_fsync")?;
+            f.sync_all()
+        })
         .map_err(io_err(&tmp))?;
     let logs = [sidecar(index, "-wal"), sidecar(index, "-shm")];
     let remove_logs = || -> Result<(), StoreError> {
@@ -493,6 +496,7 @@ pub(crate) fn install_with(index: &Path, between: impl FnOnce()) -> Result<(), S
     }
     remove_logs()?;
     between();
+    cartograph_core::fault::io("store::install_rename").map_err(io_err(index))?;
     std::fs::rename(&tmp, index).map_err(io_err(index))?;
     #[cfg(unix)]
     if let Some(dir) = index.parent().filter(|d| !d.as_os_str().is_empty()) {

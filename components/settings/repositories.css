@@ -7,7 +7,7 @@
 .set-repo-name b { font-weight: 600; }
 .set-repo-name small { color: var(--muted); overflow-wrap: anywhere; }
 .set-repo-status { display: flex; gap: 0.375rem; flex-wrap: wrap; }
-@media (max-width: 52rem) {
+@media (max-width: 900px) {
   .set-repo-row { grid-template-columns: minmax(0, 1fr) auto; }
   .set-repo-head { display: none; }
 }

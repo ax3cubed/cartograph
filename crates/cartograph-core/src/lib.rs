@@ -3,6 +3,7 @@
 
 pub mod error;
 pub mod failure;
+pub mod fault;
 pub mod ids;
 pub mod logging;
 pub mod paths;

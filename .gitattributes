@@ -1,2 +1,5 @@
 # Keep text files LF on every OS, so generated files compare byte for byte on Windows too.
 * text=auto eol=lf
+
+# Fuzz seeds are byte-exact inputs, some binary.
+fuzz/corpus/** -text

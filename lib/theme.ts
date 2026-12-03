@@ -24,6 +24,15 @@ export function applyAppearance(a: AppearanceSettings, el: HTMLElement = documen
   el.dataset.density = a.density;
 }
 
+/** The Motion setting resolved against the OS: "reduce" always, "full" never, "follow" when the OS asks. Camera moves
+ * (sigma's animate) are JS, not CSS, so the stylesheet's reduced-motion rules can't reach them. */
+export function motionReduced(): boolean {
+  const m = document.documentElement.dataset.motion;
+  if (m === "reduce") return true;
+  if (m === "full") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 export function saveAppearance(a: AppearanceSettings) {
   try { localStorage.setItem(APPEARANCE_KEY, JSON.stringify(a)); } catch { /* storage unavailable */ }
   applyAppearance(a);

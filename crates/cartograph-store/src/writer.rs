@@ -117,6 +117,7 @@ impl WriterLock {
             private(OpenOptions::new().write(true).create(true).truncate(true)).open(&tmp)?;
         f.write_all(body.to_string().as_bytes())?;
         drop(f);
+        cartograph_core::fault::io("store::progress_write")?;
         std::fs::rename(&tmp, self.dir.join(PROGRESS_FILE))
     }
 }
@@ -207,6 +208,17 @@ pub fn run_exclusive<T, E: From<io::Error>>(
     }
 }
 
+/// A failpoint (HD-08) that fails as SQLite does: disk full, read-only, or an I/O error.
+fn sql_fault(name: &str) -> rusqlite::Result<()> {
+    match cartograph_core::fault::sqlite_code(name) {
+        None => Ok(()),
+        Some(code) => Err(rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(code),
+            Some("injected fault".into()),
+        )),
+    }
+}
+
 /// Bumps `meta.generation`, in the caller's transaction.
 pub fn bump_generation(conn: &Connection) -> rusqlite::Result<()> {
     conn.prepare_cached("UPDATE meta SET value = value + 1 WHERE key = 'generation'")?
@@ -242,6 +254,7 @@ impl Batches {
 
     /// Commits the batch with a new generation and opens the next.
     pub fn commit(&mut self, conn: &Connection) -> rusqlite::Result<()> {
+        sql_fault("store::batch_commit")?;
         bump_generation(conn)?;
         conn.execute_batch("COMMIT; BEGIN IMMEDIATE")?;
         self.since = Instant::now();
@@ -251,6 +264,7 @@ impl Batches {
 
     /// Commits the last batch, then truncates the WAL and refreshes the planner's statistics.
     pub fn finish(self, conn: &Connection) -> rusqlite::Result<()> {
+        sql_fault("store::batch_finish")?;
         bump_generation(conn)?;
         conn.execute_batch("COMMIT")?;
         checkpoint(conn)?;

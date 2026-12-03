@@ -25,4 +25,4 @@
 .set-ap-foot span:last-child { margin-left: auto; }
 .set-ap-foot .is-up { color: var(--up); font-weight: 600; }
 .set-ap-foot .is-down { color: var(--down); font-weight: 600; }
-@media (max-width: 64rem) { .set-ap-grid { grid-template-columns: minmax(0, 1fr); } .set-ap-prev { position: static; } .set-ap-themes { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) { .set-ap-grid { grid-template-columns: minmax(0, 1fr); } .set-ap-prev { position: static; } .set-ap-themes { grid-template-columns: minmax(0, 1fr); } }

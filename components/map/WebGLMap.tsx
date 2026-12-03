@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import type Graph from "graphology";
 import type Sigma from "sigma";
 import type { GraphSlice } from "@/lib/api";
+import { motionReduced } from "@/lib/theme";
 import { renderPng, type GLExport } from "./share";
 import { bundleWidth, FILE_R, levelFor, placed, placeOf, zoomOf, type DiffState, type Layout, type Level } from "./levels";
 
@@ -170,6 +171,8 @@ vec4 layer_ring(vec4 v_fillColor, float v_ring) {
 }`,
       };
       const css = tokens();
+      // FE-19: on touch there is no hover, so labels come from the top level and the selection only
+      const touch = window.matchMedia("(hover: none)").matches;
       try {
         sigma = new SigmaCtor(new GraphCtor(), box.current, {
           primitives: {
@@ -184,7 +187,7 @@ vec4 layer_ring(vec4 v_fillColor, float v_ring) {
               x: { attribute: "x" }, y: { attribute: "y" }, size: { attribute: "size" }, color: { attribute: "color" },
               ring: { attribute: "ring", defaultValue: 0 }, zIndex: { attribute: "zIndex", defaultValue: 1 },
               label: { attribute: "label" }, labelColor: { attribute: "labelColor" }, labelSize: 12,
-              labelVisibility: (a: Record<string, unknown>, st: { isHovered: boolean; isHighlighted: boolean }) => (a.ctx ? "hidden" : a.top || st.isHovered || st.isHighlighted ? "visible" : "hidden"),
+              labelVisibility: (a: Record<string, unknown>, st: { isHovered: boolean; isHighlighted: boolean }) => (a.ctx ? "hidden" : a.top || (!touch && st.isHovered) || st.isHighlighted ? "visible" : "hidden"),
               // DESIGN.md focus: the selected node gets a soft accent halo
               backdropVisibility: { whenState: "isHighlighted", then: "visible", else: "hidden" },
               backdropColor: alpha(css("--accent"), 0.18), backdropShadowColor: alpha(css("--accent"), 0.6), backdropShadowBlur: 14, backdropPadding: 4,
@@ -296,7 +299,7 @@ vec4 layer_ring(vec4 v_fillColor, float v_ring) {
     if (!L) return;
     const pl = placeOf(L, sel.id, sel.level);
     const at = node ? { x: node.x, y: node.y } : cur.sigma.graphToFramedGraph?.({ x: pl.x, y: flipY(pl.y) });
-    if (at) void cur.sigma.getCamera().animate({ ...at, ratio: RATIO[sel.level] }, { duration: 400 });
+    if (at) void cur.sigma.getCamera().animate({ ...at, ratio: RATIO[sel.level] }, { duration: motionReduced() ? 0 : 400 });
     // focus is the trigger; sel and L are read as they are then
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
@@ -306,7 +309,7 @@ vec4 layer_ring(vec4 v_fillColor, float v_ring) {
   useEffect(() => {
     const cur = S.current;
     if (!cur || !ready || !fly?.n) return;
-    void cur.sigma.getCamera().animate({ ratio: RATIO[fly.level] }, { duration: 300 });
+    void cur.sigma.getCamera().animate({ ratio: RATIO[fly.level] }, { duration: motionReduced() ? 0 : 300 });
     // fly.n is the trigger
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fly?.n, ready > 0]);

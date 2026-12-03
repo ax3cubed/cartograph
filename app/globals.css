@@ -10,6 +10,7 @@
   --line: #2e3648;
   --line2: #3a4359;
   --line3: #4a5369;
+  --control: #7b869e;
   --text: #e8ebf3;
   --body: #c9cedb;
   --muted: #9aa3b8;
@@ -21,7 +22,7 @@
   --up: #8fd14f;
   --up-line: #3c5a24;
   --up-bg: rgba(143,209,79,.06);
-  --down: #ff6a64;
+  --down: #ff746e;
   --down-line: #5e2b2a;
   --down-text: #f3c6c4;
   --down-bg: rgba(255,106,100,.07);
@@ -80,6 +81,7 @@
   --line: #d8deea;
   --line2: #c3cbdb;
   --line3: #aab3c5;
+  --control: #727c91;
   --text: #141821;
   --body: #363e52;
   --muted: #556074;
@@ -136,6 +138,7 @@
     --line: #d8deea;
     --line2: #c3cbdb;
     --line3: #aab3c5;
+    --control: #727c91;
     --text: #141821;
     --body: #363e52;
     --muted: #556074;
@@ -188,6 +191,7 @@
   --line: #5a6580;
   --line2: #6b7792;
   --line3: #7f8ba6;
+  --control: #a0aabf;
   --muted: #b4bccc;
   --edge: #c9cedb;
   --link-w: 1.75;
@@ -196,6 +200,7 @@
   --line: #8f99ad;
   --line2: #7b869c;
   --line3: #6b768c;
+  --control: #4f5a70;
   --muted: #3a4356;
   --edge: #4a5368;
 }
@@ -204,6 +209,7 @@
     --line: #8f99ad;
     --line2: #7b869c;
     --line3: #6b768c;
+    --control: #4f5a70;
     --muted: #3a4356;
     --edge: #4a5368;
   }
@@ -292,6 +298,7 @@ html { font-size: calc(16px * var(--ts)); }
   padding: 0 20px; color: var(--muted); max-width: 560px;
 }
 .search input { flex: 1; background: none; border: 0; outline: none; color: var(--text); padding: 10px 0; }
+.search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .search input::placeholder { color: var(--faint); }
 .search:focus-within { color: var(--text); }
 
@@ -453,7 +460,7 @@ input[type="range"] { accent-color: var(--accent); height: 28px; margin: 0; }
 .round-btn:hover:not(:disabled) { background: var(--slab-hi); }
 .round-btn:active:not(:disabled) { transform: scale(0.94); }
 .round-btn.is-primary { background: var(--accent); color: var(--on-accent); box-shadow: 0 6px 18px color-mix(in oklab, var(--accent) 40%, transparent); }
-.round-btn.is-ghost { background: none; box-shadow: none; border: 1.5px solid var(--line3); }
+.round-btn.is-ghost { background: none; box-shadow: none; border: 1.5px solid var(--control); }
 
 .graph { flex: 1; min-height: 0; width: 100%; display: block; cursor: grab; touch-action: none; user-select: none; }
 .graph:active { cursor: grabbing; }
@@ -770,3 +777,13 @@ h3 em { font-style: normal; color: var(--accent); }
 :root[data-hues="safe"] {
   --hue-1: #f0e442; --hue-2: #009e73; --hue-3: #cc79a7; --hue-4: #2f8fd6; --hue-5: #56b4e9; --hue-6: #d55e00;
 }
+
+/* FE-18 / S07: in compact density every control is still a 32 px target (WCAG 2.5.8 asks 24). Controls that can't grow
+   without moving the layout get an invisible 32 px hit area instead; the rest take a min-height. */
+:root[data-density="compact"] :is(.tl-shift button, .tl-seg button, .tl-compare, .ask-cmp-tool, .set-sw) { position: relative; }
+:root[data-density="compact"] :is(.tl-shift button, .tl-seg button, .tl-compare, .ask-cmp-tool, .set-sw)::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 32px); height: max(100%, 32px); transform: translate(-50%, -50%);
+}
+:root[data-density="compact"] :is(.seg button, .view-sort, .lm-seg button, summary, .set-radio, label:has(> input[type="checkbox"], > input[type="radio"])) { min-height: 32px; }
+/* A date field focuses its day, month and year parts, so the field itself isn't always :focus-visible. */
+input[type="date"]:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -14,7 +14,7 @@
 .set-conn-state { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
 .set-conn-link { color: var(--accent); }
 .set-conn-link:hover { text-decoration: underline; }
-@media (max-width: 64rem) {
+@media (max-width: 900px) {
   .set-conn-row { grid-template-columns: 2.25rem minmax(0, 1fr); }
   .set-conn-gives, .set-conn-state { grid-column: 2; }
 }

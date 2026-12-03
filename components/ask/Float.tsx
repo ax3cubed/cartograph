@@ -31,7 +31,7 @@ const save = (b: Box) => { try { localStorage.setItem(KEY, JSON.stringify(b)); }
 /**
  * The chat floating over the app: a non-modal panel the person can drag by its header and resize from its
  * top-left corner. Position and size are remembered. Esc minimises it to the launcher in the bottom-right.
- * Below 640px it becomes a full-width sheet and stops moving.
+ * Below 900px it opens full-screen in place of floating and stops moving (FE-19).
  */
 function Panel(props: AskProps & { onMap: boolean }) {
   const s = useAsk();

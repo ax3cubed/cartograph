@@ -25,3 +25,10 @@ yarn.lock
 # Playwright (HD-05): run output; the baselines under e2e/__screenshots__ are tracked
 /test-results
 /playwright-report
+
+# HD-07: the fuzz crate build output, scratch corpora and the crashing inputs cargo-fuzz writes.
+# A crash is committed as a regression test in the owning crate, not as an artifact.
+/fuzz/target
+/fuzz/artifacts
+/fuzz/coverage
+/fuzz/work

@@ -1,0 +1,136 @@
+# HD-07: libFuzzer targets (cargo-fuzz layout). Its own workspace, so the libfuzzer crate and the
+# nightly toolchain it needs never reach the main Cargo.lock or the shipped binary. fuzz/Cargo.lock
+# is seeded from the root lockfile, so both resolve to the same versions of every shared crate.
+#
+# Adding a target (IDX-28, SRV-31, XS-30): put fuzz_targets/<name>.rs here, add a [[bin]] below and
+# seed corpus/<name>/ from a fixture. CI finds targets with `cargo fuzz list`; nothing else changes.
+[package]
+name = "cartograph-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[package.metadata]
+cargo-fuzz = true
+
+[lib]
+name = "cartograph_fuzz"
+path = "src/lib.rs"
+
+[dependencies]
+libfuzzer-sys = "0.4"
+cartograph-discovery = { path = "../crates/cartograph-discovery" }
+cartograph-facts = { path = "../crates/cartograph-facts" }
+cartograph-parse = { path = "../crates/cartograph-parse" }
+cartograph-store = { path = "../crates/cartograph-store" }
+
+[workspace]
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "jsonc_workspace"
+path = "fuzz_targets/jsonc_workspace.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "manifest_yaml"
+path = "fuzz_targets/manifest_yaml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "overrides_yaml"
+path = "fuzz_targets/overrides_yaml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "spec_openapi"
+path = "fuzz_targets/spec_openapi.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "spec_asyncapi"
+path = "fuzz_targets/spec_asyncapi.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "spec_proto"
+path = "fuzz_targets/spec_proto.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "extract_ts"
+path = "fuzz_targets/extract_ts.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "extract_go"
+path = "fuzz_targets/extract_go.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "extract_py"
+path = "fuzz_targets/extract_py.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "extract_php"
+path = "fuzz_targets/extract_php.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "manifest_files"
+path = "fuzz_targets/manifest_files.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "deploy_yaml"
+path = "fuzz_targets/deploy_yaml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "scm_query"
+path = "fuzz_targets/scm_query.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "scip_stream"
+path = "fuzz_targets/scip_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sqlite_open"
+path = "fuzz_targets/sqlite_open.rs"
+test = false
+doc = false
+bench = false

@@ -1,0 +1,15 @@
+syntax = "proto3";
+package acme.orders.v1;
+import "google/protobuf/timestamp.proto";
+
+service Orders {
+  rpc Get(GetRequest) returns (Order);
+  rpc Watch(GetRequest) returns (stream Order);
+}
+message GetRequest { string id = 1; }
+message Order {
+  string id = 1;
+  enum Status { NEW = 0; PAID = 1; }
+  Status status = 2;
+  google.protobuf.Timestamp at = 3;
+}

@@ -1,0 +1,5 @@
+a: &a [x, x, x]
+b: &b [*a, *a, *a]
+c: &c [*b, *b, *b]
+version: 1
+repos: []

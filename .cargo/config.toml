@@ -1,0 +1,3 @@
+[alias]
+# HD-08: `cargo xtask chaos`.
+xtask = "run --quiet --package xtask --"

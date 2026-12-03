@@ -1,0 +1,19 @@
+version: 1
+stale: warn
+corrections:
+  # a note
+  - action: remove
+    key: {kind: http, from: web:src/api.ts, to: orders:src/orders.ts, op: "GET /orders/{id}"}
+    reason: not a call, a log line
+  - action: retarget
+    key:
+      kind: http
+      from: web
+      to: orders
+      op: GET /x
+    to: billing:src/x.ts#handler
+    reason: moved
+concepts:
+  - concept: invoice
+    decision: keep_separate
+    reason: billing and tax differ

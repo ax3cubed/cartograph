@@ -67,7 +67,8 @@ export default function FolderPicker({ busy, onPick }: { busy: boolean; onPick: 
           <ul aria-label={`Folders in ${dir}`}>
             {shown.map((e) => (
               <li key={e.name}>
-                <button type="button" onClick={() => setPath(`${dir}${e.name}/`)}>
+                {/* the name in aria-label too: WebKit's tree sometimes loses the span's text (axe button-name) */}
+                <button type="button" aria-label={e.name} onClick={() => setPath(`${dir}${e.name}/`)}>
                   <Folder size={16} aria-hidden /><span>{e.name}</span>
                 </button>
               </li>

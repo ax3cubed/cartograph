@@ -94,8 +94,10 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
     let mut f = opts.open(&tmp)?;
     f.write_all(bytes)?;
+    crate::fault::io("core::write_private_fsync")?;
     f.sync_all()?;
     drop(f);
+    crate::fault::io("core::write_private_rename")?;
     std::fs::rename(&tmp, path)
 }
 

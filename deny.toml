@@ -49,6 +49,8 @@ allow = [
 ]
 confidence-threshold = 0.93
 unused-allowed-license = "allow"
+# HD-07: libFuzzer is NCSA (permissive, BSD-style). Only the fuzz harness links it; it never ships.
+exceptions = [{ crate = "libfuzzer-sys", allow = ["NCSA"] }]
 
 [bans]
 multiple-versions = "allow"
