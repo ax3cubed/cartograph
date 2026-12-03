@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Build Cartograph, map your repositories, keep the map current, correct a wrong link and connect your editor.">
+<link rel="icon" href="assets/favicon.svg">
+<title>Get started with Cartograph</title>
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+<main class="page">
+
+<header>
+  <div class="top">
+    <a class="brand" href="index.html">Cartograph</a>
+    <nav aria-label="Pages"><a href="get-started.html" aria-current="page">Get started</a><a href="cli.html">Command reference</a><a href="research.html">Research</a></nav>
+  </div>
+  <h1>Get started</h1>
+  <p class="lede">From nothing to a map of your repositories, in about ten minutes. Everything runs on your machine. Cartograph reads your repositories' git history, writes an index to a folder of its own, and serves the app on <code>127.0.0.1</code>.</p>
+  <nav class="toc" aria-label="Sections">
+    <a href="#needs">What you need</a>
+    <a href="#install">Install</a>
+    <a href="#map">Map your workspace</a>
+    <a href="#current">Keep it current</a>
+    <a href="#correct">Correct a link</a>
+    <a href="#editor">Connect your editor</a>
+    <a href="#trouble">When it won't open</a>
+  </nav>
+</header>
+
+<section id="needs">
+  <h2>What you need</h2>
+  <ul>
+    <li><b>git</b> on your <code>PATH</code>. Cartograph runs it to read history.</li>
+    <li><b>A folder of repositories.</b> One repository works. For several, put them under one folder; Cartograph looks up to three levels down and respects <code>.gitignore</code>. It never follows symlinks.</li>
+    <li><b>To build it:</b> Node 22 or newer, pnpm 11 or newer, and Rust through <code>rustup</code>. The repository pins the Rust version in <code>rust-toolchain.toml</code>, and <code>rustup</code> fetches it on the first build.</li>
+  </ul>
+  <p>Nothing here needs an account, a server or a network connection after the build. The only commands that contact another host are <code>sync --fetch</code>, which fetches your repositories' remotes, and Ask, when you choose a hosted model.</p>
+</section>
+
+<section id="install">
+  <h2>Install</h2>
+  <p>Releases are not published yet, so for now you build from source. Clone the repository, then run these in its folder. The app is built first because the binary carries it inside.</p>
+<pre><code>pnpm install
+pnpm build
+cargo install --path crates/cartograph-cli --locked</code></pre>
+  <p>This puts <code>cartograph</code> in <code>~/.cargo/bin</code>. Check that your shell finds it:</p>
+<pre><code class="cmd">$ cartograph --version
+cartograph [..]</code></pre>
+  <div class="note">
+    <p><b>Coming:</b> signed release archives for macOS, Linux and Windows, each with a checksum file and a build attestation. You will check an archive before you run it: <code>sha256sum --check</code> against the checksum file, then <code>gh attestation verify</code> against the repository. This page will carry the exact commands when the first release is out.</p>
+  </div>
+</section>
+
+<section id="map">
+  <h2>Map your workspace</h2>
+  <p>Go to the folder that holds your repositories and run <code>init</code>. It finds the repositories, shows what it found, and asks before it indexes anything. <code>--yes</code> answers the question for you, which is what a script needs. Without a terminal and without <code>--yes</code>, it writes <code>cartograph.yaml</code> and stops; <code>cartograph sync</code> then builds the index.</p>
+<pre><code class="cmd">$ cartograph init --yes
+  ✓ shop                     main
+  ✓ web                      main
+✓ wrote [..]/cartograph.yaml
+✓ indexed 2 commits in [..] ms
+  [..]/index.cartograph</code></pre>
+  <p>In output on this page, <code>[..]</code> stands for text that differs on your machine: a folder, a time or a commit hash. The commands on this page that show output are run against the program in its test suite, so what you see here is what it prints.</p>
+  <p><code>cartograph.yaml</code> lists the repositories and their default branches. Commit it if you want your team to share it. The index itself is not in your folder. It lives in Cartograph's data folder, and <code>cartograph clean --all</code> deletes it.</p>
+  <p>Open the map:</p>
+<pre><code>cartograph open</code></pre>
+  <p>This starts a server on <code>127.0.0.1</code> at a free port, protected by a token, and opens your browser. Nothing else can reach it. Press <code>Ctrl+C</code> in the terminal to stop it.</p>
+</section>
+
+<section id="current">
+  <h2>Keep it current</h2>
+  <p>Indexing after the first run adds only the commits that are new. To see how far behind each repository is:</p>
+<pre><code class="cmd">$ cartograph status
+state current
+shop  indexed [..]  head [..]  behind 0
+web  indexed [..]  head [..]  behind 0
+files parsed 4 / 4, imports resolved 100.0% (2 of 2)</code></pre>
+  <p>To catch up now:</p>
+<pre><code class="cmd">$ cartograph sync
+the index is current</code></pre>
+  <p>To catch up without thinking about it, pick either of these:</p>
+  <ul>
+    <li><code>cartograph hooks install</code> adds git hooks that sync after each commit, merge, checkout and rebase. <code>cartograph hooks remove</code> takes them out.</li>
+    <li><code>cartograph schedule hourly</code> syncs every registered workspace once an hour. <code>cartograph schedule off</code> stops it.</li>
+  </ul>
+  <p><code>sync</code> never fetches by default, so it reads only what is already on disk. Add <code>--fetch</code> to fetch each repository's remote first. In a script, <code>cartograph status --check</code> exits with 3 when any repository is behind.</p>
+</section>
+
+<section id="correct">
+  <h2>Correct a link</h2>
+  <p>Cartograph infers links between services, such as an HTTP call from one repository to a route in another. Sometimes it is wrong. Each link carries a confidence level (exact, likely or guessed), and you can fix a link instead of working around it.</p>
+  <p>Corrections live in <code>cartograph.overrides.yaml</code>, beside <code>cartograph.yaml</code>. You can add one in the app, from the link's correction dialog, or write it by hand. Every entry needs a reason, so the next person knows why. There are four verbs: <code>remove</code> hides a link, <code>retarget</code> changes its far end, <code>set</code> fixes its confidence, and <code>add</code> opens a link Cartograph missed.</p>
+<pre><code>version: 1
+corrections:
+  - action: set
+    key: {kind: http, from: 'web:web/src/api.ts', to: 'orders:orders/src/server.ts', op: 'GET /orders/{id}'}
+    confidence: exact
+    reason: the contract test covers this call</code></pre>
+  <p>Commit the file. Run <code>cartograph sync</code> to apply it, and <code>cartograph check</code> to confirm that every correction still matches a link:</p>
+<pre><code class="cmd">$ cartograph check
+no corrections</code></pre>
+  <p><code>check</code> exits with an error when a correction no longer matches anything, or when a link breaks an architecture rule. Run it in CI. A correction is data, never an instruction: Cartograph only stores and applies it.</p>
+</section>
+
+<section id="editor">
+  <h2>Connect your editor</h2>
+  <p>Cartograph includes an MCP server, so coding agents can ask the map what depends on what before they change code. One command writes the configuration for the agents it finds on your machine. It shows each change and asks before it writes.</p>
+<pre><code>cartograph agents install</code></pre>
+  <p>Add <code>--project</code> to write into the project instead of your user settings, or <code>--shared</code> for a file your team commits. <code>cartograph agents status</code> shows what is set up, and <code>cartograph agents remove</code> undoes it.</p>
+  <p>To see the tools an agent gets, and to try one yourself:</p>
+<pre><code class="cmd">$ cartograph mcp --list
+status     How current the index is, per repo, and a sync job's progress when given its job_id. Call it first.
+find       Services, modules and files by name or path, best match first, then by how much depends on them. Returns ids for the other tools.
+describe   A node's kind, metrics (links in, out and across services, churn), lineage and children. Repo text only with include: [&quot;untrusted_text&quot;].
+neighbors  Links into or out of a node, up to 5 hops: direction callers, callees, deps or dependents. Each row carries the link's confidence level, score and layer.
+path       How two nodes connect: up to 3 shortest chains of links. A path's confidence is its weakest link.
+impact     What depends on the paths you will change, across services, as exact, likely and guessed. Pass exactly one of paths, ref, working_tree or since.
+sync       Brings the index up to date with the repos in the registry. Returns the result within wait_ms, else a job_id for status. Never fetches.
+correct    Adds a correction to cartograph.overrides.yaml and returns the diff; dry_run returns only the diff. Needs a reason. Writes only that file.</code></pre>
+<pre><code>cartograph tool status '{}'</code></pre>
+  <p>The server speaks over stdio by default. It listens on a port only if you pass <code>--http</code>, and then only on <code>127.0.0.1</code>, with a bearer token you print with <code>cartograph mcp token</code>.</p>
+</section>
+
+<section id="trouble">
+  <h2>When it won't open</h2>
+  <p>Start with <code>doctor</code>. It checks git, the workspace, the index, each repository, the hooks and the schedule. For each problem it prints the command that fixes it.</p>
+<pre><code>cartograph doctor</code></pre>
+  <p>Run <code>cartograph doctor --fix</code> to apply the fixes that can be undone. Then:</p>
+  <ul>
+    <li><b>"there is no index yet".</b> Run <code>cartograph sync</code>.</li>
+    <li><b>The map shows an old state.</b> Run <code>cartograph status</code>. If a repository is behind, run <code>cartograph sync</code>.</li>
+    <li><b>It finds the wrong repositories, or none.</b> Run <code>cartograph init</code> again from the right folder, or pass a workspace file with <code>--workspace path/to/name.code-workspace</code>.</li>
+    <li><b>The index looks damaged.</b> Run <code>cartograph clean --all</code>, then <code>cartograph sync</code>. This rebuilds everything from git, which holds the truth.</li>
+    <li><b>Still stuck.</b> <code>cartograph report</code> writes a report of the last failure with paths and code removed. Nothing is sent anywhere. Attach it to an issue.</li>
+  </ul>
+  <p>Every command takes <code>--help</code>, and the <a href="cli.html">command reference</a> lists all of them. Exit codes: 0 done, 1 failed, 2 bad arguments or no workspace, 3 <code>status --check</code> found a repository behind.</p>
+</section>
+
+</main>
+</body>
+</html>
