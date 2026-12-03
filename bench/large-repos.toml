@@ -2,7 +2,8 @@
 # nightly workflow runs one job per row. Every commit is pinned: a repo that moves can't move a
 # budget. Third-party repos are hostile input: the indexer runs with no network and no credentials.
 #
-# A row fails when it is more than `tolerance_pct` (IDX-28: 15) over a ceiling or under a floor.
+# A row fails when it is more than `tolerance_pct` over a ceiling or under a floor. 10, from the
+# HD-09 ruling (gates take its 10% wall-clock threshold; IDX-28's 15% was dropped).
 # Every number below is PROPOSED (the roadmap gives none for these rows, or gives them as proposed):
 # the first three nightly runs set them from measurements (HD-10 "done when").
 #
@@ -19,7 +20,7 @@
 # job can't stand up honestly), and acme-scale (it is an index written straight into tables, not
 # a repository the indexer can walk; HD-09 already gates it).
 
-tolerance_pct = 15
+tolerance_pct = 10
 
 [[row]]
 name = "remotion"
