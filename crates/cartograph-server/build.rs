@@ -21,7 +21,15 @@ fn main() {
     let ui = std::env::var_os("CARTOGRAPH_UI_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| manifest.join("../../out"));
-    println!("cargo:rerun-if-changed={}", ui.display());
+    // Cargo treats a missing rerun-if-changed path as changed on every build, which rebuilt this
+    // crate (and everything above it) on each cargo call where `out/` doesn't exist. Watch the
+    // folder that would hold it instead: creating `out/` changes that folder.
+    let watch = if ui.exists() {
+        ui.clone()
+    } else {
+        ui.parent().map_or(ui.clone(), Path::to_path_buf)
+    };
+    println!("cargo:rerun-if-changed={}", watch.display());
 
     let mut files = Vec::new();
     if ui.join("index.html").is_file() {
