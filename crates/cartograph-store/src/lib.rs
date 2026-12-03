@@ -248,11 +248,33 @@ impl Index {
         // closing it would checkpoint another program's -wal into its file. `create` writes the id
         // into the main file before WAL is on, so an index's header always carries it.
         let magic = n >= 16 && &header[..16] == b"SQLite format 3\0";
+        // The magic of a SQLite file whose header ends early: a cut file, not someone else's (HD-08).
+        if magic && n < header.len() {
+            return Err(damaged(format!("the header ends after {n} bytes")));
+        }
         let app_here = n >= 72
             && i32::from_be_bytes([header[68], header[69], header[70], header[71]])
                 == APPLICATION_ID;
         if !(magic && app_here) {
             return Err(StoreError::NotAnIndex { path: shown() });
+        }
+        // A file shorter than its own header says is cut. SQLite zero-fills a short last page and
+        // quick_check can't tell, so this is checked here (the header's page count counts only
+        // when it is valid: the change counter at 24 matches version-valid-for at 92).
+        let page_size = match u16::from_be_bytes([header[16], header[17]]) {
+            1 => 65_536,
+            v => u64::from(v),
+        };
+        let pages = u64::from(u32::from_be_bytes([
+            header[28], header[29], header[30], header[31],
+        ]));
+        if header[24..28] == header[92..96]
+            && pages > 0
+            && std::fs::metadata(path).is_ok_and(|m| m.len() < page_size * pages)
+        {
+            return Err(damaged(format!(
+                "the file is shorter than its {pages} pages of {page_size} bytes"
+            )));
         }
         let flags = if write {
             OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX
