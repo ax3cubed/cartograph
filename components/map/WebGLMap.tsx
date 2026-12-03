@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import type Graph from "graphology";
 import type Sigma from "sigma";
 import type { GraphSlice } from "@/lib/api";
+import { motionReduced } from "@/lib/theme";
 import { renderPng, type GLExport } from "./share";
 import { bundleWidth, FILE_R, levelFor, placed, placeOf, zoomOf, type DiffState, type Layout, type Level } from "./levels";
 
@@ -296,7 +297,7 @@ vec4 layer_ring(vec4 v_fillColor, float v_ring) {
     if (!L) return;
     const pl = placeOf(L, sel.id, sel.level);
     const at = node ? { x: node.x, y: node.y } : cur.sigma.graphToFramedGraph?.({ x: pl.x, y: flipY(pl.y) });
-    if (at) void cur.sigma.getCamera().animate({ ...at, ratio: RATIO[sel.level] }, { duration: 400 });
+    if (at) void cur.sigma.getCamera().animate({ ...at, ratio: RATIO[sel.level] }, { duration: motionReduced() ? 0 : 400 });
     // focus is the trigger; sel and L are read as they are then
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
@@ -306,7 +307,7 @@ vec4 layer_ring(vec4 v_fillColor, float v_ring) {
   useEffect(() => {
     const cur = S.current;
     if (!cur || !ready || !fly?.n) return;
-    void cur.sigma.getCamera().animate({ ratio: RATIO[fly.level] }, { duration: 300 });
+    void cur.sigma.getCamera().animate({ ratio: RATIO[fly.level] }, { duration: motionReduced() ? 0 : 300 });
     // fly.n is the trigger
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fly?.n, ready > 0]);

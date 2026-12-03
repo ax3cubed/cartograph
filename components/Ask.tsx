@@ -161,12 +161,20 @@ export default function Ask({ t, answer, onAnswer, onOpen, onCitation, context, 
     const ids = opts.ids?.length || !ctx || text.includes("@") ? opts.ids : [ctx.id];
     ask(text, { ids });
   };
+  // Streaming text is not a live region (it would be read token by token). One short line says when an answer starts and ends.
+  const [said, setSaid] = useState("");
+  const was = useRef(working);
+  useEffect(() => {
+    if (working !== was.current) setSaid(working ? "Answering." : "Answer ready.");
+    was.current = working;
+  }, [working]);
   const empty = turns.length === 0;
   const starters = startersFor(ctx);
   const page = variant === "page";
 
   return (
     <div className={`ask is-${variant}`}>
+      <p className="sh-sr" role="status">{said}</p>
       {!page && (
         <div className="ask-head">
           <ThreadMenu threads={s.threads} active={thread} />
@@ -194,7 +202,7 @@ export default function Ask({ t, answer, onAnswer, onOpen, onCitation, context, 
               </div>
             </div>
           ) : (
-            <ol className="ask-thread" aria-live="polite">
+            <ol className="ask-thread">
               {turns.map((x) => (
                 <TurnView
                   key={x.id} a={x.a} working={s.live === x.id} lit={answer === x.a} t={t} nav={nav}

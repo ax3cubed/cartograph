@@ -38,7 +38,7 @@ function Loading({ onClose }: { onClose: () => void }) {
   return (
     <div className="io-full" role="dialog" aria-modal="true" aria-label={`Opening ${ws?.name ?? "index"}`}>
       <div className="io-rings" aria-hidden />
-      <div className="io-card" aria-live="polite">
+      <div className="io-card">
         <div className="io-head"><b>Opening {ws?.name}</b></div>
         <Step label="Read index header" note="schema v3" />
         <Step label="Load services" note={String(ws?.services ?? 0)} />

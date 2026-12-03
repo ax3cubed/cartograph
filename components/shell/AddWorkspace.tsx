@@ -254,9 +254,11 @@ export default function AddWorkspace() {
             <h1 id="aw-h" ref={title} tabIndex={-1}>{failed ? `The first index of ${src.name} stopped` : done ? `${src.name} is indexed` : `Building the first index of ${src.name}`}</h1>
             <p className="aw-sub">The index is written outside your repositories, under <code>~/.cartograph/workspaces/</code>.{building && !demo && src.estimate ? ` It should take about ${Math.ceil(src.estimate / 60)} min.` : ""}</p>
             {failed ? <p className="aw-err" role="alert">{say(failed)}</p> : (
-              <div className="aw-prog" aria-live="polite">
+              <div className="aw-prog">
+                {/* Only a change of stage or the end is announced; the percentage ticks too often to be read out. */}
+                <p className="sh-sr" role="status">{done ? "Index built." : stage}</p>
                 <div role="progressbar" aria-label="First index" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div>
-                <span>{done ? `${src.services.length} services${demo && ws ? `, ${ws.commits} commits` : ""}` : `${stage} · ${progress}%${eta}`}</span>
+                <span aria-hidden={!done}>{done ? `${src.services.length} services${demo && ws ? `, ${ws.commits} commits` : ""}` : `${stage} · ${progress}%${eta}`}</span>
               </div>
             )}
             {done && <div className="aw-act"><button type="button" className="btn primary" onClick={open}>Open the map</button></div>}

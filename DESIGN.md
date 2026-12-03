@@ -53,11 +53,12 @@ Dark is the default and lives on bare `:root` in `app/globals.css`. `:root[data-
 | `--panel` | Panels, header | `#1f2533` | `#ffffff` |
 | `--slab`, `--slab-hi` | Rows, tiles, inputs; raised | `#252c3c`, `#2c3447` | `#eef1f6`, `#e3e8f0` |
 | `--line`, `--line2`, `--line3` | Hairlines, stronger, strongest | `#2e3648`, `#3a4359`, `#4a5369` | `#d8deea`, `#c3cbdb`, `#aab3c5` |
+| `--control` | Edge of an unfilled input or button (3:1 against the grounds; `scripts/check-contrast.mjs`) | `#7b869e` | `#727c91` |
 | `--text`, `--body`, `--muted`, `--faint` | Headings; running text; labels; hints | `#e8ebf3`, `#c9cedb`, `#9aa3b8`, `#949db3` | `#141821`, `#363e52`, `#556074`, `#5e677c` |
 | `--accent`, `--on-accent` | Selection, scrubber; text on accent | `#1aa3ff`, `#062338` | `#08649f`, `#ffffff` |
 | `--accent-soft`, `--accent-line` | Selected row wash; outline | `rgba(26,163,255,.12)`, `#1d4a6e` | `rgba(8,100,159,.09)`, `#a9cdee` |
 | `--up`, `--up-line`, `--up-bg` | Added, rising | `#8fd14f`, `#3c5a24`, `rgba(143,209,79,.06)` | `#316c0c`, `#bcd9a4`, `rgba(49,108,12,.06)` |
-| `--down`, `--down-line`, `--down-text`, `--down-bg` | Removed, falling, errors | `#ff6a64`, `#5e2b2a`, `#f3c6c4`, `rgba(255,106,100,.07)` | `#bf322c`, `#efb7b4`, `#8a1f1a`, `rgba(191,50,44,.06)` |
+| `--down`, `--down-line`, `--down-text`, `--down-bg` | Removed, falling, errors | `#ff746e`, `#5e2b2a`, `#f3c6c4`, `rgba(255,106,100,.07)` | `#bf322c`, `#efb7b4`, `#8a1f1a`, `rgba(191,50,44,.06)` |
 | `--warn`, `--warn-line`, `--warn-bg`, `--on-warn` | Stale, expiring | `#ffb26b`, `#6b4a2a`, `#241e18`, `#2a1a08` | `#94500b`, `#ebc9a2`, `#fff6ec`, `#ffffff` |
 | `--warn-soft`, `--warn-text`, `--warn-body`, `--warn-muted` | Text and washes on a warn banner | `rgba(255,178,107,.12)`, `#f3e2cf`, `#d9c3ad`, `#b89a7c` | `rgba(148,80,11,.1)`, `#4a2a06`, `#5e3a12`, `#7a5530` |
 | `--demo-bg`, `--demo-line`, `--demo-text` | Demo-data banner | `#2a2617`, `#4a4020`, `#f3e6bd` | `#fbf3d9`, `#e6d28f`, `#5a4512` |
