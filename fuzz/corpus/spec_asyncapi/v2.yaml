@@ -1,0 +1,13 @@
+asyncapi: 2.6.0
+info: {title: Events, version: "1"}
+channels:
+  order.created:
+    publish:
+      message:
+        payload: {type: object, properties: {id: {type: string}}}
+  order.paid:
+    subscribe:
+      message: {$ref: "#/components/messages/Paid"}
+components:
+  messages:
+    Paid: {payload: {type: object}}

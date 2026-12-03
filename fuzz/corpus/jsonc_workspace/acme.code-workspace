@@ -1,0 +1,8 @@
+// the acme workspace
+{
+  "folders": [
+    { "name": "billing-api", "path": "billing-api" },
+    { "path": "../platform" }, /* trailing comma next */
+  ],
+  "settings": { "files.exclude": { "**/dist": true, "**/.git": false } },
+}

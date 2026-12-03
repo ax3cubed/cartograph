@@ -1,8 +1,10 @@
-name: Nightly properties
+name: Nightly properties and fuzzing
 
 # HD-06: the property tests with 10,000 cases (pull requests run 256) and the SIGKILL harness at its
 # full count. A failure uploads the proptest regression files: commit them, so every later run
 # replays the failing seed first.
+# HD-07: every fuzz target for 30 minutes, one job per target. A crash uploads its input: commit it
+# as a regression test in the crate that owns the code.
 on:
   schedule:
     - cron: "41 2 * * *"
@@ -44,4 +46,51 @@ jobs:
         with:
           name: proptest-regressions
           path: "**/*.proptest-regressions"
+          if-no-files-found: ignore
+
+  fuzz-targets:
+    name: Fuzz targets (HD-07)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      targets: ${{ steps.t.outputs.targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The [[bin]] names in fuzz/Cargo.toml: adding a target there adds it here.
+      - id: t
+        run: |
+          targets=$(sed -n '/^\[\[bin\]\]/{n;s/^name = "\(.*\)"$/\1/p;}' fuzz/Cargo.toml | jq -R . | jq -sc .)
+          echo "$targets"
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
+  fuzz:
+    name: Fuzz ${{ matrix.target }}, 30 min (HD-07)
+    needs: fuzz-targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.fuzz-targets.outputs.targets) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Dated nightly toolchain
+        run: rustup toolchain install "$(cat fuzz/NIGHTLY)" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: fuzz
+          save-if: false
+          workspaces: fuzz -> target
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-fuzz
+      - name: Run
+        run: scripts/fuzz.sh "$TARGET" 1800
+        env:
+          TARGET: ${{ matrix.target }}
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-crash-${{ matrix.target }}
+          path: fuzz/artifacts/
           if-no-files-found: ignore

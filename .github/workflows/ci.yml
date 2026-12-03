@@ -58,7 +58,7 @@ jobs:
           hit() { [ "$full" = true ] || printf '%s\n' "$files" | grep -qE "$1"; }
           ci='^\.github/'
           # fixtures/ and the demo data that northwind is generated from feed the Rust goldens (HD-03).
-          hit "^(crates/|fixtures/|scripts/egress\.sh$|lib/workspace\.ts$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|deny\.toml$|\.gitattributes$)|$ci" && echo rust=true >> "$GITHUB_OUTPUT" || echo rust=false >> "$GITHUB_OUTPUT"
+          hit "^(crates/|fixtures/|fuzz/|scripts/egress\.sh$|scripts/fuzz\.sh$|lib/workspace\.ts$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|deny\.toml$|\.gitattributes$)|$ci" && echo rust=true >> "$GITHUB_OUTPUT" || echo rust=false >> "$GITHUB_OUTPUT"
           hit "^(app/|components/|lib/|public/|scripts/|e2e/|playwright\.config\.ts$|crates/cartograph-api/|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$|next\.config\.ts$|postcss\.config\.mjs$|\.node-version$|\.npmrc$)|$ci" && echo web=true >> "$GITHUB_OUTPUT" || echo web=false >> "$GITHUB_OUTPUT"
           hit "^(Cargo\.lock|bench/Cargo\.lock|pnpm-lock\.yaml|package\.json|deny\.toml|scripts/check-licenses\.mjs)$|$ci" && echo deps=true >> "$GITHUB_OUTPUT" || echo deps=false >> "$GITHUB_OUTPUT"
           hit "^bench/|$ci" && echo bench=true >> "$GITHUB_OUTPUT" || echo bench=false >> "$GITHUB_OUTPUT"
@@ -190,6 +190,43 @@ jobs:
           path: perf.csv
           if-no-files-found: ignore
 
+  # HD-07: every fuzz target for 60 s on a pull request that touches Rust (the nightly runs each for
+  # 30 minutes). One job, one build: the targets run one after another against ASan builds, with the
+  # limits in scripts/fuzz.sh (2 MB inputs, 1 s per input, 256 MB). A crash uploads its input; commit
+  # it as a regression test in the crate that owns the code.
+  fuzz:
+    name: Fuzz, 60 s per target (HD-07)
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The dated nightly in fuzz/NIGHTLY: cargo-fuzz needs -Z flags, and a date keeps runs reproducible.
+      - name: Dated nightly toolchain
+        run: rustup toolchain install "$(cat fuzz/NIGHTLY)" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: fuzz
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          workspaces: fuzz -> target
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-fuzz
+      - name: Targets, 60 s each
+        run: |
+          for t in $(cargo "+$(cat fuzz/NIGHTLY)" fuzz list --fuzz-dir fuzz); do
+            echo "::group::$t"
+            scripts/fuzz.sh "$t" 60 || { echo "::error::fuzz target $t failed"; exit 1; }
+            echo "::endgroup::"
+          done
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-crashes
+          path: fuzz/artifacts/
+          if-no-files-found: ignore
+
   web:
     name: App (${{ matrix.os }})
     needs: changes
@@ -308,7 +345,7 @@ jobs:
   ci-passed:
     name: CI passed
     if: always() && github.event.action != 'closed'
-    needs: [changes, conventions, lockfiles, rust, perf, web, e2e, supply-chain]
+    needs: [changes, conventions, lockfiles, rust, perf, fuzz, web, e2e, supply-chain]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

@@ -1,0 +1,7 @@
+image:
+  repository: acme/orders
+env:
+  - name: DB_URL
+    value: postgres://db:5432/orders
+service:
+  port: 8080
