@@ -26,8 +26,8 @@
 .view-btn[disabled], .view-btn[aria-disabled="true"] { opacity: 0.45; cursor: default; }
 .view-filter { height: 36px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line2); color: var(--body); font-size: 0.8125rem; font-weight: 500; }
 .view-filter[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
-.view-select { display: flex; flex-direction: column; gap: 4px; font-size: 0.75rem; color: var(--muted); }
-.view-select select { height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--slab); color: var(--text); font-size: 0.8125rem; min-width: 220px; }
+.view-select { min-width: 0; max-width: 100%; display: flex; flex-direction: column; gap: 4px; font-size: 0.75rem; color: var(--muted); }
+.view-select select { height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--slab); color: var(--text); font-size: 0.8125rem; min-width: min(220px, 100%); max-width: 100%; }
 
 .view-card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 .view-sec { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }

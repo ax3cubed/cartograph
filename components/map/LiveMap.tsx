@@ -114,6 +114,8 @@ function svgLayout(s: GraphSlice) {
 
 /** Hash state the views link with: #focus=<id>, #trace=<id>, #commit=<sha>, each with an optional &back=<route>. */
 const readHash = () => new URLSearchParams(typeof location === "undefined" ? "" : location.hash.slice(1));
+/** FE-19: the one phone-and-tablet breakpoint for the map; CSS says the same in `max-width: 900px`. */
+const narrow = () => window.matchMedia("(max-width: 900px)").matches;
 const backLabel = (route: string) => VIEW_TABS.find((t) => t.href === route)?.label ?? route.split("/").filter(Boolean).pop() ?? "map";
 
 function LiveMap() {
@@ -124,6 +126,7 @@ function LiveMap() {
   const [sha, setSha] = useState(""); // the commit the map is drawn at, a moment after the knob rests
   const at = sha || (day ? endOfLocalDay(day) : "");
   const [mode, setMode] = useState<"map" | "table">("map");
+  const firstRead = useRef(true);
   const [filter, setFilter] = useState("");
   const [cmp, setCmp] = useState<{ a: number; b: number } | null>(null);
   const [side, setSide] = useState(false);
@@ -137,7 +140,8 @@ function LiveMap() {
   const [flyLevel, setFlyLevel] = useState<{ level: Level; n: number }>({ level: "service", n: 0 });
 
   // a workspace past the SVG map's size starts fetching the WebGL map before its data arrives
-  useEffect(() => { if ((current?.files ?? 0) > MAX_DRAWN / 2) void import("./WebGLMap").then((m) => m.loadLibs()); }, [current?.files]);
+  // FE-19: below 900px the table is the default and the map a tab, so sigma waits until the map tab is opened
+  useEffect(() => { if (mode === "map" && (current?.files ?? 0) > MAX_DRAWN / 2) void import("./WebGLMap").then((m) => m.loadLibs()); }, [current?.files, mode]);
   const g = useGraph(ws, at);
   const s = g.data;
   const nowG = useGraph(ws, "");
@@ -186,12 +190,14 @@ function LiveMap() {
       setBack(safeBack(v.back));
       if (p.has("v")) {
         // a share link is the whole view: what it doesn't name goes back to its default
-        setDay(""); setKnob(null); setSha(""); setCmp(null); setSide(false); setMode("map"); setFilter(""); setTrace(null); setSelKey(null);
+        setDay(""); setKnob(null); setSha(""); setCmp(null); setSide(false); setMode(narrow() ? "table" : "map"); setFilter(""); setTrace(null); setSelKey(null);
       }
       if (v.t) { setDay(v.t); setKnob(null); setSha(""); }
       if (v.commit) { setSha(v.commit); setKnob(v.commit); }
       if (v.cmp) setCmp(v.cmp);
       if (v.view) { setMode(v.view === "table" ? "table" : "map"); setSide(v.view === "side"); }
+      else if (firstRead.current && !p.has("v") && narrow()) setMode("table");
+      firstRead.current = false;
       if (v.q !== undefined) setFilter(v.q);
       if (v.lod) { setGlLevel(v.lod); setFlyLevel((f) => ({ level: v.lod!, n: f.n + 1 })); }
       const f = v.focus ?? v.trace;

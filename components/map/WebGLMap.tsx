@@ -171,6 +171,8 @@ vec4 layer_ring(vec4 v_fillColor, float v_ring) {
 }`,
       };
       const css = tokens();
+      // FE-19: on touch there is no hover, so labels come from the top level and the selection only
+      const touch = window.matchMedia("(hover: none)").matches;
       try {
         sigma = new SigmaCtor(new GraphCtor(), box.current, {
           primitives: {
@@ -185,7 +187,7 @@ vec4 layer_ring(vec4 v_fillColor, float v_ring) {
               x: { attribute: "x" }, y: { attribute: "y" }, size: { attribute: "size" }, color: { attribute: "color" },
               ring: { attribute: "ring", defaultValue: 0 }, zIndex: { attribute: "zIndex", defaultValue: 1 },
               label: { attribute: "label" }, labelColor: { attribute: "labelColor" }, labelSize: 12,
-              labelVisibility: (a: Record<string, unknown>, st: { isHovered: boolean; isHighlighted: boolean }) => (a.ctx ? "hidden" : a.top || st.isHovered || st.isHighlighted ? "visible" : "hidden"),
+              labelVisibility: (a: Record<string, unknown>, st: { isHovered: boolean; isHighlighted: boolean }) => (a.ctx ? "hidden" : a.top || (!touch && st.isHovered) || st.isHighlighted ? "visible" : "hidden"),
               // DESIGN.md focus: the selected node gets a soft accent halo
               backdropVisibility: { whenState: "isHighlighted", then: "visible", else: "hidden" },
               backdropColor: alpha(css("--accent"), 0.18), backdropShadowColor: alpha(css("--accent"), 0.6), backdropShadowBlur: 14, backdropPadding: 4,

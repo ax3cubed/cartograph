@@ -9,4 +9,4 @@
 .set-ce-val { overflow-wrap: anywhere; }
 .set-ce-warn { color: var(--warn) !important; }
 .set-ce-keys .set-chip { justify-self: start; white-space: normal; }
-@media (max-width: 64rem) { .set-ce-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) { .set-ce-grid { grid-template-columns: minmax(0, 1fr); } }

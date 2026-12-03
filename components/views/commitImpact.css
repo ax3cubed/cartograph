@@ -9,6 +9,6 @@
 .ci-add { color: var(--up); font-weight: 600; }
 .ci-rem { color: var(--down); font-weight: 600; }
 .ci-cols { grid-template-columns: 70px minmax(0, 1fr) auto; }
-.view-select .ci-pick { min-width: min(100%, 440px); }
+.view-select .ci-pick { min-width: min(100%, 440px); max-width: 100%; }
 .ci-ep { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; align-items: center; }
 .ci-lk { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
