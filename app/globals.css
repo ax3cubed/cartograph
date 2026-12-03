@@ -784,6 +784,6 @@ h3 em { font-style: normal; color: var(--accent); }
 :root[data-density="compact"] :is(.tl-shift button, .tl-seg button, .tl-compare, .ask-cmp-tool, .set-sw)::after {
   content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 32px); height: max(100%, 32px); transform: translate(-50%, -50%);
 }
-:root[data-density="compact"] :is(.seg button, .lm-seg button, summary, .set-radio, label:has(> input[type="checkbox"], > input[type="radio"])) { min-height: 32px; }
+:root[data-density="compact"] :is(.seg button, .view-sort, .lm-seg button, summary, .set-radio, label:has(> input[type="checkbox"], > input[type="radio"])) { min-height: 32px; }
 /* A date field focuses its day, month and year parts, so the field itself isn't always :focus-visible. */
 input[type="date"]:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
