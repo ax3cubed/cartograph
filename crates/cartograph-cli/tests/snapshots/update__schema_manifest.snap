@@ -1,0 +1,494 @@
+---
+source: crates/cartograph-cli/tests/update.rs
+expression: s
+---
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "cartograph.yaml",
+  "description": "The Cartograph workspace manifest.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "description": "The manifest format. This build reads version 1.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 1
+    },
+    "workspace": {
+      "$ref": "#/$defs/Workspace"
+    },
+    "repos": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Repo"
+      }
+    },
+    "options": {
+      "$ref": "#/$defs/Options"
+    },
+    "services": {
+      "description": "Services and their paths (shape only here; detection is IDX-20).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Service"
+      }
+    },
+    "rules": {
+      "description": "Architecture rules (H6, XS-22).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Rule"
+      }
+    },
+    "baseline": {
+      "description": "The baseline file of known rule violations, relative to the manifest; else\n`cartograph.baseline.json` beside it.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "contracts": {
+      "description": "OpenAPI and Swagger files by glob (XS-08), besides the ones named `openapi.*` or\n`swagger.*`.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Contract"
+      }
+    },
+    "clients": {
+      "description": "Callers outside the workspace (XS-20): each is shown as a consumer, with an override chip,\nof the entrypoints whose operations it lists.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Client"
+      }
+    },
+    "retrieval": {
+      "description": "What Ask and the editor's agent can search (FE-13, board S06 under G7: no embeddings).",
+      "$ref": "#/$defs/Retrieval"
+    },
+    "default_environment": {
+      "description": "The environment the map shows when none is asked for; else `prod`, else the first (XS-09).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "environments": {
+      "description": "Named environments (XS-09): which files give their values, and values set by hand.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Environment"
+      }
+    },
+    "adapters": {
+      "description": "Folders of subprocess adapters (XS-24), relative to this file and inside it. Naming one\nruns nothing: each needs `cartograph adapters allow <name>` on every machine.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "coverage": {
+      "description": "What the Coverage view aims for (XS-14).",
+      "$ref": "#/$defs/Coverage"
+    }
+  },
+  "required": [
+    "version",
+    "workspace",
+    "repos"
+  ],
+  "$defs": {
+    "Workspace": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "file": {
+          "description": "The .code-workspace file this was resolved from, relative to the manifest.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "Repo": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "description": "The repo's top level, relative to the manifest; `../` is allowed (C5).",
+          "type": "string"
+        },
+        "display": {
+          "description": "The display name, from `folders[].name`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "remote": {
+          "description": "`remote.origin.url`, with any credentials removed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default_branch": {
+          "description": "The indexed branch; overrides the rest of the C3 ladder.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scopes": {
+          "description": "Only these folders, relative to the repo, produce nodes and links. Empty is the whole repo.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "path"
+      ]
+    },
+    "Options": {
+      "type": "object",
+      "properties": {
+        "exclude": {
+          "description": "Globs left out of the index, from `files.exclude`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "max_file_bytes": {
+          "description": "Files larger than this are not parsed.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        }
+      }
+    },
+    "Service": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "repo": {
+          "description": "The repo's `name`.",
+          "type": "string"
+        },
+        "path": {
+          "description": "A folder in the repo; the whole repo when absent.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "repo"
+      ]
+    },
+    "Rule": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Names the rule in the baseline and in output: 1 to 100 characters, unique.",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/RuleType"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "from": {
+          "$ref": "#/$defs/Selector"
+        },
+        "to": {
+          "$ref": "#/$defs/Selector"
+        },
+        "link": {
+          "description": "The link kinds the rule covers; any when empty.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LinkKind"
+          }
+        },
+        "min_confidence": {
+          "$ref": "#/$defs/MinConfidence"
+        },
+        "reason": {
+          "description": "Why, shown with a violation: data only, at most 500 characters.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ]
+    },
+    "RuleType": {
+      "oneOf": [
+        {
+          "description": "No link from `from` to `to`.",
+          "type": "string",
+          "const": "forbid"
+        },
+        {
+          "description": "No cycle among the services `from` selects, over links of `link` kinds.",
+          "type": "string",
+          "const": "no_cycles"
+        }
+      ]
+    },
+    "Severity": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "warn",
+            "info"
+          ]
+        },
+        {
+          "description": "Fails `cartograph check`.",
+          "type": "string",
+          "const": "error"
+        }
+      ]
+    },
+    "Selector": {
+      "description": "Which nodes an end of a rule means. Every field given must hold.",
+      "type": "object",
+      "properties": {
+        "tags": {
+          "description": "Tags the service has all of: its `tags` in this file, plus `owner:<owner>` for each owner\nof one of its files (CODEOWNERS).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "service": {
+          "description": "The service's name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "description": "A regex (unanchored) over a file's repo path, or a table's name. On `from`, groups may be\ncaptured; on `to`, `$1` to `$9` stand for what they captured.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "LinkKind": {
+      "description": "A link kind of the index.",
+      "type": "string",
+      "enum": [
+        "import",
+        "package",
+        "http",
+        "event",
+        "db"
+      ]
+    },
+    "MinConfidence": {
+      "description": "The lowest level a link may have and still be a violation. A guessed link never is one.",
+      "type": "string",
+      "enum": [
+        "likely",
+        "exact"
+      ]
+    },
+    "Contract": {
+      "description": "A spec the index reads (XS-08).",
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "A glob relative to each repo's root: `docs/api/*.yaml`. It picks among YAML and JSON files.",
+          "type": "string"
+        },
+        "service": {
+          "description": "The service that owns the specs it matches; absent, the service whose root holds each file.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "Client": {
+      "description": "A caller the index can't see (XS-20): a mobile app, a partner's integration.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "service": {
+          "description": "The service that serves the calls; absent, any service that has the operation.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "calls": {
+          "description": "The operations it calls, as `GET /orders/{id}`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "calls"
+      ]
+    },
+    "Retrieval": {
+      "type": "object",
+      "properties": {
+        "include": {
+          "description": "The kinds searched; absent means all but commit messages.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/ChunkKind"
+          }
+        },
+        "secret_scan": {
+          "description": "Leave anything that looks like a key or password out of search and prompts. On when absent.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "ChunkKind": {
+      "description": "The kinds of text search indexes for Ask and MCP.",
+      "oneOf": [
+        {
+          "description": "Node cards: name, path, summary and main links.",
+          "type": "string",
+          "const": "cards"
+        },
+        {
+          "description": "Function and class bodies.",
+          "type": "string",
+          "const": "symbols"
+        },
+        {
+          "description": "Code changes.",
+          "type": "string",
+          "const": "changes"
+        },
+        {
+          "description": "API operations and event channels.",
+          "type": "string",
+          "const": "contracts"
+        },
+        {
+          "description": "READMEs, ADRs and docs.",
+          "type": "string",
+          "const": "docs"
+        },
+        {
+          "description": "Commit messages without their changes.",
+          "type": "string",
+          "const": "commit_messages"
+        }
+      ]
+    },
+    "Environment": {
+      "description": "One environment of `environments:` (XS-09).",
+      "type": "object",
+      "properties": {
+        "sources": {
+          "description": "Globs over the files that give this environment its values, as the index sees paths\n(`deploy/prod/**`). They win over the environment a file's name implies.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "set": {
+          "description": "Values set by hand, key to value: what \"Save values\" writes. Only a URL, `host[:port]` or\na short identifier is kept; anything else is ignored.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "Coverage": {
+      "description": "`coverage:` (XS-14).",
+      "type": "object",
+      "properties": {
+        "targets": {
+          "description": "A target in percent for each of `files`, `imports`, `calls`, `handlers`, `routes` and\n`consumers`; the defaults are 98, 99, 85, none, 80 and 75.",
+          "type": "object",
+          "properties": {
+            "calls": {
+              "type": "number",
+              "format": "float"
+            },
+            "consumers": {
+              "type": "number",
+              "format": "float"
+            },
+            "files": {
+              "type": "number",
+              "format": "float"
+            },
+            "handlers": {
+              "type": "number",
+              "format": "float"
+            },
+            "imports": {
+              "type": "number",
+              "format": "float"
+            },
+            "routes": {
+              "type": "number",
+              "format": "float"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
