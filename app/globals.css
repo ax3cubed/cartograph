@@ -298,6 +298,7 @@ html { font-size: calc(16px * var(--ts)); }
   padding: 0 20px; color: var(--muted); max-width: 560px;
 }
 .search input { flex: 1; background: none; border: 0; outline: none; color: var(--text); padding: 10px 0; }
+.search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .search input::placeholder { color: var(--faint); }
 .search:focus-within { color: var(--text); }
 
