@@ -10,7 +10,6 @@ edition = "2024"
 rust-version = "1.100"
 license = "MIT"
 repository = "https://github.com/ax3cubed/cartograph"
-homepage = "https://github.com/ax3cubed/cartograph"
 publish = false
 
 [workspace.dependencies]
