@@ -21,5 +21,8 @@ mkdir -p "$work/$target"
 # toward libFuzzer's RSS limit, so any target that allocates and frees a lot trips -rss_limit_mb=256
 # without leaking a byte. 2 MB still catches an immediate use-after-free and leaves the limit about the target.
 export ASAN_OPTIONS="${ASAN_OPTIONS:-quarantine_size_mb=2}"
-exec cargo "+$nightly" fuzz run --fuzz-dir fuzz "$target" "$work/$target" "fuzz/corpus/$target" -- \
+# cargo-fuzz defaults to the triple it was built for; a prebuilt one (CI) is static musl, which ASan
+# can't use. Build for the toolchain's own host instead.
+host=$(rustc "+$nightly" -vV | sed -n 's/^host: //p')
+exec cargo "+$nightly" fuzz run --target "$host" --fuzz-dir fuzz "$target" "$work/$target" "fuzz/corpus/$target" -- \
   -max_len=2097152 -timeout=1 -rss_limit_mb=256 -max_total_time="$secs" "$@"
