@@ -11,17 +11,23 @@
 //! standard library can send, so the kill there is `TerminateProcess` (what `Child::kill` does) and
 //! the SIGINT test is skipped; cancel (the cancel file) is tested on every platform.
 //!
+//! `cargo xtask large-repos` (HD-10, IDX-28) is in `large_repos.rs`.
+//!
 //! Usage: `cargo xtask chaos [--kills N] [--seed N] [--profile NAME] [--faults-only | --kills-only]`
+
+mod large_repos;
 
 use std::process::{Command, ExitCode};
 
 const USAGE: &str = "usage: cargo xtask chaos [--kills N] [--seed N] [--profile NAME] \
-                     [--faults-only | --kills-only]";
+                     [--faults-only | --kills-only]\n       cargo xtask large-repos --row NAME [--bin PATH] [--isolate] [--mirrors DIR] \
+                     [--work DIR] [--out DIR] [--manifest FILE]";
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         Some("chaos") => chaos(args.collect()),
+        Some("large-repos") => large_repos::run(args.collect()),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::from(2)
