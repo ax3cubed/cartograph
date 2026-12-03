@@ -525,13 +525,23 @@ pub fn refusal(data: &Path, model: Option<&Model>) -> Option<Problem> {
             "choose a local model, or turn local_only off",
         ));
     }
-    policy.check_url(&m.base_url, m.allow_http).err().map(|r| {
-        problem(
-            "the model's address is refused",
-            r,
-            "check the provider's base URL",
-        )
-    })
+    policy
+        .check_url(&m.base_url, m.allow_http)
+        .err()
+        .map(|r| match r {
+            crate::ai::policy::Refusal::Unacknowledged(host) => problem(
+                "the model's host isn't acknowledged",
+                format!(
+                    "{host} is off this machine, and its privacy notice hasn't been acknowledged"
+                ),
+                "acknowledge the notice in Settings, under privacy, or choose a local model",
+            ),
+            r => problem(
+                "the model's address is refused",
+                r,
+                "check the provider's base URL",
+            ),
+        })
 }
 
 /// Writes the summaries the index lacks, one model call each, and materialises them. `progress`

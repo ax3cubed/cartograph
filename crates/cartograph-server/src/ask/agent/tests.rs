@@ -399,6 +399,62 @@ fn local_only_stops_a_remote_provider_before_any_connection() {
     }
 }
 
+/// The privacy notice gates the connection: a remote host nobody acknowledged is never reached
+/// and the run falls back with the reason; an acknowledged host and a loopback one go through, and
+/// a changed host needs its own acknowledgement.
+#[test]
+fn an_unacknowledged_remote_host_falls_back_and_an_acknowledged_one_runs() {
+    let ack =
+        r#"{"local_only":false,"summaries":false,"acknowledge":"https://api.anthropic.com:443"}"#;
+    for (url, acknowledge, reaches) in [
+        ("https://api.anthropic.com", false, false),
+        ("https://api.anthropic.com", true, true),
+        ("https://models.example.com", true, false),
+        ("http://localhost:11434", false, true),
+    ] {
+        let (_d, app, rt) = app();
+        if acknowledge {
+            let put = rt.block_on(crate::ai::routes::put_privacy(
+                axum::extract::State(app.clone()),
+                axum::body::Bytes::from(ack),
+            ));
+            assert_eq!(put.status(), 200);
+        }
+        let fake = Arc::new(Fake::new(vec![vec![
+            text("Nothing to add."),
+            ModelEvent::Done,
+        ]]));
+        app.ask.set_model(Some(Model {
+            client: fake.clone(),
+            name: "m".into(),
+            tier: 1,
+            input_ceiling: 100_000,
+            window: None,
+            ultra: false,
+            factor: budget::BASE_FACTOR,
+            prices: None,
+            local: false,
+            base_url: url.into(),
+            allow_http: false,
+        }));
+        let req = RunRequest {
+            question: Q.into(),
+            at: None,
+            thread_id: None,
+            mentions: vec![],
+            ultra: false,
+        };
+        let run = rt.block_on(async { start(&app, WS, req) }).unwrap();
+        wait(&run);
+        let calls = fake.seen.lock().unwrap().len();
+        assert_eq!(calls > 0, reaches, "{url}: {}", transcript(&run));
+        if !reaches {
+            assert_eq!(status(&run), "fallback");
+            assert!(notice(&run).contains("acknowledged"), "{}", notice(&run));
+        }
+    }
+}
+
 /// AI-19: a canary key pasted into the question (as a docstring's text would arrive) is in no
 /// request the model gets, in any round.
 #[test]
