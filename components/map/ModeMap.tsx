@@ -220,12 +220,15 @@ function useCamera(base: Box, shared?: SharedCam) {
 type Camera = ReturnType<typeof useCamera>;
 
 /** The width and height of an element, kept current. */
-function useSize(ref: React.RefObject<HTMLElement | null>) {
+function useSize(ref: React.RefObject<Element | null>) {
   const [s, set] = useState({ w: 0, h: 0 });
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const read = () => set((p) => (p.w === el.clientWidth && p.h === el.clientHeight ? p : { w: el.clientWidth, h: el.clientHeight }));
+    const read = () => {
+      const { width: w, height: h } = el.getBoundingClientRect();
+      set((p) => (p.w === w && p.h === h ? p : { w, h }));
+    };
     read();
     const ro = new ResizeObserver(read);
     ro.observe(el);
@@ -268,6 +271,7 @@ function NetworkMap(p: ModeMapProps) {
   // the first fit holds every service, module and file of the workspace now, in the layout being shown
   const base = useMemo(() => boxOf([...fixed.pos.values()], 90, ratio), [fixed, ratio]);
   const camera = useCamera(base, p.camera);
+  const svgBox = useSize(camera.svg);
   const rove = useRoving(camera.svg, ROVE);
   const [hover, setHover] = useState<string | null>(null);
   const [card, setCard] = useState<Card | null>(null);
@@ -437,7 +441,9 @@ function NetworkMap(p: ModeMapProps) {
   const lit = (id: string) => (touched ? touched.has(id) : hoverSet ? hoverSet.has(id) : hl ? hl.has(id) : scope ? scope.has(id) : true);
 
   // sizes: dots keep near their screen size as the map zooms; text keeps it exactly
-  const ku = camera.cam.w / (size.w || 1000);
+  // world units per screen px, from the <svg>'s own box: the viewBox is fitted (meet) into that, and in
+  // Firefox the <svg> can be smaller than its wrapper, which made every ku-sized target too small
+  const ku = svgBox.w && svgBox.h ? Math.max(camera.cam.w / svgBox.w, camera.cam.h / svgBox.h) : camera.cam.w / (size.w || 1000);
   const kr = ku * Math.pow(Math.max(0.25, camera.base.w / camera.cam.w), 0.35);
   const maxFan = Math.max(1, ...view.nodes.map((id) => fan.get(id) ?? 0));
   const radius = (n: MNode) => (n.kind === "workspace" ? 30 : n.kind === "service" ? 12 + 13 * Math.sqrt((fan.get(n.id) ?? 0) / maxFan) : n.kind === "module" ? 8 + Math.min(5, Math.log2(n.files + 1)) : 4 + Math.min(fan.get(n.id) ?? 0, 7) * 1.1) * kr;
