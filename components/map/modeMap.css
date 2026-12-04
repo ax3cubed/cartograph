@@ -33,4 +33,5 @@
 .graph.mm-graph .map-aggbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .node-agg { transition: opacity 0.4s; }
 .node-agg .map-aggbtn { cursor: pointer; }
+.map-agg-hit { fill: transparent; stroke: none; pointer-events: all; }
 .map-aggbtn .map-agg-n { pointer-events: all; cursor: pointer; }

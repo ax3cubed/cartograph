@@ -596,6 +596,8 @@ function NetworkMap(p: ModeMapProps) {
                 <g className="map-aggbtn" role="button" tabIndex={-1} aria-pressed={isOpen} aria-label={isOpen ? `Hide ${agg} files in ${shortName(n)}` : `+${agg} files in ${shortName(n)}, show them`}
                   onPointerDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), toggle(id))}
                   onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), e.stopPropagation(), toggle(id))}>
+                  {/* S07: at least a 32 px target at any zoom */}
+                  <circle className="map-agg-hit" r={Math.max(r + 7 * ku, 16.5 * ku)} />
                   <circle className="map-agg" r={r + 7 * ku} />
                   {!isOpen && <text className="map-agg-n" y={r + 7 * ku + 12 * ku} textAnchor="middle" style={{ fontSize: 10.5 * ku } as CSSProperties}>{`+${agg}`}</text>}
                 </g>
