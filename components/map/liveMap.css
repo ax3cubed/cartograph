@@ -169,6 +169,6 @@
 @media (max-width: 400px) { .sh-top .sh-right { gap: 0; } .sh-top .sh-right .pins summary { width: 32px; height: 32px; } }
 
 /* the 30-day highlight switch: a dot in the link's "new" colour while it is on */
-button.lm-chip { background: none; cursor: pointer; font: inherit; font-size: 0.75rem; }
+button.lm-chip { min-height: 32px; background: none; cursor: pointer; font: inherit; font-size: 0.75rem; }
 button.lm-chip[aria-pressed="true"] { border-color: var(--accent-line); color: var(--text); }
 .lm-recent-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--up); display: inline-block; }
