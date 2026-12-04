@@ -45,6 +45,14 @@ export interface WebGLMapProps {
   exporter?: GLExport;
   /** FE-17: a link's level; the camera moves to that level's resting zoom when `n` changes. */
   flyLevel?: { level: Level; n: number };
+  /** Hover cards: the node or link under the pointer (page coordinates), or null once it leaves. */
+  onHover?: (h: { kind: "node" | "edge"; id: string; level: Level; x: number; y: number } | null) => void;
+  /** A line was clicked: its link id at this level (opens the link inspector). */
+  onEdge?: (id: string, level: Level) => void;
+  /** Right click, long press or the context key on a node. */
+  onMenu?: (id: string, level: Level, at: { x: number; y: number }) => void;
+  /** Clicking a "+N" module label or disc flies into it: the module id, at the file level. */
+  onOpenGroup?: (id: string) => void;
 }
 
 /** At most this many files are drawn at once; past it, only the services in view contribute theirs (I1). */
@@ -198,7 +206,7 @@ vec4 layer_ring(vec4 v_fillColor, float v_ring) {
           settings: {
             itemSizesReference: "positions", autoRescale: "once", zoomToSizeRatioFunction: (r: number) => r,
             renderEdgeLabels: false, hideEdgesOnMove: false, minEdgeThickness: 0.6, labelRenderedSizeThreshold: 0,
-            minCameraRatio: 0.02, maxCameraRatio: 3, stagePadding: 24,
+            minCameraRatio: 0.02, maxCameraRatio: 3, stagePadding: 24, enableEdgeEvents: true,
           },
         } as never);
       } catch {
@@ -218,6 +226,15 @@ vec4 layer_ring(vec4 v_fillColor, float v_ring) {
         props.current.onSelect(node.startsWith("ctx:") ? null : { level: cur.level, id: node });
       });
       sigma.on("clickStage", () => props.current.onSelect(null));
+      // hover cards, link clicks and the node menu (board 03); the canvas stays aria-hidden, the table is its twin
+      const page = (e: { x: number; y: number }) => { const r = box.current!.getBoundingClientRect(); return { x: r.left + e.x, y: r.top + e.y }; };
+      sigma.on("enterNode", ({ node, event }) => { if (!node.startsWith("ctx:")) props.current.onHover?.({ kind: "node", id: node, level: S.current!.level, ...page(event) }); });
+      sigma.on("leaveNode", () => props.current.onHover?.(null));
+      sigma.on("enterEdge", ({ edge, event }) => props.current.onHover?.({ kind: "edge", id: edge, level: S.current!.level, ...page(event) }));
+      sigma.on("leaveEdge", () => props.current.onHover?.(null));
+      sigma.on("clickEdge", ({ edge }) => props.current.onEdge?.(edge, S.current!.level));
+      sigma.on("rightClickNode", ({ node, event }) => { event.preventSigmaDefault?.(); event.original?.preventDefault?.(); if (!node.startsWith("ctx:")) props.current.onMenu?.(node, S.current!.level, page(event)); });
+      sigma.on("doubleClickNode", ({ node, preventSigmaDefault }) => { preventSigmaDefault(); if (node.startsWith("ctx:")) props.current.onOpenGroup?.(node.slice(4)); });
       sigma.on("webglContextLost", () => props.current.onLost(true));
       sigma.on("webglContextRestored", () => { props.current.onLost(false); S.current?.cache.clear(); setReady((r) => r + 1); });
       const cam = sigma.getCamera();
