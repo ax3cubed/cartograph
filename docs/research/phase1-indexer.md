@@ -91,8 +91,10 @@ and `crates/cartograph-index/src/build.rs`:
    and the extension, so the memo does not cross those lines: a tsconfig that tells two files of one
    folder apart other than by a literal file name or an extension turns the memo off for what it
    covers, and a file a tsconfig names (`exclude: ["vitest.config.ts"]`) is resolved on its own. The
-   property tests and `memo_is_not_shared_with_files_a_tsconfig_selects` pin that. Importers are
-   batched by folder, so one cold resolver serves a folder.
+   property tests and `memo_is_not_shared_with_files_a_tsconfig_selects` pin that. Each importer gets
+   one cold resolver. Batching a folder behind one resolver was tried and dropped: each reference
+   then carries every key the batch read, so a memo hit costs O(folder) and the 100-commit gate
+   grew with the tree (86.6 ms on 3,200 files against 1.0 ms on 200).
 3. **A pipeline.** A producer thread walks the history in chunks of at most 64 steps or 4,000
    changes, extracts their facts, interface facts and hunks, and hands each chunk over a one-slot
    channel while the writer replays the one before. Facts and interface facts are written with their
@@ -104,9 +106,9 @@ Before and after, same machine as above (Apple M4, load average 10 to 40 from ot
 
 | | Before | After | Target |
 | --- | --- | --- | --- |
-| Replay of 9,398 steps at `2b1b0c9`, facts warm, in memory (`remotion_replay_only`) | 23.1 to 25.3 s (37.4 s in the table above, under heavier load) | 10.0 to 12.2 s | 385 ms: **not reached** |
-| Resolutions, whole history | 420,888 | 259,992 (193,283 more references settled from the memo) | about 400k, within 10%: met |
-| Last 100 commits, in memory, on that replay | 1.09 s, 17,801 resolutions | 0.44 to 0.60 s, 9,612 resolutions | 105 ms: **not reached** |
+| Replay of 9,398 steps at `2b1b0c9`, facts warm, in memory (`remotion_replay_only`) | 23.1 to 25.3 s (37.4 s in the table above, under heavier load) | 13.5 s at load 8 (10.0 to 12.2 s with folder batches, dropped) | 385 ms: **not reached** |
+| Resolutions, whole history | 420,888 | 235,997 (181,691 more references settled from the memo) | about 400k, within 10%: met |
+| Last 100 commits, in memory, on that replay | 1.09 s, 17,801 resolutions | 0.75 s, 9,378 resolutions (0.44 to 0.60 s with folder batches) | 105 ms: **not reached** |
 | Whole test run (walk, warm facts, replay), instructions retired | 909 billion | 659 billion | |
 | Cold `cartograph index` of v4.0.399 (6,647 commits), `cargo xtask large-repos --row remotion`: peak memory | 1,271 MB | 806, 852 and 907 MB in three runs | 1,024 MB: met |
 | Same, instructions retired | 1,605 billion | 1,503 to 1,512 billion | |

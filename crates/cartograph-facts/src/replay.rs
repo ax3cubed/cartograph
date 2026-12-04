@@ -12,8 +12,7 @@
 //! reference's key list hold `u32` ids, and a resolution is memoised per (folder, importer
 //! extension, specifier) while none of the keys it read has changed (IDX-06). A tsconfig that tells
 //! two files of one folder apart other than by a literal file name turns the memo off for what it
-//! covers, and a file it names is resolved on its own. Importers are batched by folder, so one cold
-//! resolver serves them all.
+//! covers, and a file it names is resolved on its own. Each importer gets one cold resolver.
 //!
 //! ponytail: link endpoints are still `String` paths, and the resolver itself (oxc_resolver over
 //! `ReplayFs`) is the floor: about 26 us a resolution once warm, so remotion's replay is seconds,
@@ -343,10 +342,13 @@ impl Replay {
             );
         }
         self.stats.max_in_step = self.stats.max_in_step.max(pending.len());
-        // One cold start per folder: its references share the tsconfig and package.json reads.
+        // One cold start per importer: its references share the tsconfig and package.json reads.
+        // ponytail: not per folder. A batch's references each take every key the batch has read,
+        // so a folder-wide batch tied every memo entry to the whole folder and made each later hit
+        // O(folder). Per-folder batching needs per-reference read logs from a shared cache first.
         let batches: Vec<Vec<usize>> = pending
             .chunk_by(|a, b| {
-                self.refs[*a].as_ref().map(|r| r.dir) == self.refs[*b].as_ref().map(|r| r.dir)
+                self.refs[*a].as_ref().map(|r| &r.from) == self.refs[*b].as_ref().map(|r| &r.from)
             })
             .map(<[usize]>::to_vec)
             .collect();
