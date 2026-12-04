@@ -228,3 +228,25 @@ fn remotion_replay_only() {
         replay.stats,
     );
 }
+
+/// One cold and one warm-cache build of the whole index, with their phases.
+#[test]
+#[ignore = "needs CARTOGRAPH_REMOTION pointing at a remotion clone"]
+fn remotion_build_phases() {
+    let path = std::env::var("CARTOGRAPH_REMOTION").expect("CARTOGRAPH_REMOTION");
+    let to = std::env::var("CARTOGRAPH_REMOTION_TO").unwrap_or_else(|_| "2b1b0c9".into());
+    let home = tempfile::tempdir().unwrap();
+    let mut cache = FactCache::open(&cartograph_core::paths::facts_cache(home.path())).unwrap();
+    for pass in ["cold", "warm"] {
+        let out = home.path().join(format!("{pass}.cartograph"));
+        let s = build_single(
+            path.as_ref(),
+            Some(&to),
+            &out,
+            &mut cache,
+            default_workers(),
+        )
+        .unwrap();
+        println!("{pass}: {s:?}");
+    }
+}

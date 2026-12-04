@@ -79,6 +79,8 @@ pub struct Stats {
     pub max_in_step: usize,
     /// References settled from the memo instead of by a resolution.
     pub memo_hits: u64,
+    /// Time spent inside [`Replay::apply`], in nanoseconds: the replay without its writes.
+    pub apply_ns: u64,
 }
 
 struct Ref {
@@ -329,6 +331,7 @@ impl Replay {
     }
 
     pub fn apply(&mut self, changes: &[Change], seq: u64) {
+        let started = std::time::Instant::now();
         self.stats.steps += 1;
         let pending = self.stage(changes);
         if pending.len() > 100_000 {
@@ -350,6 +353,7 @@ impl Replay {
             self.resolve_batch(&batch);
         }
         self.settle_step(seq);
+        self.stats.apply_ns += u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
     }
 
     /// Takes `changes` into the tree, the file system and the references, and returns the live
