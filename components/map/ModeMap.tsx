@@ -4,7 +4,7 @@
 // what the binary serves: Network, Adaptive and Ontology layouts with a morph between them, level of detail from zoom
 // (services, modules, files), domain bundles and "+N" aggregates that open in place, hover cards, drag and pan,
 // links that open the inspector, a node menu, and the focus view. Node names and paths are text nodes only.
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer } from "react";
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type Simulation, type SimulationNodeDatum } from "d3-force";
 import { Maximize2, Minus, Plus } from "lucide-react";
 import { motionReduced } from "@/lib/theme";
@@ -222,7 +222,8 @@ type Camera = ReturnType<typeof useCamera>;
 /** The width and height of an element, kept current. */
 function useSize(ref: React.RefObject<Element | null>) {
   const [s, set] = useState({ w: 0, h: 0 });
-  useEffect(() => {
+  // before paint: a first frame on the fallback scale drew every ku-sized target too small
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const read = () => {
@@ -488,6 +489,8 @@ function NetworkMap(p: ModeMapProps) {
         role="group"
         aria-label={`${p.label ?? ""}${MODES.find((x) => x.id === mode)!.label} map, ${DEPTH_WORD[depth]} visible, ${view.shownCount} of ${view.total} ${DEPTH_WORD[depth]}. Drag to pan, scroll or pinch to zoom.`}
       >
+        {/* drawn once the box is measured: Firefox kept the first frame's target sizes in getBoundingClientRect */}
+        {svgBox.w > 0 && <>
         {[180, 290, 400].map((r) => <ellipse key={r} className="orbit" rx={r * 1.3 * Math.max(1, camera.base.w / 1000)} ry={r * Math.max(1, camera.base.w / 1000)} />)}
 
         {mode === "network" && grouped && depth <= 2 && [...fixed.domains].filter(([id]) => dm.domains.length > 1 || id !== WORKSPACE).map(([id, d]) => {
@@ -612,6 +615,7 @@ function NetworkMap(p: ModeMapProps) {
             </Fragment>
           );
         })}
+        </>}
       </svg>
       {card && <HoverCard card={card} model={m} dm={dm} edges={view.edges} fan={fan} nameOf={nameOf} bounds={size} />}
       <p className="sh-sr" aria-live="polite">{said}</p>
