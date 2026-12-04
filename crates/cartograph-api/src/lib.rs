@@ -382,6 +382,8 @@ mod tests {
             ErrorCode::MethodNotAllowed,
             ErrorCode::Ambiguous,
             ErrorCode::TooLarge,
+            ErrorCode::IndexDamaged,
+            ErrorCode::IndexTooNew,
             ErrorCode::Timeout,
         ] {
             let name = serde_json::to_value(code).unwrap();

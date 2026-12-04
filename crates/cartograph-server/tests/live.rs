@@ -127,6 +127,23 @@ fn a_failed_index_says_why_and_what_to_run() {
 }
 
 #[test]
+fn a_damaged_index_answers_with_its_own_code() {
+    let r = start();
+    let index = r
+        .data
+        .join("workspaces")
+        .join(&r.ws)
+        .join("index.cartograph");
+    for ext in ["-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{ext}", index.display()));
+    }
+    std::fs::write(&index, vec![0u8; 4096]).unwrap();
+    let g = get(&r, &format!("/api/v1/w/{}/graph", r.ws));
+    assert_eq!(g.status, 503, "{}", g.body);
+    assert_eq!(g.code(), "index_damaged", "{}", g.body);
+}
+
+#[test]
 fn the_ticker_s_first_look_sends_what_it_sees() {
     let r = start();
     let mut ev = Events::open(&r);

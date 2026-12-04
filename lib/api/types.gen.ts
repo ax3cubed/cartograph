@@ -168,6 +168,8 @@ export type ErrorCode =
   | "too_large"
   | "too_many_requests"
   | "index_unavailable"
+  | "index_damaged"
+  | "index_too_new"
   | "timeout"
   | "internal";
 /**

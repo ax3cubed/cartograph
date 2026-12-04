@@ -206,8 +206,26 @@ fn a_missing_or_foreign_workspace_is_not_found_and_names_no_path() {
     let junk = d.path().join("junk");
     std::fs::write(&junk, vec![0u8; 4096]).unwrap();
     let e = Store::open_path(&junk).err().unwrap();
-    assert_eq!(e.code(), ErrorCode::IndexUnavailable);
+    assert_eq!(e.code(), ErrorCode::IndexDamaged);
     assert!(!serde_json::to_string(&e.to_api()).unwrap().contains("junk"));
+}
+
+#[test]
+fn a_newer_index_is_told_apart_from_a_damaged_one() {
+    let e = QueryError::from(cartograph_store::StoreError::TooNew {
+        path: "/data/x/index.cartograph".into(),
+        format: 9,
+        min_reader: 9,
+    });
+    assert_eq!(e.code(), ErrorCode::IndexTooNew);
+    assert_eq!(
+        e.to_api().action,
+        "upgrade Cartograph to the latest version"
+    );
+    let body = serde_json::to_string(&e.to_api()).unwrap();
+    assert!(!body.contains("/data/x"), "{body}");
+    assert_eq!(ErrorCode::IndexTooNew.status(), 503);
+    assert_eq!(ErrorCode::IndexDamaged.status(), 503);
 }
 
 #[test]

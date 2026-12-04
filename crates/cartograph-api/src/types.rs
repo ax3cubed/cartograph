@@ -81,8 +81,12 @@ pub enum ErrorCode {
     TooLarge,
     /// 429: too many concurrent requests or Ask runs.
     TooManyRequests,
-    /// 503: the index needs a migration or a rebuild.
+    /// 503: the index can't be read for another reason: it needs a migration or a rebuild.
     IndexUnavailable,
+    /// 503: the index file is not an index or is damaged; `cartograph index --rebuild` fixes it.
+    IndexDamaged,
+    /// 503: a newer Cartograph wrote the index; upgrade this one to read it.
+    IndexTooNew,
     /// 503: the query ran past its deadline.
     Timeout,
     /// 500. The body never carries SQL, a path outside the workspace or a stack trace.
@@ -110,7 +114,7 @@ impl ErrorCode {
             Self::Unprocessable | Self::TooLarge => 422,
             Self::TooManyRequests => 429,
             Self::Internal => 500,
-            Self::IndexUnavailable | Self::Timeout => 503,
+            Self::IndexUnavailable | Self::IndexDamaged | Self::IndexTooNew | Self::Timeout => 503,
         }
     }
 }

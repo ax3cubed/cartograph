@@ -2081,7 +2081,17 @@
         },
         {
           "const": "index_unavailable",
-          "description": "503: the index needs a migration or a rebuild.",
+          "description": "503: the index can't be read for another reason: it needs a migration or a rebuild.",
+          "type": "string"
+        },
+        {
+          "const": "index_damaged",
+          "description": "503: the index file is not an index or is damaged; `cartograph index --rebuild` fixes it.",
+          "type": "string"
+        },
+        {
+          "const": "index_too_new",
+          "description": "503: a newer Cartograph wrote the index; upgrade this one to read it.",
           "type": "string"
         },
         {
