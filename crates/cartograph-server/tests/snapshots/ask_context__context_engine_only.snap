@@ -86,7 +86,8 @@ expression: "serde_json::to_string_pretty(&v).unwrap()"
     "left_out": 0,
     "ultra": false,
     "seeds": [],
-    "usage": null
+    "usage": null,
+    "removed": []
   },
   "next_cursor": null,
   "truncated": false
