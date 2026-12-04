@@ -235,18 +235,26 @@ fn remotion_replay_only() {
 fn remotion_build_phases() {
     let path = std::env::var("CARTOGRAPH_REMOTION").expect("CARTOGRAPH_REMOTION");
     let to = std::env::var("CARTOGRAPH_REMOTION_TO").unwrap_or_else(|_| "2b1b0c9".into());
-    let home = tempfile::tempdir().unwrap();
-    let mut cache = FactCache::open(&cartograph_core::paths::facts_cache(home.path())).unwrap();
-    for pass in ["cold", "warm"] {
-        let out = home.path().join(format!("{pass}.cartograph"));
-        let s = build_single(
-            path.as_ref(),
-            Some(&to),
-            &out,
-            &mut cache,
-            default_workers(),
-        )
-        .unwrap();
+    // CARTOGRAPH_TEST_HOME keeps the fact cache between runs, so a run is warm; the workers
+    // and the passes can be set to see what memory and time depend on.
+    let temp = tempfile::tempdir().unwrap();
+    let home = std::env::var_os("CARTOGRAPH_TEST_HOME")
+        .map_or_else(|| temp.path().to_owned(), std::path::PathBuf::from);
+    std::fs::create_dir_all(&home).unwrap();
+    let mut cache = FactCache::open(&cartograph_core::paths::facts_cache(&home)).unwrap();
+    let workers = std::env::var("CARTOGRAPH_TEST_WORKERS")
+        .ok()
+        .and_then(|w| w.parse().ok())
+        .unwrap_or_else(default_workers);
+    let passes: &[&str] = if std::env::var_os("CARTOGRAPH_TEST_ONE_PASS").is_some() {
+        &["run"]
+    } else {
+        &["cold", "warm"]
+    };
+    for pass in passes {
+        let out = home.join(format!("{pass}.cartograph"));
+        let _ = std::fs::remove_file(&out);
+        let s = build_single(path.as_ref(), Some(&to), &out, &mut cache, workers).unwrap();
         println!("{pass}: {s:?}");
     }
 }

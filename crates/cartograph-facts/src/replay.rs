@@ -213,8 +213,9 @@ pub struct Replay {
     refs: Vec<Option<Ref>>,
     free: Vec<usize>,
     by_file: FxHashMap<String, Vec<usize>>,
-    /// The reverse index: key id -> references waiting on it.
-    waiting: FxHashMap<u32, FxHashSet<usize>>,
+    /// The reverse index: key id -> the ids of the references waiting on it. A key is waited on
+    /// by thousands of references, so the ids are `u32`, not `usize`.
+    waiting: FxHashMap<u32, FxHashSet<u32>>,
     /// Folders and specifiers, interned for the memo.
     names: Strs,
     memo: FxHashMap<(u32, u32, u32), Memo>,
@@ -477,7 +478,7 @@ impl Replay {
                     }
                     self.key_ver[id as usize] = self.tick;
                     if let Some(w) = self.waiting.get(&id) {
-                        pending.extend(w);
+                        pending.extend(w.iter().map(|r| *r as usize));
                     }
                 }
             }
@@ -589,7 +590,7 @@ impl Replay {
             .map(|(k, ids)| {
                 (
                     strings.id(st.strs.name(*k)),
-                    ids.iter().map(|i| position[*i]).collect(),
+                    ids.iter().map(|i| position[*i as usize]).collect(),
                 )
             })
             .collect();
@@ -635,10 +636,10 @@ impl Replay {
                 let ids: Vec<u32> = keys.iter().map(|k| strs.intern(k)).collect();
                 std::thread::scope(|inner| {
                     let waiting = inner.spawn(|| {
-                        let mut w: FxHashMap<u32, FxHashSet<usize>> =
+                        let mut w: FxHashMap<u32, FxHashSet<u32>> =
                             FxHashMap::with_capacity_and_hasher(ids.len(), Default::default());
                         for (key, (_, ps)) in ids.iter().zip(&snap.waiting) {
-                            w.insert(*key, ps.iter().map(|p| *p as usize).collect());
+                            w.insert(*key, ps.iter().copied().collect());
                         }
                         w
                     });
@@ -818,7 +819,7 @@ impl Replay {
     fn unwait(&mut self, id: usize, keys: &[u32]) {
         for k in keys {
             if let Some(w) = self.waiting.get_mut(k) {
-                w.remove(&id);
+                w.remove(&(id as u32));
                 if w.is_empty() {
                     self.waiting.remove(k);
                 }
@@ -921,7 +922,7 @@ impl Replay {
             self.unwait(id, &r.keys);
             r.keys = keys.to_vec();
             for k in &r.keys {
-                self.waiting.entry(*k).or_default().insert(id);
+                self.waiting.entry(*k).or_default().insert(id as u32);
             }
         }
         if outcome != r.outcome {
