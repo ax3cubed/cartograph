@@ -34,7 +34,7 @@ TypeScript and JavaScript imports come first.
 
 **Done when:** one run of the CLI over a real TypeScript or JavaScript workspace produces a single SQLite index file in which every import link carries the commit that opened it and, where it was later removed, the commit that closed it.
 
-The design has been tested by experiment on the public remotion repository (35,439 commits, 9,498 on the first-parent chain). The whole history was replayed in a median of 4.6 seconds, about 330× faster than indexing every commit from scratch, and the result was identical to a from-scratch index at all 24 sampled commits. The experiment finds imports with a regular expression, so it shows that the method is exact and scales. It says nothing about the final speed with a real parser. The method, the numbers and the script are in [docs/research](research/README.md).
+The design has been tested by experiment on the public remotion repository (35,439 commits, 9,498 on the first-parent chain). The prototype replayed the whole history in a median of 4.6 seconds, about 330× faster than indexing every commit from scratch, and the result was identical to a from-scratch index at all 24 sampled commits. Those two numbers are the prototype's: it finds imports with a regular expression and resolves them with a candidate-list lookup, so it shows that the method is exact and scales, not how fast the product is. The Rust indexer, with a parser and oxc_resolver, is measured in [docs/research/phase1-indexer.md](research/phase1-indexer.md); its replay of the same history takes seconds, not milliseconds, because each resolution costs about 26 µs. The method, the numbers and the script are in [docs/research](research/README.md).
 
 ## Stage 2: Breadth
 

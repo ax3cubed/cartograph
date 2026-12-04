@@ -512,12 +512,12 @@ cartograph index acme.code-workspace</code></pre>
     </div>
 
     <dl class="stats">
-      <div><dt>4.6 s</dt><dd>to date every import and package link across the 9,498 first-parent commits of a repository with 35,439 commits</dd></div>
-      <div><dt>330×</dt><dd>faster than indexing every commit from scratch, which takes about 25 minutes</dd></div>
+      <div><dt>4.6 s</dt><dd>prototype: to date every import and package link across the 9,498 first-parent commits of a repository with 35,439 commits</dd></div>
+      <div><dt>330×</dt><dd>prototype: faster than indexing every commit from scratch, which takes about 25 minutes</dd></div>
       <div><dt>24 of 24</dt><dd>sampled commits where the result is identical to a from-scratch index</dd></div>
-      <div><dt>105 ms</dt><dd>to take in 100 new commits</dd></div>
+      <div><dt>105 ms</dt><dd>prototype: to take in 100 new commits, held in memory</dd></div>
     </dl>
-    <p class="stats-note">Measured on the public remotion repository with the research script, which finds imports by pattern matching, on a laptop under load. Median of nine runs; the speed-up ranged from 266× to 364× across three runs. The method, every number and its limits are in the <a href="research.html">research note</a>, and the script is <a href="https://github.com/ax3cubed/cartograph/tree/main/docs/research" rel="noopener">in the repository</a>.</p>
+    <p class="stats-note">These are the research prototype's numbers: measured on the public remotion repository with a script that finds imports by pattern matching and resolves them from a candidate list, on a laptop under load. The Rust indexer, with a real parser and module resolver, takes longer; its measured times are in the repository's phase 1 notes (docs/research/phase1-indexer.md). Median of nine runs; the speed-up ranged from 266× to 364× across three runs. The method, every number and its limits are in the <a href="research.html">research note</a>, and the script is <a href="https://github.com/ax3cubed/cartograph/tree/main/docs/research" rel="noopener">in the repository</a>.</p>
 
     <div class="stage">
       <div class="stage-head">
