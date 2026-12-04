@@ -358,6 +358,100 @@ impl Inner {
     }
 }
 
+// ---- one GET, for `cartograph update --check` (SRV-30) ----------------------------------------
+
+/// One `GET` of `url` on the same stack as the model calls (the outbound policy, a pinned address,
+/// hyper's HTTP/1 client, TLS on rustls with the system trust store), for a command the user runs.
+/// Returns the status and at most `cap` body bytes. A redirect is an error and its `location` is
+/// never read. Blocking: it runs its own small runtime, so the caller needs none.
+pub fn get_blocking(url: &str, cap: usize) -> Result<(u16, Vec<u8>), String> {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| "no async runtime to make the request on".to_string())?;
+    rt.block_on(get(url, cap)).map_err(|e| e.0)
+}
+
+async fn get(url: &str, cap: usize) -> Result<(u16, Vec<u8>), ModelError> {
+    let policy = OutboundPolicy::default();
+    policy.check_url(url, false).map_err(refused)?;
+    let (u, dns) = (url.to_owned(), SystemResolver);
+    let pinned = tokio::task::spawn_blocking(move || policy.pin(&u, false, &dns))
+        .await
+        .map_err(|_| ModelError("the address lookup stopped".into()))?
+        .map_err(refused)?;
+    let tcp = policy::connect(&pinned).await.map_err(refused)?;
+    if pinned.url.https {
+        let name = match &pinned.url.host {
+            Host::Name(n) => ServerName::try_from(n.clone()),
+            Host::Ip(ip) => Ok(ServerName::IpAddress((*ip).into())),
+        }
+        .map_err(|_| ModelError("the host name isn't valid for TLS".into()))?;
+        let tls = tokio::time::timeout(
+            CONNECT_TIMEOUT,
+            TlsConnector::from(tls_config()?).connect(name, tcp),
+        )
+        .await
+        .map_err(|_| ModelError("the TLS handshake timed out".into()))?
+        .map_err(|e| ModelError(format!("the TLS handshake failed: {}", e.kind())))?;
+        get_over(tls, &pinned, cap).await
+    } else {
+        get_over(tcp, &pinned, cap).await
+    }
+}
+
+async fn get_over<I>(io: I, p: &Pinned, cap: usize) -> Result<(u16, Vec<u8>), ModelError>
+where
+    I: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let path = if p.url.path.is_empty() {
+        "/"
+    } else {
+        &p.url.path
+    };
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(path)
+        .header("host", host_header(p))
+        .header("accept", "application/json")
+        .header("user-agent", "cartograph")
+        .header("accept-encoding", "identity")
+        .body(Full::new(Bytes::new()))
+        .map_err(|_| ModelError("the request couldn't be built".into()))?;
+    let (mut sender, conn) = http1::handshake(TokioIo::new(io))
+        .await
+        .map_err(|_| ModelError("the connection failed".into()))?;
+    let _driver = AbortOnDrop(tokio::spawn(async move {
+        let _ = conn.await;
+    }));
+    let resp = tokio::time::timeout(IDLE_TIMEOUT, sender.send_request(req))
+        .await
+        .map_err(|_| ModelError("the server didn't answer in time".into()))?
+        .map_err(|_| ModelError("the connection dropped before an answer".into()))?;
+    let status = resp.status();
+    if status.is_redirection() {
+        return Err(refused(Refusal::Redirect));
+    }
+    let mut body = resp.into_body();
+    let mut raw = Vec::new();
+    while raw.len() < cap {
+        match tokio::time::timeout(IDLE_TIMEOUT, body.frame()).await {
+            Err(_) => return Err(ModelError("the server went quiet".into())),
+            Ok(None) => break,
+            Ok(Some(Err(_))) => {
+                return Err(ModelError("the connection dropped mid-answer".into()));
+            }
+            Ok(Some(Ok(f))) => {
+                if let Ok(d) = f.into_data() {
+                    raw.extend_from_slice(&d);
+                }
+            }
+        }
+    }
+    raw.truncate(cap);
+    Ok((status.as_u16(), raw))
+}
+
 // ---- from the settings to a Model ------------------------------------------------------------
 
 fn protocol(kind: Kind) -> Option<Protocol> {

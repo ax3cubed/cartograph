@@ -1,0 +1,287 @@
+name: Release (dry run)
+
+# SRV-27 cargo-dist, HD-13 signed and attested artefacts, SRV-28 npm platform packages.
+#
+# DRY RUN. This workflow builds, attests, smoke-tests and uploads workflow artifacts, and publishes
+# nothing: no crates.io, no npm, no Homebrew tap, no GitHub Release. The product name is undecided
+# (E4, PRODUCT.md), so "cartograph" and the "@cartograph" npm scope are placeholders.
+#
+# Run it by hand: Actions > Release (dry run) > Run workflow, or `gh workflow run release.yml`.
+# A pull request that touches the dist config or this file runs `dist plan` only.
+#
+# To turn publishing on, a later PR must: add `push: tags: ["v*"]` below; create the protected
+# `release` environment (required reviewers, tags only); delete `if: false` from `publish-npm` and
+# write the remaining publish jobs (crates.io, Homebrew tap, GitHub Release) the same way, with
+# `environment: release`. Nothing else in this file changes.
+on:
+  workflow_dispatch:
+    inputs:
+      sign:
+        # Attestations and keyless cosign write public Sigstore/Rekor entries. Off for plain dry
+        # runs, so nothing public is recorded before the product name is settled.
+        description: Attest and cosign-sign the archives (writes public transparency-log entries)
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - dist-workspace.toml
+      - .github/workflows/release.yml
+      - scripts/smoke-release.sh
+      - scripts/npm-packages.mjs
+      - npm/**
+
+# Read-only token everywhere; the one job that signs adds its own rights.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  DIST_VERSION: "0.34.0"
+
+# Every action is pinned to a commit SHA (HD-01); the tag is in the comment. Every job refuses to run
+# outside the main repository, so a fork can neither dispatch nor sign. Pull requests from forks
+# also get a read-only token with no id-token, whatever this file says.
+jobs:
+  plan:
+    name: dist plan
+    if: github.repository == 'ax3cubed/cartograph'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install dist, checking its digest
+        run: |
+          curl -fsSL -o dist.tar.xz "https://github.com/axodotdev/cargo-dist/releases/download/v${DIST_VERSION}/cargo-dist-x86_64-unknown-linux-gnu.tar.xz"
+          echo "7fee44ff3ff71ed0064b32d4ec62fee6b58bd37c5887b12a86aedddc5af0c7b5  dist.tar.xz" | sha256sum -c -
+          tar -xJf dist.tar.xz --strip-components=1 -C "$RUNNER_TEMP" --wildcards '*/dist'
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - run: dist plan
+      - name: The config opts in cartograph-cli only
+        run: |
+          dist plan --output-format=json | jq -e '[.releases[].app_name] == ["cartograph-cli"]'
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: plan
+    # Dry run: by hand only.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # dist_asset/dist_sha: the dist release archive for the runner, pinned by SHA-256.
+          - target: aarch64-apple-darwin
+            os: macos-latest
+            dist_asset: cargo-dist-aarch64-apple-darwin.tar.xz
+            dist_sha: d1eec30e63eed23e5a5bd48fe96eae314799811bffca254ec1d2264638ba1890
+          - target: x86_64-apple-darwin
+            os: macos-15-intel
+            dist_asset: cargo-dist-x86_64-apple-darwin.tar.xz
+            dist_sha: 6aa89bb1e7c18f51ae8b148ce2fc6ab00ac46ed8173d4f2ed9afa12101218773
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+            dist_asset: cargo-dist-x86_64-unknown-linux-gnu.tar.xz
+            dist_sha: 7fee44ff3ff71ed0064b32d4ec62fee6b58bd37c5887b12a86aedddc5af0c7b5
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+            dist_asset: cargo-dist-aarch64-unknown-linux-gnu.tar.xz
+            dist_sha: 58efb33edf01342875bfd0c3ce2befa9d73075579ca1b3e5dd75b98c88f92e83
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+            musl: true
+            dist_asset: cargo-dist-x86_64-unknown-linux-gnu.tar.xz
+            dist_sha: 7fee44ff3ff71ed0064b32d4ec62fee6b58bd37c5887b12a86aedddc5af0c7b5
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            dist_asset: cargo-dist-x86_64-pc-windows-msvc.zip
+            dist_sha: 7bb53fbc998321f77a3bbb044084a52747c8ed041cf6d6a604802aa57b9c80c6
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain from rust-toolchain.toml
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add "${{ matrix.target }}"
+      - name: musl toolchain
+        if: matrix.musl
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools
+      # The UI first: build.rs embeds out/ from this commit into the binary.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Install dist, checking its digest
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/dist-pkg" "https://github.com/axodotdev/cargo-dist/releases/download/v${DIST_VERSION}/${{ matrix.dist_asset }}"
+          if command -v sha256sum >/dev/null; then sum=sha256sum; else sum="shasum -a 256"; fi
+          echo "${{ matrix.dist_sha }}  $RUNNER_TEMP/dist-pkg" | $sum -c -
+          mkdir "$RUNNER_TEMP/dist-bin"
+          case "${{ matrix.dist_asset }}" in
+            *.zip) unzip -q "$RUNNER_TEMP/dist-pkg" -d "$RUNNER_TEMP/dist-bin" ;;
+            *) tar -xJf "$RUNNER_TEMP/dist-pkg" -C "$RUNNER_TEMP/dist-bin" ;;
+          esac
+          dir=$(dirname "$(find "$RUNNER_TEMP/dist-bin" -type f \( -name dist -o -name dist.exe \) | head -n 1)")
+          echo "$dir" >> "$GITHUB_PATH"
+      # dist has no way to pass --locked to cargo, so: fail if Cargo.lock is stale, build, and fail
+      # if the build changed it.
+      - name: Cargo.lock is up to date
+        run: cargo fetch --locked
+      - name: Build, archive and checksum
+        run: dist build --artifacts=local --target "${{ matrix.target }}"
+      - name: The build left Cargo.lock alone
+        run: git diff --exit-code -- Cargo.lock
+      - name: Smoke test
+        run: |
+          mkdir smoke
+          tar -xzf "target/distrib/cartograph-cli-${{ matrix.target }}.tar.gz" -C smoke
+          exe=$(find smoke -type f \( -name cartograph -o -name cartograph.exe \) | head -n 1)
+          scripts/smoke-release.sh "$PWD/$exe" "$(node -p "require('./package.json').version")"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-${{ matrix.target }}
+          path: |
+            target/distrib/cartograph-cli-${{ matrix.target }}.tar.gz
+            target/distrib/cartograph-cli-${{ matrix.target }}.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  # The only job with id-token and attestations: it signs what the build jobs made, runs no project
+  # code, and installs nothing but cosign.
+  attest:
+    name: Attest and sign
+    needs: build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums match
+        working-directory: dist
+        run: sha256sum -c ./*.sha256
+      # Build provenance for every archive (HD-13). Verify with:
+      #   gh attestation verify <archive> --repo ax3cubed/cartograph
+      - if: inputs.sign
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.tar.gz
+      # Keyless cosign: the signing identity is this workflow, so there is no key to store.
+      - if: inputs.sign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign the archives with cosign
+        if: inputs.sign
+        working-directory: dist
+        run: |
+          for f in *.tar.gz; do
+            cosign sign-blob --yes --bundle "$f.sigstore.json" "$f"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-archives
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  # SRV-28: the npm packages, built from the same archives. Packs tarballs; publishes nothing.
+  npm-packages:
+    name: npm packages
+    needs: attest
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-archives
+          path: dist
+      - run: node scripts/npm-packages.mjs --archives dist --out npm-out --pack
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-tarballs
+          path: npm-out/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  # Installs from the local tarballs only, with --ignore-scripts and --offline, then runs --version.
+  # overrides points every platform package at its tarball, so the registry is never asked.
+  npm-install:
+    name: npm install on ${{ matrix.os }}
+    needs: npm-packages
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-tarballs
+          path: tarballs
+      - name: Install and run
+        shell: bash
+        run: node scripts/npm-install-test.mjs tarballs
+
+  # DISABLED: publishing is not switched on (see the top of this file). When it is, this job runs
+  # only from a tag, behind the protected `release` environment; npm gets provenance from the
+  # id-token and needs no stored token if the packages are set up for trusted publishing.
+  publish-npm:
+    name: Publish npm packages
+    needs: [npm-install]
+    if: false
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-tarballs
+          path: tarballs
+      # Platform packages first, the main package last.
+      - run: |
+          for t in tarballs/*.tgz; do
+            case "$t" in *cartograph-cartograph-[0-9]*) ;; *) npm publish --provenance --access public --ignore-scripts "$t" ;; esac
+          done
+          npm publish --provenance --access public --ignore-scripts tarballs/cartograph-cartograph-[0-9]*.tgz

@@ -9,8 +9,9 @@
 //! closes and reopens within one step is left open.
 //!
 //! ponytail: paths and keys are strings, not interned integers (a key is one `Arc<str>` shared by
-//! every reference waiting on it), and resolutions aren't memoised across references; remotion
-//! replays in a few seconds without either.
+//! every reference waiting on it), and resolutions aren't memoised across references. That is the
+//! ceiling: remotion's replay measured 37.4 s (docs/research/phase1-indexer.md), against IDX-06's
+//! memoised, interned design. Memoise per (directory, specifier, config generation) to fix it.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};

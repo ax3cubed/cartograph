@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-description = "Developer tasks: `cargo xtask chaos` (HD-08). Not shipped."
+description = "Developer tasks: `cargo xtask chaos` (HD-08), `large-repos` (HD-10) and `docs` (HD-15). Not shipped."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,3 +10,8 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }

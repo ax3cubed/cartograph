@@ -213,6 +213,32 @@ pub fn put(conn: &Connection, node: i64, name: &str, path: &str) -> rusqlite::Re
         .map(drop)
 }
 
+/// The fuzz target `fts_query`'s entry point (HD-07, SRV-31): `text` through the quoting and then
+/// both real searches over a small in-memory index, which must answer, never fail on syntax: the
+/// words are quoted, so no query text is FTS5 syntax. Not a stable API.
+#[doc(hidden)]
+pub fn fuzz_search(text: &str) -> usize {
+    let c = Connection::open_in_memory().expect("an in-memory database");
+    c.execute_batch(
+        "CREATE TABLE node (id INTEGER PRIMARY KEY, kind TEXT, file INTEGER, parent INTEGER,
+           service INTEGER, fan_in INTEGER NOT NULL DEFAULT 0);
+         CREATE TABLE file_path (file INTEGER, path TEXT, from_seq INTEGER, to_seq INTEGER);
+         CREATE TABLE node_span (node INTEGER, from_seq INTEGER, to_seq INTEGER);
+         CREATE VIRTUAL TABLE search USING fts5 (name, split, path, docstring, summary,
+           content = '', contentless_delete = 1, prefix = '2 3', tokenize = 'unicode61');
+         CREATE VIRTUAL TABLE search_sub USING fts5 (name, path,
+           content = '', contentless_delete = 1, tokenize = 'trigram');
+         INSERT INTO node (id, kind) VALUES (1, 'file'), (2, 'file');",
+    )
+    .expect("the schema");
+    put(&c, 1, "InvoiceRepo.ts", "src/billing/InvoiceRepo.ts").expect("a row");
+    put(&c, 2, "orders.go", "svc/orders/orders.go").expect("a row");
+    let f = Filter::default();
+    let a = search_in(&c, text, &f, 20).expect("an FTS query built by fts_query is valid");
+    let b = substring(&c, text, &f, 20).expect("a trigram query built by substring_query is valid");
+    a.len() + b.len()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

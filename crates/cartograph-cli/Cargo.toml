@@ -42,3 +42,7 @@ tempfile.workspace = true
 
 [lints]
 workspace = true
+
+# SRV-27: the only package cargo-dist ships (dist-workspace.toml turns it off for the rest).
+[package.metadata.dist]
+dist = true

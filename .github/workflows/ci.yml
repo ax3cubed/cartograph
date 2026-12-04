@@ -58,8 +58,8 @@ jobs:
           hit() { [ "$full" = true ] || printf '%s\n' "$files" | grep -qE "$1"; }
           ci='^\.github/'
           # fixtures/ and the demo data that northwind is generated from feed the Rust goldens (HD-03).
-          hit "^(crates/|fixtures/|fuzz/|scripts/egress\.sh$|scripts/fuzz\.sh$|lib/workspace\.ts$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|deny\.toml$|\.gitattributes$)|$ci" && echo rust=true >> "$GITHUB_OUTPUT" || echo rust=false >> "$GITHUB_OUTPUT"
-          hit "^(app/|components/|lib/|public/|scripts/|e2e/|playwright\.config\.ts$|crates/cartograph-api/|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$|next\.config\.ts$|postcss\.config\.mjs$|\.node-version$|\.npmrc$)|$ci" && echo web=true >> "$GITHUB_OUTPUT" || echo web=false >> "$GITHUB_OUTPUT"
+          hit "^(crates/|fixtures/|fuzz/|xtask/|site/|scripts/egress\.sh$|scripts/fuzz\.sh$|lib/workspace\.ts$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|deny\.toml$|\.gitattributes$)|$ci" && echo rust=true >> "$GITHUB_OUTPUT" || echo rust=false >> "$GITHUB_OUTPUT"
+          hit "^(app/|components/|lib/|public/|site/|scripts/|e2e/|playwright\.config\.ts$|crates/cartograph-api/|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$|next\.config\.ts$|postcss\.config\.mjs$|\.node-version$|\.npmrc$)|$ci" && echo web=true >> "$GITHUB_OUTPUT" || echo web=false >> "$GITHUB_OUTPUT"
           hit "^(Cargo\.lock|bench/Cargo\.lock|fuzz/Cargo\.lock|pnpm-lock\.yaml|package\.json|deny\.toml|scripts/check-licenses\.mjs)$|$ci" && echo deps=true >> "$GITHUB_OUTPUT" || echo deps=false >> "$GITHUB_OUTPUT"
           hit "^bench/|$ci" && echo bench=true >> "$GITHUB_OUTPUT" || echo bench=false >> "$GITHUB_OUTPUT"
           if [ "$full" = true ]; then
@@ -139,6 +139,13 @@ jobs:
           tool: cargo-nextest
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # HD-15: site/cli.html is written from the binary's --help text. If a command, flag or description
+      # changed without the page, this diff fails and shows what to commit.
+      - name: CLI reference page is current (HD-15)
+        if: runner.os == 'Linux'
+        run: |
+          cargo run --locked -q -p xtask -- docs
+          git diff --exit-code -- site/cli.html
       # nextest builds what it tests, so there is no separate `cargo build`. Also checks the generated contract.
       # On Linux the binary's black-box suite runs in the next step instead, under the egress check.
       - run: cargo nextest run --workspace --locked --no-tests=warn ${{ runner.os == 'Linux' && '--exclude cartograph-cli' || '' }}
@@ -202,7 +209,7 @@ jobs:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50 # 25 targets × 60 s plus the build
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The dated nightly in fuzz/NIGHTLY: cargo-fuzz needs -Z flags, and a date keeps runs reproducible.
@@ -216,6 +223,11 @@ jobs:
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-fuzz
+      # cartograph-server's build script watches out/; a missing path counts as changed on every
+      # cargo call, which rebuilt the fuzz crate before each target. An empty out/ embeds the
+      # placeholder page and stays put.
+      - name: Empty app export
+        run: mkdir -p out
       - name: Targets, 60 s each
         run: |
           for t in $(cargo "+$(cat fuzz/NIGHTLY)" fuzz list --fuzz-dir fuzz); do

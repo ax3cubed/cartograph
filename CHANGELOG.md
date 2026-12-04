@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 ### Added
 
 - `docs/research/bench.mjs`: experiments on the indexing method for one repository or a folder of repositories. It measures the full-history replay, times the baselines, and checks the result against a from-scratch index of sampled commits.
+- `site/get-started.html`, a get-started page, and `site/cli.html`, the command reference, written by `cargo xtask docs` from the program's `--help` text. CI fails if the reference differs, if a command shown on the get-started page prints something else, or if a site link is broken (`scripts/check-site.mjs`).
 - `site/research.html`: the research note as a page, with the model, ten measured results, prior work and limits.
 
 ### Changed

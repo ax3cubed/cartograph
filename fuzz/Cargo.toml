@@ -23,7 +23,13 @@ libfuzzer-sys = "0.4"
 cartograph-discovery = { path = "../crates/cartograph-discovery" }
 cartograph-facts = { path = "../crates/cartograph-facts" }
 cartograph-parse = { path = "../crates/cartograph-parse" }
+cartograph-index = { path = "../crates/cartograph-index" }
+cartograph-query = { path = "../crates/cartograph-query" }
+cartograph-server = { path = "../crates/cartograph-server" }
 cartograph-store = { path = "../crates/cartograph-store" }
+# The two below are for link.rs, the CLI's own parser: the CLI is a binary, so lib.rs includes the file.
+cartograph-core = { path = "../crates/cartograph-core" }
+serde_json = "1"
 
 [workspace]
 
@@ -131,6 +137,76 @@ bench = false
 [[bin]]
 name = "sqlite_open"
 path = "fuzz_targets/sqlite_open.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "http_request"
+path = "fuzz_targets/http_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mcp_frame"
+path = "fuzz_targets/mcp_frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cursor"
+path = "fuzz_targets/cursor.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fts_query"
+path = "fuzz_targets/fts_query.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "view_link"
+path = "fuzz_targets/view_link.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "config_edit"
+path = "fuzz_targets/config_edit.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "path_normalise"
+path = "fuzz_targets/path_normalise.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ndjson_fact"
+path = "fuzz_targets/ndjson_fact.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "codeowners"
+path = "fuzz_targets/codeowners.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "selector"
+path = "fuzz_targets/selector.rs"
 test = false
 doc = false
 bench = false

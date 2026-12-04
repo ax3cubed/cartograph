@@ -5,6 +5,7 @@ name: Nightly properties and fuzzing
 # replays the failing seed first.
 # HD-07: every fuzz target for 30 minutes, one job per target. A crash uploads its input: commit it
 # as a regression test in the crate that owns the code.
+# HD-10, IDX-28: the large-repository matrix, one job per row of bench/large-repos.toml.
 on:
   schedule:
     - cron: "41 2 * * *"
@@ -84,6 +85,11 @@ jobs:
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-fuzz
+      # cartograph-server's build script watches out/; a missing path counts as changed on every
+      # cargo call, which rebuilt the fuzz crate before each target. An empty out/ embeds the
+      # placeholder page and stays put.
+      - name: Empty app export
+        run: mkdir -p out
       - name: Run
         run: scripts/fuzz.sh "$TARGET" 1800
         env:
@@ -118,3 +124,59 @@ jobs:
           save-if: false
       - name: Chaos
         run: cargo xtask chaos --kills 1000 --profile perf
+
+  # HD-10 / IDX-28: index pinned commits of real repositories and fail a row that is more than 15%
+  # past a budget (time, peak memory, index size per 1,000 commits, parse coverage, fact hash).
+  # Bare mirrors are cached by the pinned SHA, so a warm night downloads nothing. The clone is the
+  # only step with network; the indexer runs in an empty network namespace with an empty
+  # environment, and the job holds a read-only token that checkout does not persist.
+  large-repos:
+    name: Large repo ${{ matrix.row }} (HD-10, IDX-28)
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        row: [remotion, kubernetes, linux, django, koel, odd-paths]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: large-repos
+          save-if: false
+      - name: Build the indexer
+        run: cargo build --locked --profile perf -p cartograph-cli -p xtask
+      # The key holds the row's pinned lines of the manifest, so moving a SHA starts a new mirror.
+      - id: pin
+        run: echo "hash=$(grep -A6 "name = \"$ROW\"" bench/large-repos.toml | grep -E '^(url|sha)' | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        env:
+          ROW: ${{ matrix.row }}
+      # Restore and save apart, so a row that fails its budget still keeps its mirror.
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: matrix.row != 'odd-paths'
+        with:
+          path: large-repos-mirrors
+          key: mirror-${{ matrix.row }}-${{ steps.pin.outputs.hash }}
+      - name: Index and check the budgets
+        run: target/perf/xtask large-repos --row "$ROW" --bin target/perf/cartograph \
+          --mirrors large-repos-mirrors --isolate
+        env:
+          ROW: ${{ matrix.row }}
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: always() && matrix.row != 'odd-paths'
+        with:
+          path: large-repos-mirrors
+          key: mirror-${{ matrix.row }}-${{ steps.pin.outputs.hash }}
+      - name: Results
+        if: always()
+        run: cat target/large-repos/results/*.md >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: large-repos-${{ matrix.row }}
+          path: target/large-repos/results/
+          if-no-files-found: ignore

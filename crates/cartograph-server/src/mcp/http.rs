@@ -133,6 +133,12 @@ impl Http {
         format!("http://127.0.0.1:{}/mcp", self.state.port)
     }
 
+    /// One request through the handler, as the listener would pass it (the fuzz harness's way in).
+    #[doc(hidden)]
+    pub async fn dispatch(&self, req: Request) -> Response {
+        handle(State(self.state.clone()), req).await
+    }
+
     /// Serves until `shutdown` resolves, then removes `mcp.json`.
     pub async fn run(self, shutdown: impl Future<Output = ()> + Send + 'static) {
         let app = Router::new()

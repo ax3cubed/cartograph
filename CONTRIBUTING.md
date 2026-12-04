@@ -17,25 +17,49 @@ pnpm dev
 
 Open http://localhost:3000. The app runs on the bundled demo workspace, so there is nothing else to configure.
 
+The `cartograph` binary is a Rust workspace. Install Rust with [rustup](https://rustup.rs); `rust-toolchain.toml` pins the version. Run `pnpm build` first, because the binary embeds `out/`, then `cargo run -p cartograph-cli -- --help`.
+
 Use pnpm for everything. `pnpm-lock.yaml` is the lockfile. Commit changes to it when dependencies change, and do not commit lockfiles from other package managers.
 
 ## Before you open a pull request
 
-Run these three commands. CI runs the same ones.
+CI runs the checks that match the files you changed. Run the same ones for the part you touched.
+
+For the app (`app/`, `components/`, `lib/`, `scripts/`):
 
 ```sh
 pnpm exec tsc --noEmit
 pnpm check
 pnpm build
+pnpm check:export
 ```
 
 | Command | What it checks |
 | --- | --- |
 | `pnpm exec tsc --noEmit` | Types across the project |
-| `pnpm check` | Runs `lib/workspace.check.ts`: assertions over the demo data, the Ask engine and the AI helpers |
+| `pnpm check` | Every `*.check.ts` assertion file (the demo data, Ask, the API client, the map and timeline logic), the design and contrast checks, the plugin check, and the site link check |
 | `pnpm build` | The production build succeeds |
+| `pnpm check:export` | One HTML file per route, and the export stays within its size budget |
 
-If you change behaviour in `lib/`, add or update an assertion in `lib/workspace.check.ts`.
+For the Rust workspace (`crates/`, `fixtures/`, `xtask/`). You need the toolchain in `rust-toolchain.toml`; `rustup` installs it on the first build:
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo nextest run --workspace --locked   # or: cargo test --workspace --locked
+```
+
+If you change behaviour in `lib/`, add or update an assertion in the matching `*.check.ts` file. If you change a Rust type that crosses the wire, run `cargo run -q -p cartograph-api --bin gen-contract` and `pnpm gen:types`, and commit what they write.
+
+### The site and the command reference
+
+`site/` holds static pages. They load no script, font or analytics from another host. `site/cli.html` is generated from the program's own `--help` text, so change the command definitions, not the page, and then run:
+
+```sh
+cargo xtask docs
+```
+
+CI runs the same command and fails if `site/cli.html` changes. The commands in `site/get-started.html` are run against the binary too (`crates/cartograph-cli/tests/site.rs`): a block `<pre><code class="cmd">` holds `$ cartograph …` lines followed by the output they print, with `[..]` standing for text that varies. If you change what a documented command prints, update the page.
 
 ### End-to-end and visual tests
 

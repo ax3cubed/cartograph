@@ -359,3 +359,108 @@ fn page_routes_on_other_loopback_names_redirect_to_the_one_origin() {
     let evil = raw(p, "GET / HTTP/1.1\r\nHost: evil.example");
     assert_eq!(evil.status, 403, "Host is checked before any redirect");
 }
+
+/// SRV-31: the rejection checks of SRV-05 and SRV-20 (foreign Host, foreign Origin, cross-site,
+/// OPTIONS, no or wrong token, a write without an Origin) on every route the router registers.
+/// The list comes from the built router (`route_paths`), not from a hand list, so a route added
+/// without the middleware, or outside it, fails here.
+#[test]
+fn every_registered_route_is_refused_without_host_origin_and_token() {
+    let paths = cartograph_server::route_paths();
+    assert!(paths.len() >= 60, "the route table was not read: {paths:?}");
+    for known in ["/api/v1/meta", "/api/v1/w/{ws}/graph", "/api/v1/events"] {
+        assert!(paths.iter().any(|p| p == known), "{known} missing");
+    }
+    assert!(
+        paths.iter().all(|p| p.starts_with("/api/")),
+        "a route outside /api/ skips the token check; add it to the suite on purpose: {paths:?}"
+    );
+    let r = start();
+    let p = r.info.port;
+    let t = &r.info.token;
+    let own = format!("Host: 127.0.0.1:{p}");
+    let auth = format!("Authorization: Bearer {t}");
+    for template in &paths {
+        let path = template
+            .replace("{ws}", &r.ws)
+            .replace("{sha}", "0000000")
+            .replace("{row}", "imports")
+            .replace("{id}", "x");
+        for method in ["GET", "POST", "PUT", "DELETE"] {
+            let check = |extra: &str, status: u16, code: &str, what: &str| {
+                let reply = raw(
+                    p,
+                    &format!("{method} {path} HTTP/1.1\r\n{extra}\r\nContent-Length: 0"),
+                );
+                assert_eq!(
+                    (reply.status, reply.code().as_str()),
+                    (status, code),
+                    "{method} {template}: {what}"
+                );
+                assert!(!reply.body.contains("\"data\""), "{method} {template}");
+            };
+            check(
+                &format!("Host: evil.example:{p}\r\n{auth}"),
+                403,
+                "forbidden_host",
+                "foreign Host",
+            );
+            check(
+                &format!("{own}\r\nOrigin: http://evil.example\r\n{auth}"),
+                403,
+                "forbidden_origin",
+                "foreign Origin",
+            );
+            check(
+                &format!("{own}\r\nSec-Fetch-Site: cross-site\r\n{auth}"),
+                403,
+                "forbidden_origin",
+                "cross-site",
+            );
+            check(&own, 401, "unauthorized", "no token");
+            check(
+                &format!("{own}\r\nAuthorization: Bearer {t}x"),
+                401,
+                "unauthorized",
+                "wrong token",
+            );
+            if method != "GET" {
+                check(
+                    &format!("{own}\r\n{auth}"),
+                    403,
+                    "forbidden_origin",
+                    "a write without an Origin",
+                );
+            }
+        }
+        let options = raw(
+            p,
+            &format!("OPTIONS {path} HTTP/1.1\r\n{own}\r\nContent-Length: 0"),
+        );
+        assert_eq!(options.status, 405, "OPTIONS {template}");
+        assert!(
+            options
+                .headers
+                .keys()
+                .all(|k| !k.starts_with("access-control-")),
+            "OPTIONS {template}"
+        );
+    }
+}
+
+/// The hand list above must stay inside the router's table, so neither can drift from the other.
+#[test]
+fn the_hand_list_of_api_routes_is_a_subset_of_the_router() {
+    let paths = cartograph_server::route_paths();
+    for hand in API {
+        let hand = hand.split('?').next().unwrap();
+        let hit = paths.iter().any(|t| {
+            let (a, b): (Vec<_>, Vec<_>) = (t.split('/').collect(), hand.split('/').collect());
+            a.len() == b.len()
+                && a.iter()
+                    .zip(&b)
+                    .all(|(x, y)| x == y || (x.starts_with('{') && !y.is_empty()))
+        });
+        assert!(hit, "{hand} is not a registered route");
+    }
+}

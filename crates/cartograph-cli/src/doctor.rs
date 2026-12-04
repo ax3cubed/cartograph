@@ -123,6 +123,23 @@ impl Check for Git {
     }
 }
 
+/// The installed version and how it was installed, from the executable's path: no network. The
+/// command that checks for a newer one is `cartograph update --check`, which the user runs.
+struct Version<'a>(&'a Ctx);
+impl Check for Version<'_> {
+    fn id(&self) -> String {
+        "version".into()
+    }
+    fn run(&self) -> Outcome {
+        Outcome::Pass(format!(
+            "cartograph {}, installed with {} ({}/releases/latest)",
+            crate::update::VERSION,
+            crate::update::Install::detect(&self.0.exe).name(),
+            crate::update::REPOSITORY,
+        ))
+    }
+}
+
 struct WorkspaceFile<'a>(&'a Ctx, &'a Path);
 impl Check for WorkspaceFile<'_> {
     fn id(&self) -> String {
@@ -508,6 +525,7 @@ pub fn run(out: &Out, dir: &Path, fix: bool) -> Result<(), Report> {
     checks.push(Box::new(Schedule(&ctx)));
     checks.push(Box::new(Agents(&ctx)));
     checks.push(Box::new(Clones(&ctx)));
+    checks.push(Box::new(Version(&ctx)));
 
     let mut results: Vec<(String, Outcome, bool)> = std::thread::scope(|s| {
         let handles: Vec<_> = checks.iter().map(|c| s.spawn(|| c.run())).collect();

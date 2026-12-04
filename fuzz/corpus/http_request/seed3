@@ -1,0 +1,3 @@
+GET /api/v1/meta
+Origin: http://evil.example
+Authorization: Bearer x

@@ -138,7 +138,13 @@ opt-level = 3
 [profile.release]
 lto = "thin"
 codegen-units = 1
-# panic = "abort" waits for IDX-13's crash safety.
+strip = true
+# panic stays "unwind": no panic hook writes a crash record yet (SRV-25), so abort would lose it.
+# SRV-27 allows panic = "abort" once that hook exists.
+
+# SRV-27: cargo-dist builds with --profile dist; it is the release profile, nothing more.
+[profile.dist]
+inherits = "release"
 
 # HD-09's performance gates: optimised like release, quicker to build.
 [profile.perf]

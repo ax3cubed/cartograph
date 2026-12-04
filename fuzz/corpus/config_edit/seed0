@@ -1,0 +1,6 @@
+{
+  // our servers
+  "mcpServers": {
+    "other": { "command": "x" },
+  },
+}

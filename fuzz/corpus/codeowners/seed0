@@ -1,0 +1,5 @@
+# owners
+* @org/core
+/docs/ @org/docs docs@example.com
+*.go @org/go
+!/vendor/

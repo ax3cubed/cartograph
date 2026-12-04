@@ -22,6 +22,7 @@ mod scip;
 mod status;
 mod summarize;
 mod sync;
+mod update;
 mod verify;
 
 use std::path::{Path, PathBuf};
@@ -93,6 +94,14 @@ impl Dir {
             .or(self.dir_flag)
             .unwrap_or_else(|| PathBuf::from("."))
     }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum SchemaFile {
+    /// cartograph.yaml.
+    Manifest,
+    /// cartograph.overrides.yaml.
+    Overrides,
 }
 
 #[derive(Subcommand)]
@@ -438,6 +447,22 @@ enum Command {
         #[command(flatten)]
         dir: Dir,
     },
+    /// Ask the release feed whether a newer version exists and print how to install it (SRV-30).
+    // Hidden like `schema`: help lists the spec's section 4 commands (the test below pins them).
+    #[command(hide = true)]
+    Update {
+        /// Make the one request. It never downloads or replaces anything.
+        #[arg(long, required = true)]
+        check: bool,
+    },
+    /// Print the JSON Schema of cartograph.yaml, or of cartograph.overrides.yaml (HD-14).
+    // Hidden: help lists the spec's commands, and this one feeds the docs generator.
+    #[command(hide = true)]
+    Schema {
+        /// Which file's schema [default: manifest].
+        #[arg(value_enum, default_value = "manifest")]
+        file: SchemaFile,
+    },
     /// Delete the cache, or with --all the index too.
     Clean {
         #[command(flatten)]
@@ -734,6 +759,16 @@ fn run(cli: Cli, out: &Out, name: &str) -> Result<(), Report> {
         Command::Ai(c) => ai::run(out, c)?,
         Command::Doctor { dir, fix } => doctor::run(out, &named(&g, dir.or_cwd()), fix)?,
         Command::Report { .. } => report::run(out)?,
+        Command::Update { .. } => update::run(out)?,
+        Command::Schema { file } => {
+            use std::io::Write;
+            let s = match file {
+                SchemaFile::Manifest => cartograph_discovery::manifest::schema_json(),
+                SchemaFile::Overrides => cartograph_discovery::overrides::schema_json(),
+            };
+            // A closed pipe (`| head`) is the reader's choice, not a failure.
+            let _ = std::io::stdout().write_all(s.as_bytes());
+        }
         _ => return Err(not_built(name)),
     }
     Ok(())

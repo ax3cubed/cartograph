@@ -1,0 +1,3 @@
+OPTIONS /api/v1/w/abc/graph
+Origin: http://127.0.0.1:5173
+Access-Control-Request-Method: GET

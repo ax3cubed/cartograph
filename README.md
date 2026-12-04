@@ -88,6 +88,14 @@ Other commands:
 | `pnpm check` | Run the assertions in `lib/workspace.check.ts` over the demo data and the Ask engine |
 | `pnpm exec tsc --noEmit` | Type-check |
 
+### Release builds (dry run)
+
+Releases are not published yet. The `Release (dry run)` workflow builds the six targets with
+cargo-dist, attests each archive (`gh attestation verify <archive> --repo ax3cubed/cartograph`),
+signs it with keyless cosign, smoke-tests it, and packs the npm platform packages, all as workflow
+artifacts. The binaries are not notarised (macOS) or Authenticode-signed (Windows): on macOS, use
+Homebrew or `cargo install`, which don't set the quarantine flag a browser download does.
+
 ### Use it from Claude Code
 
 With the `cartograph` binary on your PATH, add the plugin. It gives a session the eight MCP tools

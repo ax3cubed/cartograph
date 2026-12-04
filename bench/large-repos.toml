@@ -1,0 +1,101 @@
+# HD-10 / IDX-28: the large-repository matrix. `cargo xtask large-repos` reads this file; the
+# nightly workflow runs one job per row. Every commit is pinned: a repo that moves can't move a
+# budget. Third-party repos are hostile input: the indexer runs with no network and no credentials.
+#
+# A row fails when it is more than `tolerance_pct` over a ceiling or under a floor. 10, from the
+# HD-09 ruling (gates take its 10% wall-clock threshold; IDX-28's 15% was dropped).
+# Every number below is PROPOSED (the roadmap gives none for these rows, or gives them as proposed):
+# the first three nightly runs set them from measurements (HD-10 "done when").
+#
+#   max_seconds             wall time of the first, cold `cartograph index` (IDX-28 proposes 60 s
+#                           for remotion; the other rows are sized from history length)
+#   max_rss_mb              peak resident memory of the indexer (HD-09 proposes 1 GB for remotion)
+#   max_index_mb_per_1000   index size per 1,000 indexed commits, so growth is visible
+#   min_parse_coverage_pct  blobs parsed or cached / blobs the walk met, from `cartograph --json index`
+#   fact_hash               when set, the fact hash must equal it (the index must not change
+#                           silently); empty until a nightly run has measured it
+#
+# Not in the matrix, and why: the 43-repo research folder (no pinned list of it exists to use),
+# the LFS / submodule / partial-clone row (needs a server with filters and LFS, which a nightly
+# job can't stand up honestly), and acme-scale (it is an index written straight into tables, not
+# a repository the indexer can walk; HD-09 already gates it).
+
+tolerance_pct = 10
+
+[[row]]
+name = "remotion"
+kind = "git"
+url = "https://github.com/remotion-dev/remotion.git"
+sha = "cb5cb3083033f2da5e3f1e770978f91aa3a65f16" # v4.0.399
+stresses = "pnpm monorepo, tsconfig paths, the research baseline"
+status = "proposed"
+max_seconds = 60
+max_rss_mb = 1024
+max_index_mb_per_1000 = 120
+min_parse_coverage_pct = 90
+fact_hash = ""
+
+[[row]]
+name = "kubernetes"
+kind = "git"
+url = "https://github.com/kubernetes/kubernetes.git"
+sha = "70d3cc986aa8221cd1dfb1121852688902d3bf53" # v1.32.0
+stresses = "Go, go.work, very wide tree, long history"
+status = "proposed"
+max_seconds = 900
+max_rss_mb = 4096
+max_index_mb_per_1000 = 150
+min_parse_coverage_pct = 50
+fact_hash = ""
+
+[[row]]
+name = "linux"
+kind = "git"
+url = "https://github.com/torvalds/linux.git"
+sha = "adc218676eef25575469234709c2d87185ca223a" # v6.12
+stresses = "over a million commits, 80k files, no C extractor: the walker, the rename limit, memory"
+status = "proposed"
+max_seconds = 7200
+max_rss_mb = 8192
+max_index_mb_per_1000 = 150
+min_parse_coverage_pct = 0
+fact_hash = ""
+
+[[row]]
+name = "django"
+kind = "git"
+url = "https://github.com/django/django.git"
+sha = "2d4add11fd57b05f7ea48e8b3e89e743c9871aa3" # 5.1.4
+stresses = "Python resolver, a large Python repo"
+status = "proposed"
+max_seconds = 300
+max_rss_mb = 2048
+max_index_mb_per_1000 = 150
+min_parse_coverage_pct = 80
+fact_hash = ""
+
+[[row]]
+name = "koel"
+kind = "git"
+url = "https://github.com/koel/koel.git"
+sha = "f748c6f637d61355800faf43cecf68d0cd825252" # v7.9.0, a Laravel application
+stresses = "PHP, PSR-4"
+status = "proposed"
+max_seconds = 120
+max_rss_mb = 1024
+max_index_mb_per_1000 = 150
+min_parse_coverage_pct = 70
+fact_hash = ""
+
+# Built by the runner, no network: a git history with non-UTF-8 file names (Linux only; macOS and
+# Windows refuse them), case-only renames and a 3 MB file. Stresses the file-system edge cases.
+[[row]]
+name = "odd-paths"
+kind = "generated"
+stresses = "non-UTF-8 paths, case-only renames, files over 2 MB"
+status = "proposed"
+max_seconds = 30
+max_rss_mb = 512
+max_index_mb_per_1000 = 2000
+min_parse_coverage_pct = 0
+fact_hash = ""

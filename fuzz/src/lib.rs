@@ -20,3 +20,12 @@ pub fn extract(path: &str, data: &[u8]) {
         "extracted facts don't decode"
     );
 }
+
+// The CLI is a binary crate, so its `cartograph://` link parser (I7) is compiled in from the source
+// file itself: the target fuzzes the shipped code, not a copy. `link.rs` reaches `crate::output`.
+#[allow(dead_code, clippy::all)]
+#[path = "../../crates/cartograph-cli/src/output.rs"]
+pub mod output;
+#[allow(dead_code, clippy::all)]
+#[path = "../../crates/cartograph-cli/src/link.rs"]
+pub mod link;

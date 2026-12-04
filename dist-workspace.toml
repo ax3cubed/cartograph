@@ -1,0 +1,32 @@
+# SRV-27 / HD-13: cargo-dist config. DRY RUN: no tag triggers it and nothing publishes; see
+# .github/workflows/release.yml. "cartograph" is a placeholder for the product name (E4, PRODUCT.md).
+[workspace]
+members = ["cargo:."]
+
+[dist]
+cargo-dist-version = "0.34.0"
+ci = "github"
+# release.yml is written by hand (workflow_dispatch dry run, per-job permissions), not generated.
+allow-dirty = ["ci"]
+installers = ["shell", "powershell", "homebrew"]
+# The tap repo is a placeholder, and nothing pushes to it until publish jobs are enabled.
+tap = "ax3cubed/homebrew-tap"
+# Declares intent only: release.yml has no tap-push job until publishing is switched on.
+publish-jobs = ["homebrew"]
+targets = [
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-unknown-linux-musl",
+  "x86_64-pc-windows-msvc",
+]
+# One archive format everywhere, so scripts/npm-packages.mjs reads them all with `tar`.
+unix-archive = ".tar.gz"
+windows-archive = ".tar.gz"
+checksum = "sha256"
+# Builds -p cartograph-cli only, not the whole workspace (xtask, eval).
+precise-builds = true
+install-path = "CARGO_HOME"
+# Everything is built by cartograph-cli only (xtask, eval and fixtures/gen opt out).
+dist = false
