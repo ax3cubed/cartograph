@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - `docs/research/bench.mjs`: experiments on the indexing method for one repository or a folder of repositories. It measures the full-history replay, times the baselines, and checks the result against a from-scratch index of sampled commits.
 - `site/get-started.html`, a get-started page, and `site/cli.html`, the command reference, written by `cargo xtask docs` from the program's `--help` text. CI fails if the reference differs, if a command shown on the get-started page prints something else, or if a site link is broken (`scripts/check-site.mjs`).
 - `site/research.html`: the research note as a page, with the model, ten measured results, prior work and limits.
+- The map is back on live data (FE-06, FE-08): three layouts (Network, Adaptive, Ontology) from a tab control or keys 1, 2 and 3, with an animated morph between them (none under reduced motion); a focus view on one node (`#focus=`, Enter on a node, Esc to go back); a left rail of domains and services with pins; the KPI panel and the mounted sidebar; hover cards; drag and pan; clickable links that open the link inspector; a node and link context menu; and the table one key away (V).
+- Small workspaces show their services and modules instead of one blob. Services group into domain bundles, "+N" aggregates expand in place, and one colour module (`components/map/domains.ts`) serves the map, the rail and the legend. Checks cover the colours, the model, the bundling and the layouts.
+- Real opening, empty, no-match and failed states for the map. A failed index says whether it is damaged, written by a newer version, or unreachable, and offers the matching next step.
 
 ### Changed
 
@@ -19,6 +22,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - The app's types live in `lib/model.ts`; components no longer import types from `lib/workspace.ts` or `lib/demo/*` (FE-02).
 - `docs/research/README.md` rewritten around the new measurements. The earlier claim that the speed comes from content addressing is corrected: it comes from processing only what each commit changed.
 - The landing page's research figures now come from the new experiments.
+- On the WebGL map (above 2,000 drawn elements) only the Network layout is available; Adaptive and Ontology are disabled there. It gets hover cards, the link inspector and the node menu.
+- Not restored from the earlier map: the layout mode is not part of share links, the group-by control and the 30-day highlight, and the stored-plane positions in the SVG Network layout. The keyboard walk through links is now arrow keys across nodes and links.
 
 ### Removed
 
