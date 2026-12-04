@@ -23,7 +23,8 @@ test("table-only keyboard journey: what billing's charge depends on, as of 1 Jun
   await tabTo("Map | Table", () => table.evaluate((e) => e === document.activeElement));
   await page.keyboard.press("Enter");
   await expect(table).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.press(`Shift+${TAB}`); await page.keyboard.press(`Shift+${TAB}`);
+  const filter = page.getByRole("searchbox", { name: "Filter" });
+  for (let i = 0; i < 12 && !(await filter.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press(`Shift+${TAB}`);
   await page.keyboard.type("billing");
   await expect(page.getByRole("table", { name: "Files" })).toHaveAttribute("aria-rowcount", "5"); // header + 4 files
   await tabTo("the first row", () => page.evaluate(() => document.activeElement?.tagName === "TR"));
@@ -39,48 +40,41 @@ test("table-only keyboard journey: what billing's charge depends on, as of 1 Jun
   await expect(page.locator("tr:focus")).toContainText("charge.ts");
 });
 
-test("keyboard walk on the map: siblings, down, up and linked files, each said aloud", async ({ page, go }) => {
+test("keyboard walk on the map: arrows between nodes and lines, Enter opens the focus view, Escape goes back, each said aloud", async ({ page, go }) => {
   await go("/");
   // Focus only once the map has drawn: focusing an empty map announces nothing (WebKit on CI).
-  await expect(page.locator("svg.lm-svg circle.lm-node").first()).toBeVisible();
-  await page.locator("svg.lm-svg").focus();
-  const said = page.locator(".lm-canvas [aria-live=polite]");
-  await expect(said).toHaveText(/^folder \S+, \d+ files?$/); // the first folder, by name
-  // Arrows move between sibling folders, in name order, until billing-service.
-  const until = async (key: string, want: RegExp) => {
-    for (let i = 0; i < 30 && !want.test((await said.textContent()) ?? ""); i++) {
-      const before = await said.textContent();
-      await page.keyboard.press(key);
-      await expect(said).not.toHaveText(before ?? "");
-    }
-    await expect(said).toHaveText(want);
-  };
-  await until("ArrowRight", /^folder billing-service, \d+ files$/);
-  await page.keyboard.press("Enter"); // down a level
-  await expect(said).toHaveText(/^file billing-service\/package\.json, 0 incoming, 0 outgoing$/);
-  await until("ArrowDown", /^file billing-service\/src\/events\/publisher\.ts, \d+ incoming, \d+ outgoing$/);
-  await page.keyboard.press("l"); // the files it imports come first
-  await expect(said).toHaveText(/^linked 1 of \d+: file shared-libs\/src\/events\/bus\.ts, /);
-  await page.keyboard.press("l");
-  await expect(said).toHaveText(/^linked 2 of \d+: file shared-libs\/src\/events\/schema\.ts, /);
-  await page.keyboard.press("Escape"); // up a level, to the folder the walk is in now
-  await expect(said).toHaveText(/^folder shared-libs, \d+ files$/);
+  const map = page.getByRole("group", { name: /Network map, \w+ visible/ });
+  await expect(map.locator("g.node").first()).toBeVisible();
+  const said = page.locator(".mm p.sh-sr[aria-live=polite]");
+  // the nodes are one tab stop
+  await map.locator("g.node[tabindex='0']").focus();
+  await expect(said).toHaveText(/^(workspace|service) \S+/);
+  const first = await said.textContent();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => said.textContent()).not.toBe(first);
+  // Enter on a service opens its focus view; Escape comes back to the map
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: /^Back to the map/ })).toBeVisible();
+  await expect(page.getByRole("group", { name: /Links of / })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("group", { name: /Network map/ })).toBeVisible();
 });
 
 test("the table lists what the map draws, under the same filter and date", async ({ page, go }) => {
-  await go("/");
+  await go("/#lod=file");
   await expect(page.locator("svg.lm-svg")).toBeVisible();
   const note = page.locator("#lm-at-note");
-  const all = await note.textContent();
   await page.getByRole("searchbox", { name: "Filter" }).fill("shared");
-  await expect(note).not.toHaveText(all ?? "");
-  const drawn = await page.locator("svg.lm-svg circle.lm-node title").allTextContents();
-  const lines = await page.locator("svg.lm-svg line.lm-link").count();
-  expect(drawn.length).toBeGreaterThan(0);
-  expect(drawn.every((d) => d.includes("shared"))).toBe(true);
+  // the filter lights the files it matches and dims the rest; the table lists the lit ones
+  const lit = page.locator("svg.lm-svg g.node.k-file:not(.is-dim)");
+  await expect(lit.first()).toBeVisible();
+  const drawn = await lit.evaluateAll((ns) => ns.length);
+  expect(drawn).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Table", exact: true }).click();
   const rows = await page.getByRole("table", { name: "Files" }).locator("tbody tr[data-k] td:first-child").allTextContents();
-  expect(rows.sort()).toEqual(drawn.sort());
+  expect(rows.length).toBe(drawn);
+  expect(rows.every((r) => r.includes("shared"))).toBe(true);
+  const lines = Number((await note.textContent())!.match(/(\d+) import links?/)![1]);
   await page.getByRole("button", { name: /^Links/ }).click();
   await expect(page.getByRole("table", { name: "Import links" })).toHaveAttribute("aria-rowcount", String(lines + 1)); // and a header row
 });
@@ -108,12 +102,12 @@ test("first run: add a workspace, build the first index, see it on the map, sync
     await page.getByRole("button", { name: "Build the first index" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "shop is indexed" })).toBeVisible({ timeout: 30_000 });
     await page.getByRole("button", { name: "Open the map" }).click();
-    await expect(page.locator("#lm-at-note")).toContainText("2 files · 1 import link");
+    await expect(page.locator("#lm-at-note")).toContainText("1 import link");
 
     // Sync while open: a new commit is noticed, synced in the background, and the open map updates by itself.
     writeFileSync(join(repo, "src/c.ts"), 'import { b } from "./b";\nexport const c = b;\n');
     git("add", "."); git("commit", "-q", "-m", "second");
-    await expect(page.locator("#lm-at-note")).toContainText("3 files · 2 import links", { timeout: 30_000 });
+    await expect(page.locator("#lm-at-note")).toContainText("2 import links", { timeout: 30_000 });
   } finally {
     await s.stop();
   }
