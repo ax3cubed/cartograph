@@ -145,3 +145,21 @@ fn tool_args_past_the_cap_keep_their_counts_not_their_args() {
             .all(|c| c.rows == 7 && c.ms == 3 && c.args == json!({}))
     );
 }
+
+#[test]
+fn a_turn_stored_with_a_flagged_sentence_reads_without_it() {
+    let (_d, data) = data();
+    begin(&data, "w", "t", "t-1", "q", None).unwrap();
+    finish(&data, "w", "t-1", &done(&[])).unwrap();
+    // The shape a turn had before unsupported sentences were removed.
+    let c = crate::activity::open(&data, "w").unwrap().unwrap();
+    c.execute(
+        "UPDATE ask_turn SET answer = ?1 WHERE id = 't-1'",
+        [r#"[{"p":0,"text":"Kept.","cites":[],"supported":true},
+             {"p":0,"text":"Flagged.","cites":[],"supported":false}]"#],
+    )
+    .unwrap();
+    let t = get(&data, "w", "t").unwrap().unwrap();
+    let said: Vec<_> = t.turns[0].answer.iter().map(|s| s.text.as_str()).collect();
+    assert_eq!(said, ["Kept."]);
+}

@@ -15,22 +15,12 @@ expression: "serde_json::to_string_pretty(&obj).unwrap()"
       "cites": [
         "e1",
         "e2"
-      ],
-      "supported": true
-    },
-    {
-      "p": 0,
-      "text": "Nothing else calls it.",
-      "cites": [
-        "e2"
-      ],
-      "supported": false
+      ]
     },
     {
       "p": 1,
       "text": "No citation here.",
-      "cites": [],
-      "supported": true
+      "cites": []
     }
   ],
   "citations": [
@@ -49,5 +39,6 @@ expression: "serde_json::to_string_pretty(&obj).unwrap()"
       "label": "src/b.ts"
     }
   ],
-  "notices": []
+  "notices": [],
+  "removed": 1
 }

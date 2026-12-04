@@ -3,9 +3,9 @@ source: crates/cartograph-cli/src/ask.rs
 expression: "lines.join(\"\\n\")"
 ---
 The billing service calls it.[1][2]
-Nothing else calls it.[2] (unsupported)
 No citation here.
 
 [1] src/a.ts
 [2] src/b.ts
+1 sentence was removed. No checked source stood behind it.
 thread th-r1

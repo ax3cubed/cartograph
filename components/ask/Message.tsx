@@ -145,16 +145,21 @@ export function TurnView({ a, working, lit, t, nav, onShow, showHref, onInspect,
           {text.map((p, i) => (
             <p key={i} className="ask-text">
               {p.map((s, j) => (
-                <span key={j} className={!working && !s.supported ? "ask-unsupported" : undefined}>
+                <span key={j}>
                   {s.text}
-                  {s.cites.map((c) => <Cite key={c} handle={c} h={byHandle.get(c)} nav={nav} />)}
-                  {!working && !s.supported && modelWorded && <span className="ask-flag">No checked source</span>}{" "}
+                  {s.cites.map((c) => <Cite key={c} handle={c} h={byHandle.get(c)} nav={nav} />)}{" "}
                 </span>
               ))}
             </p>
           ))}
           {working && a.tail && <p className="ask-text">{a.tail}</p>}
         </div>
+        {!working && a.removed !== undefined && a.removed > 0 && (
+          <p className="ask-dropped" role="status">
+            <X size={14} aria-hidden />
+            <span>{a.removed} {a.removed === 1 ? "sentence was" : "sentences were"} removed. No checked source stood behind {a.removed === 1 ? "it" : "them"}.</span>
+          </p>
+        )}
         {a.leftOut !== undefined && a.leftOut > 0 && modelWorded && (
           <div className="ask-meta"><span className="ask-chip acc">{a.leftOut} nodes left out</span></div>
         )}

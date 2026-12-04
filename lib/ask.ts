@@ -48,6 +48,8 @@ export interface Answer {
   links: string[];
   handles: Handle[];
   leftOut?: number; // nodes the packer left out
+  /** Sentences the citation checker took out of the answer; the answer holds none of them. */
+  removed?: number;
   budget?: { used: number; limit: number }; // tokens: the estimate of what was sent, and the cap
   /** What the provider reported after the run; `costUsd` only when the registry has prices, `local` for a local provider. */
   usage?: { input: number; output: number; cachedRead: number; cacheWrite: number; costUsd?: number; local: boolean };
@@ -70,10 +72,10 @@ const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is st
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 const isSentence = (s: unknown): s is Sentence => {
   const o = obj(s);
-  return typeof o.text === "string" && Array.isArray(o.cites) && typeof o.supported === "boolean";
+  return typeof o.text === "string" && Array.isArray(o.cites);
 };
 const sentences = (v: unknown): Sentence[] =>
-  Array.isArray(v) ? v.filter(isSentence).map((s) => ({ text: s.text, cites: strs(s.cites), p: num(s.p) ?? 0, supported: s.supported })) : [];
+  Array.isArray(v) ? v.filter(isSentence).map((s) => ({ text: s.text, cites: strs(s.cites), p: num(s.p) ?? 0 })) : [];
 const isHandle = (h: unknown): h is Handle => {
   const o = obj(h);
   return typeof o.handle === "string" && (o.kind === "node" || o.kind === "link" || o.kind === "commit") && typeof o.id === "string" && typeof o.label === "string";
@@ -130,6 +132,7 @@ function fold1(a: Answer, event: string, d: Record<string, unknown>): Answer {
         plan: typeof st.plan === "string" ? st.plan : a.plan,
         handles: Array.isArray(st.handles) ? st.handles.filter(isHandle) : a.handles,
         leftOut: num(st.left_out) ?? a.leftOut,
+        removed: num(st.removed) ?? a.removed,
         ms: num(st.ms) ?? a.ms,
       };
     }

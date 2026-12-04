@@ -467,8 +467,6 @@ impl Eng<'_, '_, '_> {
                 p: p as u32,
                 text,
                 cites: dedupe(cites),
-                // The engine words only what the rows say, so what it says is supported.
-                supported: true,
             });
         }
         Answer {

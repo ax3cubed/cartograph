@@ -6,7 +6,7 @@
 //!
 //! Nothing the model says is run, opened or used as a path: a tool name is matched against the
 //! five-name allow list (G6), its arguments go through the tool's closed schema, and its text is
-//! only ever shown after the checker has marked it. The loop never touches the network itself;
+//! only ever shown after the checker has passed it: a sentence it cannot support is removed. The loop never touches the network itself;
 //! `ModelClient` is the only door, and no real provider sits behind it yet.
 
 use std::sync::Arc;
@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use cartograph_api::events::RunEvent;
-use cartograph_api::types::{ContextBlock, ContextTool, Sentence, Usage};
+use cartograph_api::types::{ContextBlock, ContextTool, RemovedSentence, Sentence, Usage};
 use futures_util::StreamExt;
 use serde_json::Value;
 
@@ -61,8 +61,8 @@ pub struct Model {
 /// How the model's part of a run ended.
 #[derive(Debug)]
 pub enum Outcome {
-    /// The model's checked answer replaces the engine's.
-    Model(Vec<Sentence>),
+    /// The model's checked answer replaces the engine's, with the sentences the checker took out.
+    Model(Vec<Sentence>, Vec<RemovedSentence>),
     /// The engine's answer stands; a notice said why.
     Fallback,
     Stopped,
@@ -116,16 +116,26 @@ fn tool_specs() -> Vec<ToolSpec> {
         .collect()
 }
 
-fn sentences(c: &Checked) -> Vec<Sentence> {
-    c.sentences
-        .iter()
-        .map(|s| Sentence {
-            p: s.p,
-            text: s.text.clone(),
-            cites: s.kept(),
-            supported: s.supported,
-        })
-        .collect()
+/// The answer the checker leaves (supported sentences only, with the citations that stood) and
+/// the sentences it removed.
+fn split(c: &Checked) -> (Vec<Sentence>, Vec<RemovedSentence>) {
+    let mut out = Vec::new();
+    let mut removed = Vec::new();
+    for s in &c.sentences {
+        if s.supported {
+            out.push(Sentence {
+                p: s.p,
+                text: s.text.clone(),
+                cites: s.kept(),
+            });
+        } else {
+            removed.push(RemovedSentence {
+                text: s.text.clone(),
+                why: s.why.clone().unwrap_or_else(|| "no support".to_owned()),
+            });
+        }
+    }
+    (out, removed)
 }
 
 /// A 400 that names the reasoning setting: the request is sent again without it, once.
@@ -198,7 +208,6 @@ pub fn run(
     m: &Model,
     ask: &mut AskTools<'_, '_>,
     check: &dyn Fn(&[Handle], &str) -> Checked,
-    engine: &[Sentence],
     question: &str,
     date: &str,
 ) -> Report {
@@ -219,7 +228,6 @@ pub fn run(
         m,
         ask,
         check,
-        engine,
         question,
         date,
         &mut usage,
@@ -254,7 +262,6 @@ fn drive(
     m: &Model,
     ask: &mut AskTools<'_, '_>,
     check: &dyn Fn(&[Handle], &str) -> Checked,
-    engine: &[Sentence],
     question: &str,
     date: &str,
     usage: &mut Usage,
@@ -376,14 +383,10 @@ fn drive(
     });
     let mut effort = EFFORTS.get(m.tier).map(|e| (*e).to_owned());
     let mut steps: Vec<Step> = Vec::new();
-    let mut shown = false;
-    let fall = |why: String, shown: bool| {
+    // No model sentence is shown before the check passes, so the engine's answer is still the one
+    // on screen when the model's is given up.
+    let fall = |why: String| {
         run.push(&RunEvent::Notice { text: why });
-        if shown {
-            run.push(&RunEvent::AnswerReplace {
-                sentences: engine.to_vec(),
-            });
-        }
         Outcome::Fallback
     };
     let mut repaired = false;
@@ -393,21 +396,15 @@ fn drive(
         }
         // A repair is one extra call, outside the round trips the model may spend on tools.
         if *rounds >= MAX_ROUND_TRIPS && !repaired {
-            return fall(
-                format!(
-                    "the model used its {MAX_ROUND_TRIPS} round trips; showing the graph answer"
-                ),
-                shown,
-            );
+            return fall(format!(
+                "the model used its {MAX_ROUND_TRIPS} round trips; showing the graph answer"
+            ));
         }
         if usage.prompt_tokens >= m.input_ceiling {
-            return fall(
-                format!(
-                    "the run reached its {} input token limit; showing the graph answer",
-                    m.input_ceiling
-                ),
-                shown,
-            );
+            return fall(format!(
+                "the run reached its {} input token limit; showing the graph answer",
+                m.input_ceiling
+            ));
         }
         let mut retried = false;
         let r = loop {
@@ -441,10 +438,9 @@ fn drive(
                 Err(RoundErr::Model(e)) => {
                     tracing::warn!("the model call failed");
                     let why: String = e.0.chars().take(200).collect();
-                    return fall(
-                        format!("model call failed: {why}; showing the graph answer"),
-                        shown,
-                    );
+                    return fall(format!(
+                        "model call failed: {why}; showing the graph answer"
+                    ));
                 }
             }
         };
@@ -485,32 +481,27 @@ fn drive(
         }
         // The answer: every sentence is checked before it is shown as one.
         let checked = check(ask.table.rows(), &r.text);
-        let out = sentences(&checked);
-        if out.is_empty() {
-            return fall(
-                "the model gave no answer; showing the graph answer".into(),
-                shown,
-            );
+        let (out, removed) = split(&checked);
+        if checked.sentences.is_empty() {
+            return fall("the model gave no answer; showing the graph answer".into());
         }
         if repaired {
             if checked.needs_repair() {
                 return fall(
                     "the model's answer couldn't be checked after one repair; showing the graph answer"
-                        .into(),
-                    shown,
-                );
+                        .into());
             }
             run.push(&RunEvent::AnswerReplace {
                 sentences: out.clone(),
             });
-            return Outcome::Model(out);
+            return Outcome::Model(out, removed);
         }
-        for s in &out {
-            run.push(&RunEvent::Sentence(s.clone()));
-        }
-        shown = true;
+        // An answer that is about to be repaired is not shown: unsupported sentences never are.
         if !checked.needs_repair() {
-            return Outcome::Model(out);
+            for s in &out {
+                run.push(&RunEvent::Sentence(s.clone()));
+            }
+            return Outcome::Model(out, removed);
         }
         let bad: Vec<String> = checked
             .sentences

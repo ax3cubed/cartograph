@@ -46,10 +46,33 @@ for (const theme of THEMES) {
       const cite = a.locator("a.ask-cite").first();
       await expect(cite).toHaveAttribute("href", /^\/#focus=.+&back=\/ask$/);
       await expect(page.getByRole("group", { name: "Evidence on the map" })).toBeVisible();
+      // The engine's answer lost no sentence, so there is no removal notice.
+      await expect(a.locator(".ask-dropped")).toHaveCount(0);
       // Nothing in this browser holds a key, and the page's text is text.
       const stored = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
       expect(stored).not.toMatch(/apiKey|api_key|"keys"|baseUrl/);
       expect(await page.locator("article.answer [dangerouslysetinnerhtml], article.answer script").count()).toBe(0);
+      expect(await violations(page, async (p) => { await go("/ask", p); })).toEqual([]);
+    });
+
+    test("sentences the checker removed are counted below the answer, never shown", async ({ page, go }) => {
+      await page.route("**/ask/runs", async (route) => {
+        // The server says two sentences were removed: the stats of the done event carry the count.
+        const full = await route.fetch();
+        const body = (await full.text()).replace(/^data: (\{"status":"done".*)$/m, (_, json) => {
+          const done = JSON.parse(json);
+          done.stats.removed = 2;
+          return `data: ${JSON.stringify(done)}`;
+        });
+        await route.fulfill({ response: full, body });
+      });
+      await go("/ask");
+      await ask(page, QUESTION);
+      const a = answers(page).first();
+      await expect(a).toHaveAttribute("data-status", "done");
+      const note = a.locator(".ask-dropped");
+      await expect(note).toHaveText("2 sentences were removed. No checked source stood behind them.");
+      await expect(a.locator(".ask-unsupported, .ask-flag")).toHaveCount(0);
       expect(await violations(page, async (p) => { await go("/ask", p); })).toEqual([]);
     });
 

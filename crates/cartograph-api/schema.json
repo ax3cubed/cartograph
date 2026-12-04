@@ -4624,6 +4624,23 @@
       },
       "type": "object"
     },
+    "RemovedSentence": {
+      "description": "A sentence the citation checker took out of an answer (AI-12). The answer carries none of\nthese; the retrieval inspector keeps them so a removal can be debugged.",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "why": {
+          "description": "The rule it failed, in words.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "why"
+      ],
+      "type": "object"
+    },
     "Repo": {
       "properties": {
         "behind": {
@@ -5484,9 +5501,6 @@
           "minimum": 0,
           "type": "integer"
         },
-        "supported": {
-          "type": "boolean"
-        },
         "text": {
           "type": "string"
         }
@@ -5494,8 +5508,7 @@
       "required": [
         "p",
         "text",
-        "cites",
-        "supported"
+        "cites"
       ],
       "type": "object"
     },
@@ -6242,6 +6255,14 @@
         "messages": {
           "items": {
             "$ref": "#/definitions/ContextMessage"
+          },
+          "type": "array"
+        },
+        "removed": {
+          "default": [],
+          "description": "The sentences the checker removed from the answer, with why. Empty on a turn stored before\nremoval existed.",
+          "items": {
+            "$ref": "#/definitions/RemovedSentence"
           },
           "type": "array"
         },

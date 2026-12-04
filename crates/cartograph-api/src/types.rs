@@ -2009,7 +2009,15 @@ pub struct Sentence {
     pub p: u32,
     pub text: String,
     pub cites: Vec<String>,
-    pub supported: bool,
+}
+
+/// A sentence the citation checker took out of an answer (AI-12). The answer carries none of
+/// these; the retrieval inspector keeps them so a removal can be debugged.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RemovedSentence {
+    pub text: String,
+    /// The rule it failed, in words.
+    pub why: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -2125,6 +2133,10 @@ pub struct TurnContext {
     /// The handles the packer ranked from.
     pub seeds: Vec<String>,
     pub usage: Option<Usage>,
+    /// The sentences the checker removed from the answer, with why. Empty on a turn stored before
+    /// removal existed.
+    #[serde(default)]
+    pub removed: Vec<RemovedSentence>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

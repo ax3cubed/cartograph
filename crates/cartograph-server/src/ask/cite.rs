@@ -14,7 +14,8 @@
 //!    unsupported. Rule 4 has no published algorithm: this one is the proposal in AI-12, and its
 //!    false-unsupported rate is measured in AI-22.
 //!
-//! Failed citations are removed; a sentence with none left is unsupported.
+//! Failed citations are removed; a sentence with none left is unsupported, and the caller removes
+//! it from the answer and counts it.
 
 use std::collections::{HashMap, HashSet};
 

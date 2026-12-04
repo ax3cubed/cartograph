@@ -18,8 +18,8 @@ const run: [string, unknown][] = [
   ["answer", {
     nodes: ["n1"], links: ["l1"],
     sentences: [
-      { text: "2 files depend on <b>schema.ts</b>.", cites: ["e1"], p: 0, supported: true },
-      { text: "checkout.ts imports it.", cites: ["e2"], p: 1, supported: true },
+      { text: "2 files depend on <b>schema.ts</b>.", cites: ["e1"], p: 0 },
+      { text: "checkout.ts imports it.", cites: ["e2"], p: 1 },
     ],
   }],
   ["done", { status: "done", stats: { plan: "impact", title: "If you change schema.ts", handles, left_out: 4, ms: 9 } }],
@@ -57,7 +57,7 @@ assert.deepEqual(await foldAll([text().slice(0, 40), "", text().slice(40)]), who
 // text stays text: nothing here parses markup, markdown or links
 assert.equal(whole.sentences[0].text, "2 files depend on <b>schema.ts</b>.");
 assert.deepEqual(paragraphs(whole.sentences).map((p) => p.length), [1, 1], "p groups sentences into paragraphs");
-assert.deepEqual(paragraphs([{ text: "a", cites: [], p: 0, supported: true }, { text: "b", cites: [], p: 0, supported: true }, { text: "c", cites: [], p: 1, supported: true }]).map((p) => p.length), [2, 1]);
+assert.deepEqual(paragraphs([{ text: "a", cites: [], p: 0 }, { text: "b", cites: [], p: 0 }, { text: "c", cites: [], p: 1 }]).map((p) => p.length), [2, 1]);
 
 // a malformed event, an unknown one and a handle that isn't one are skipped, not trusted
 {
@@ -78,16 +78,26 @@ assert.deepEqual(paragraphs([{ text: "a", cites: [], p: 0, supported: true }, { 
   ev("run.started", { run_id: "r2", model: "claude-test" }, 1);
   ev("tail", { text: "The billing serv" }, 2);
   assert.equal(a.tail, "The billing serv");
-  ev("sentence", { text: "The billing service calls auth.", cites: ["e1"], p: 0, supported: true }, 3);
+  ev("sentence", { text: "The billing service calls auth.", cites: ["e1"], p: 0 }, 3);
   assert.equal(a.tail, undefined);
   ev("notice", { text: "Two sentences had no checked source." }, 4);
-  ev("answer.replace", { sentences: [{ text: "Fixed.", cites: [], p: 0, supported: false }] }, 5);
+  ev("answer.replace", { sentences: [{ text: "Fixed.", cites: [], p: 0 }] }, 5);
   assert.deepEqual(a.sentences.map((s) => s.text), ["Fixed."]);
   assert.equal(a.by, "claude-test");
   ev("error", { what: "the model refused", why: "it was overloaded", action: "ask again" }, 6);
   assert.equal(a.notice, "the model refused. it was overloaded. ask again");
   ev("done", { status: "fallback", stats: {} }, 7);
   assert.equal(a.status, "fallback");
+  assert.equal(a.removed, undefined);
+}
+
+// the count of sentences the checker removed comes from the done stats; the answer holds none of them
+{
+  let a = fresh();
+  a = fold(a, { id: "1", event: "sentence", data: JSON.stringify({ text: "Kept.", cites: ["e1"], p: 0 }) });
+  a = fold(a, { id: "2", event: "done", data: JSON.stringify({ status: "done", stats: { removed: 2 } }) });
+  assert.equal(a.removed, 2);
+  assert.deepEqual(a.sentences.map((s) => s.text), ["Kept."]);
 }
 
 // ---------- a dropped connection, and reattach with ?after= ----------

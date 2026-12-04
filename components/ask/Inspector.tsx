@@ -131,6 +131,14 @@ export default function Inspector({ answer, onClose }: { answer: Answer; onClose
                 {question && <p className="ask-mono" style={{ overflowWrap: "anywhere" }}>Question: {question.text}</p>}
               </details>
             </>}
+            {ctx && ctx.removed && ctx.removed.length > 0 && (
+              <details>
+                <summary className="ask-k">Removed from the answer ({ctx.removed.length})</summary>
+                <ol style={{ margin: 0, paddingLeft: 20 }}>
+                  {ctx.removed.map((r, i) => <li key={i} className="ask-mono" style={{ overflowWrap: "anywhere" }}>{r.text} <span style={{ color: "var(--muted)" }}>{r.why}</span></li>)}
+                </ol>
+              </details>
+            )}
           </section>
         </div>
       </div>
