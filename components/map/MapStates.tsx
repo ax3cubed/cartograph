@@ -42,9 +42,9 @@ export function MapOpening({ name, steps }: { name: string; steps: OpenSteps }) 
   );
 }
 
-/** Which of G02's two cards an error is: the index was written by a newer CLI, or it can't be read at all. */
-export const failKind = (e: Pick<RequestError, "code" | "what" | "why">) =>
-  e.code === "index_unavailable" && /schema|newer|version/i.test(`${e.what} ${e.why}`) ? "schema" : e.code === "index_unavailable" ? "damaged" : e.code === "offline" ? "offline" : "other";
+/** Which of G02's two cards an error is, by the server's own code: the index was written by a newer CLI, or it can't be read at all. */
+export const failKind = (e: Pick<RequestError, "code">) =>
+  e.code === "index_too_new" ? "schema" : e.code === "index_damaged" ? "damaged" : e.code === "offline" ? "offline" : "other";
 
 /** In place of the map: the index won't open, what the server said, and the command that fixes it when there is one. */
 export function MapFailed({ error, workspace, onRetry }: { error: RequestError; workspace: string; onRetry: () => void }) {
