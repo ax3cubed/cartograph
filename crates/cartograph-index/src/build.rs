@@ -120,8 +120,8 @@ pub fn walk_and_extract(
 }
 
 /// Steps per chunk, at most, and the change events that close a chunk early.
-const CHUNK_STEPS: usize = 256;
-const CHUNK_EVENTS: usize = 20_000;
+const CHUNK_STEPS: usize = 64;
+const CHUNK_EVENTS: usize = 4_000;
 
 /// What the producer hands the replay: a run of steps, the facts of every blob they add and their
 /// hunks.
@@ -129,12 +129,12 @@ struct Chunk {
     steps: Vec<CommitStep>,
     facts: Facts,
     hunks: HashMap<ObjectId, crate::hunks::StepHunks>,
+    /// The interface facts of the blobs first met in this chunk.
+    ifs: crate::ifaces::Ifaces,
 }
 
 /// What the producer keeps for the end of the build.
 struct Produced {
-    ifs: crate::ifaces::Ifaces,
-    subs: cartograph_facts::adapters::subprocess::SubSet,
     extract: ExtractStats,
     walk_ms: u128,
     extract_ms: u128,
@@ -156,8 +156,6 @@ fn produce(
         .expect("a thread pool");
     let subs = cartograph_facts::adapters::subprocess::SubSet::default();
     let mut out = Produced {
-        ifs: crate::ifaces::Ifaces::new(),
-        subs: Default::default(),
         extract: ExtractStats::default(),
         walk_ms: 0,
         extract_ms: 0,
@@ -193,6 +191,7 @@ fn produce(
             }
         }
         out.extract.parsed += st.parsed;
+        let mut ifs = crate::ifaces::Ifaces::new();
         crate::ifaces::extract(
             repo,
             steps
@@ -200,7 +199,7 @@ fn produce(
                 .flat_map(|s| &s.changes)
                 .filter_map(|c| Some((c.new?, c.path.clone()))),
             cache,
-            &mut out.ifs,
+            &mut ifs,
             &mut seen_ifaces,
             &mut subs.session(),
         )?;
@@ -211,6 +210,7 @@ fn produce(
                 steps,
                 facts,
                 hunks,
+                ifs,
             })
             .is_err()
         {
@@ -218,7 +218,6 @@ fn produce(
         }
     }
     out.extract.from_cache = out.extract.blobs - out.extract.parsed.min(out.extract.blobs);
-    out.subs = subs;
     Ok(out)
 }
 
@@ -289,7 +288,8 @@ pub(crate) fn build_single_with(
     let mut batches = Batches::begin(&ix.conn)?;
     let mut rows = Rows::load(&ix.conn, -1)?;
     let bare = |p: &str| p.to_owned();
-    let (tx, rx) = std::sync::mpsc::sync_channel::<Chunk>(2);
+    let subs = cartograph_facts::adapters::subprocess::SubSet::default();
+    let (tx, rx) = std::sync::mpsc::sync_channel::<Chunk>(1);
     let (produced, last) = std::thread::scope(|scope| {
         let repo = &repo;
         let producer = scope.spawn(move || produce(repo, head, cache, workers, &tx));
@@ -298,6 +298,7 @@ pub(crate) fn build_single_with(
             for chunk in &rx {
                 // The facts first: no file version points at a blob without them.
                 rows.facts(chunk.facts.iter())?;
+                crate::ifaces::write(&ix.conn, &chunk.ifs, &subs)?;
                 for step in &chunk.steps {
                     seq += 1;
                     s.change_events += step.changes.len();
@@ -332,9 +333,7 @@ pub(crate) fn build_single_with(
     s.extract = produced.extract;
     s.walk_ms = produced.walk_ms;
     s.extract_ms = produced.extract_ms;
-    let (ifs, subs) = (produced.ifs, produced.subs);
     rows.flush(last)?;
-    crate::ifaces::write(&ix.conn, &ifs, &subs)?;
     crate::ifaces::mark_current(&ix.conn, &subs)?;
     let count = |sql: &str| ix.conn.query_row(sql, [], |r| r.get::<_, i64>(0));
     s.links = count("SELECT count(*) FROM link")? as usize;
