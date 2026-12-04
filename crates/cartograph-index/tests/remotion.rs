@@ -195,3 +195,36 @@ fn remotion_six_checks_and_the_stage_1_gate() {
         all_intervals(&rev, &rev_closed, m as u64)
     );
 }
+
+/// Replay alone, on a warm fact cache: the IDX-06 number, and the last 100 commits on top.
+#[test]
+#[ignore = "needs CARTOGRAPH_REMOTION pointing at a remotion clone"]
+fn remotion_replay_only() {
+    let path = std::env::var("CARTOGRAPH_REMOTION").expect("CARTOGRAPH_REMOTION");
+    let to = std::env::var("CARTOGRAPH_REMOTION_TO").unwrap_or_else(|_| "2b1b0c9".into());
+    let home = tempfile::tempdir().unwrap();
+    let mut cache = FactCache::open(&cartograph_core::paths::facts_cache(home.path())).unwrap();
+    let repo = Repo::open(path.as_ref()).unwrap();
+    let to = repo.resolve(&to).unwrap();
+    let (steps, facts, _, _, _) =
+        walk_and_extract(&repo, to, &mut cache, default_workers()).unwrap();
+    let n = steps.len();
+    let mut replay = Replay::default();
+    let t = Instant::now();
+    for (seq, step) in steps[..n - 100].iter().enumerate() {
+        replay.apply(&changes_of(step, &facts), seq as u64);
+    }
+    let base_ms = t.elapsed().as_millis();
+    let before = replay.stats.resolutions;
+    let t = Instant::now();
+    for (i, step) in steps[n - 100..].iter().enumerate() {
+        replay.apply(&changes_of(step, &facts), (n - 100 + i) as u64);
+    }
+    println!(
+        "replay of {} steps: {base_ms} ms; last 100: {} ms, {} resolutions; total {:?}",
+        n - 100,
+        t.elapsed().as_millis(),
+        replay.stats.resolutions - before,
+        replay.stats,
+    );
+}
