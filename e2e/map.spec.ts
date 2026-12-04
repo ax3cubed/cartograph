@@ -230,7 +230,7 @@ test("failed: an index that needs a rebuild says what to run, and Try again retr
   let fail = true;
   await page.route("**/api/v1/w/*/graph*", async (r) => {
     if (!fail) return r.continue();
-    await r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "index_unavailable", what: "the index can't be opened", why: "the file is damaged", try: "rebuild it with the command below" } }) });
+    await r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "index_damaged", what: "the index can't be opened", why: "the file is damaged", try: "rebuild it with the command below" } }) });
   });
   await go("/");
   const alert = page.getByRole("alert").filter({ hasText: "can't be read" });
@@ -246,9 +246,65 @@ test("failed: an index that needs a rebuild says what to run, and Try again retr
 });
 
 test("failed: an index written by a newer Cartograph is told apart from a damaged one", async ({ page, go }) => {
-  await page.route("**/api/v1/w/*/graph*", (r) => r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "index_unavailable", what: "the index schema is newer than this app", why: "it was written by Cartograph 9", try: "update the app" } }) }));
+  await page.route("**/api/v1/w/*/graph*", (r) => r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "index_too_new", what: "the index schema is newer than this app", why: "it was written by Cartograph 9", try: "update the app" } }) }));
   await go("/");
   const alert = page.locator(".lm-open[role=alert]");
   await expect(alert).toContainText("Schema newer than this app");
   await expect(alert.locator(".io-code")).toHaveCount(0);
+});
+
+test("the WebGL map has all three layouts, and the canvas changes between them", async ({ page, go }) => {
+  await go("/#renderer=webgl");
+  const gl = await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2"));
+  test.skip(!gl, "this browser has no WebGL 2");
+  const stage = page.locator(".lm-gl-stage");
+  await expect(page.locator(".lm-gl-stage canvas").first()).toBeAttached({ timeout: 30_000 });
+  const modes = page.getByRole("tablist", { name: "Map mode" });
+  for (const m of ["Network", "Adaptive", "Ontology"]) await expect(modes.getByRole("tab", { name: m })).toBeEnabled();
+  const network = (await stage.screenshot()).toString("base64");
+  await modes.getByRole("tab", { name: "Ontology" }).click();
+  await expect(modes.getByRole("tab", { name: "Ontology" })).toHaveAttribute("aria-selected", "true");
+  await expect.poll(async () => (await stage.screenshot()).toString("base64"), { timeout: 15_000 }).not.toBe(network);
+  await modes.getByRole("tab", { name: "Adaptive" }).click();
+  await expect(modes.getByRole("tab", { name: "Adaptive" })).toHaveAttribute("aria-selected", "true");
+  await modes.getByRole("tab", { name: "Network" }).click();
+  // back on the network the canvas is what it was
+  await expect.poll(async () => (await stage.screenshot()).toString("base64"), { timeout: 15_000 }).toBe(network);
+  // the keys switch layouts there too
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("3");
+  await expect(modes.getByRole("tab", { name: "Ontology" })).toHaveAttribute("aria-selected", "true");
+});
+
+test("a link opened with mode= lands on that layout, and one without it on Network", async ({ page, go }) => {
+  await go("/#v=1&mode=ontology");
+  const modes = page.getByRole("tablist", { name: "Map mode" });
+  await expect(modes.getByRole("tab", { name: "Ontology" })).toHaveAttribute("aria-selected", "true");
+  await go("/#v=1&lod=service");
+  await expect(modes.getByRole("tab", { name: "Network" })).toHaveAttribute("aria-selected", "true");
+});
+
+test("Group by and the 30-day highlight are on the bar", async ({ page, go }) => {
+  await go("/#lod=service");
+  await expect(node(page, "service").first()).toBeVisible();
+  const group = page.getByRole("combobox", { name: "Group by" });
+  await expect(group).toHaveValue("domain");
+  await group.selectOption("none");
+  await expect(svg(page).locator("path.link.is-bundle")).toHaveCount(0);
+  await expect(svg(page).locator("text.map-dom")).toHaveCount(0);
+  await group.selectOption("domain");
+  const recent = page.getByRole("button", { name: "Last 30 days" });
+  await expect(recent).toHaveAttribute("aria-pressed", "true");
+  await recent.click();
+  await expect(recent).toHaveAttribute("aria-pressed", "false");
+  await expect(svg(page).locator("path.link.is-recent")).toHaveCount(0);
+});
+
+test("Mark link as wrong opens the correction dialog on a single link", async ({ page, go }) => {
+  await go("/#lod=file");
+  await expect(node(page, "file").first()).toBeVisible();
+  await svg(page).getByRole("button", { name: /^Inspect charge\.ts → stripeAdapter\.ts/ }).dispatchEvent("contextmenu", { clientX: 300, clientY: 300 });
+  await page.getByRole("menuitem", { name: /^Mark link as wrong/ }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("dialog")).toContainText(/link/i);
 });

@@ -58,6 +58,10 @@ export interface ModeMapProps {
   selId: string | null;
   edgeSel: string | null;
   pinned: Set<string>;
+  /** Group by domain: bundles at service level, hubs and domain names. Off draws every service link. */
+  group?: boolean;
+  /** The 30-day highlight: for each link of the slice, added in the 30 days up to the date. */
+  recent?: boolean[];
   onSelect: (id: string) => void;
   onOpen: (id: string) => void;
   onEdge: (e: MEdge) => void;
@@ -279,7 +283,8 @@ function NetworkMap(p: ModeMapProps) {
   const view = useMemo(() => viewAt(m, s, { depth, open, kind: p.kind, weak: p.weak, minUsed: p.minUsed, diff: p.diff, only: p.only, root: mode === "ontology" }), [m, s, depth, open, p.kind, p.weak, p.minUsed, p.diff, p.only, mode]);
   useEffect(() => { p.onCounts?.({ total: view.total, shown: view.shownCount, depth }); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [view.total, view.shownCount, depth]);
   // domain bundles at service level; the board splits them into service links past 60% zoom
-  const edges = useMemo(() => (depth === 1 ? bundle(view.edges, dm) : view.edges), [view.edges, depth, dm]);
+  const grouped = p.group !== false;
+  const edges = useMemo(() => (depth === 1 && grouped ? bundle(view.edges, dm) : view.edges), [view.edges, depth, dm, grouped]);
   const shownIds = useMemo(() => new Set(view.nodes), [view.nodes]);
   const fan = useMemo(() => fanIn(view.edges), [view.edges]);
   const states = useMemo(() => (p.diff ? nodeStates(m, p.diff.node) : null), [m, p.diff]);
@@ -452,7 +457,7 @@ function NetworkMap(p: ModeMapProps) {
   };
   const tree = view.nodes.filter((id) => { const n = m.byId.get(id)!; return n.parent && shownIds.has(n.parent) && !(depth === 1 && n.kind === "service"); });
   // a domain's hub reaches its services (board 00), drawn thin at service level in the network layout
-  const spokes = depth === 1 && mode === "network" ? dm.domains.flatMap((d) => d.services.filter((sv) => shownIds.has(sv) && sv !== dm.hub(d.id)).map((sv) => [dm.hub(d.id)!, sv] as const)).filter(([h]) => shownIds.has(h)) : [];
+  const spokes = depth === 1 && mode === "network" && grouped ? dm.domains.flatMap((d) => d.services.filter((sv) => shownIds.has(sv) && sv !== dm.hub(d.id)).map((sv) => [dm.hub(d.id)!, sv] as const)).filter(([h]) => shownIds.has(h)) : [];
 
   return (
     <div className="mm" ref={wrap} onPointerLeave={() => { setCard(null); setHover(null); }}>
@@ -479,7 +484,7 @@ function NetworkMap(p: ModeMapProps) {
       >
         {[180, 290, 400].map((r) => <ellipse key={r} className="orbit" rx={r * 1.3 * Math.max(1, camera.base.w / 1000)} ry={r * Math.max(1, camera.base.w / 1000)} />)}
 
-        {mode === "network" && depth <= 2 && [...fixed.domains].filter(([id]) => dm.domains.length > 1 || id !== WORKSPACE).map(([id, d]) => {
+        {mode === "network" && grouped && depth <= 2 && [...fixed.domains].filter(([id]) => dm.domains.length > 1 || id !== WORKSPACE).map(([id, d]) => {
           const dom = dm.domains.find((x) => x.id === id);
           return dom && dom.services.some((sv) => shownIds.has(sv)) ? (
             <text key={id} className="map-dom" x={d.x} y={d.y - d.r - 8 * ku * 2} textAnchor="middle" style={{ ["--c" as string]: tintCss(dom.tint), fontSize: 12 * ku } as CSSProperties}>{id}</text>
@@ -502,7 +507,7 @@ function NetworkMap(p: ModeMapProps) {
             const sel = p.edgeSel === e.key;
             const dim = !hot && !sel && (e.diff ? e.diff === "unchanged" : !(lit(e.from) && lit(e.to)));
             const lvl = levelOf(e.best);
-            const cls = ["link", lvl !== "exact" ? `c-${lvl}` : "", e.cross ? "is-cross" : "", e.bundle ? "is-bundle" : "", e.diff && e.diff !== "unchanged" ? `cmp-${e.diff}` : "", hot ? "is-hot" : "", sel ? "is-sel" : "", dim ? "is-dim" : "", mode === "ontology" && !hot && !e.diff ? "is-faint" : ""].join(" ");
+            const cls = ["link", lvl !== "exact" ? `c-${lvl}` : "", e.cross ? "is-cross" : "", e.bundle ? "is-bundle" : "", e.diff && e.diff !== "unchanged" ? `cmp-${e.diff}` : "", hot ? "is-hot" : "", sel ? "is-sel" : "", dim ? "is-dim" : "", mode === "ontology" && !hot && !e.diff ? "is-faint" : "", !e.diff && p.recent && e.ids.some((j) => p.recent![j]) ? "is-recent" : ""].join(" ");
             const w = linkW(e);
             const mx = (pa.x + pb.x) / 4 + ((pa.x + pb.x) / 2) * bend / 2, my = (pa.y + pb.y) / 4 + ((pa.y + pb.y) / 2) * bend / 2;
             const title = e.bundle ? `${e.bundle.fromDomain} → ${e.bundle.toDomain}` : `${nameOf(e.from)} → ${nameOf(e.to)}`;

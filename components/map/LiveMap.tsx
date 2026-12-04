@@ -31,7 +31,9 @@ import { download, fileName, MAX_SVG_ELEMENTS, pngFromSvg, svgFile, svgElements,
 import TableView from "./TableView";
 import CorrectionList from "./CorrectionList";
 import Details from "./Details";
-import LinkInspector from "./LinkInspector";
+import LinkInspector, { CorrectLink } from "./LinkInspector";
+import { adaptiveAlt, ontologyAlt } from "./glModes";
+import { recentLinks, seqClock } from "./recent";
 import { compare, hasLayout, layout as levelLayout, owners, rollUp, type Compared, type DiffState, type Level } from "./levels";
 import { degrees, shown } from "./table";
 import type { GLLevel } from "./WebGLMap";
@@ -89,6 +91,10 @@ function LiveMap() {
   const at = sha || (day ? endOfLocalDay(day) : "");
   const [show, setShow] = useState<"map" | "table">("map");
   const [lm, setLm] = useState<LayoutMode>("network");
+  const [group, setGroup] = useState<"domain" | "none">("domain");
+  const [recentOn, setRecentOn] = useState(true);
+  const [fixId, setFixId] = useState<string | null>(null); // "Mark link as wrong" from the menu: the link whose dialog is open
+  const [adaptSeen, setAdaptSeen] = useState(false); // the WebGL map lays Adaptive out once it is asked for
   const [detail, setDetail] = useState<Depth | "auto">("auto");
   const [autoDepth, setAutoDepth] = useState<Depth>(1);
   const [kind, setKind] = useState("all");
@@ -173,7 +179,7 @@ function LiveMap() {
       if (p.has("v")) {
         // a share link is the whole view: what it doesn't name goes back to its default
         setDay(""); setKnob(null); setSha(""); setCmp(null); setSide(false); setShow(narrow() ? "table" : "map"); setFilter(""); setTrace(null); setSelKey(null);
-        setDetail("auto"); setKind("all"); setMinUsed(0); setWeak(false); setFocusId(null); setEdge(null);
+        setDetail("auto"); setKind("all"); setMinUsed(0); setWeak(false); setFocusId(null); setEdge(null); setLm("network");
       }
       if (v.t) { setDay(v.t); setKnob(null); setSha(""); }
       if (v.commit) { setSha(v.commit); setKnob(v.commit); }
@@ -182,6 +188,7 @@ function LiveMap() {
       else if (firstRead.current && !p.has("v") && narrow()) setShow("table");
       firstRead.current = false;
       if (v.q !== undefined) setFilter(v.q);
+      if (v.mode) setLm(v.mode);
       if (v.kinds?.length) setKind(v.kinds[0]);
       if (v.minc !== undefined) setWeak(v.minc < HIDDEN_BELOW);
       if (v.lod) { setGlLevel(v.lod); setDetail(DEPTH[v.lod]); setFlyLevel((f) => ({ level: v.lod as Level, n: f.n + 1 })); }
@@ -317,13 +324,26 @@ function LiveMap() {
     return out;
   }, [gl, structure, s, sB, bEarlier, holderSvc, served, svcA.data, svcA.error, modA.data, modA.error, svcB.data, svcB.error, modB.data, modB.error]); // eslint-disable-line react-hooks/exhaustive-deps
   // FE-12: the WebGL map draws what the table lists, under the same filter
+  const clock = useMemo(() => seqClock((commitList ?? []).map((c) => ({ seq: c.seq, ms: Date.parse(c.date) }))), [commitList]);
+  const tNow = Math.min(t, today);
   const glDrawn = useMemo(() => {
     const f = filter.trim().toLowerCase();
-    if (!glLevels || !f) return glLevels;
+    if (!glLevels) return glLevels;
     const out = {} as Record<Level, GLLevel>;
-    for (const lv of ["service", "module", "file"] as Level[]) out[lv] = { ...glLevels[lv], hide: glLevels[lv].slice.nodes.name.map((x) => !x.toLowerCase().includes(f)) };
+    for (const lv of ["service", "module", "file"] as Level[]) {
+      const x = glLevels[lv];
+      out[lv] = { ...x, hide: f ? x.slice.nodes.name.map((nm) => !nm.toLowerCase().includes(f)) : undefined, recent: recentOn && !x.diff ? recentLinks(x.slice, clock, tNow) : undefined };
+    }
     return out;
-  }, [glLevels, filter]);
+  }, [glLevels, filter, recentOn, clock, tNow]);
+  // Adaptive and Ontology on the WebGL map: laid out from the workspace now, so they hold still while the date moves
+  useEffect(() => { if (lm === "adaptive") setAdaptSeen(true); }, [lm]);
+  const glRolled = useMemo(() => (gl && adaptSeen && nowSlice && structure ? { svc: rollUp(nowSlice, structure, "service"), mod: rollUp(nowSlice, structure, "module") } : null), [gl, adaptSeen, nowSlice, structure]);
+  const glAdaptive = useMemo(() => (glL && glRolled ? adaptiveAlt(glL, (m) => holderSvc.get(m), glRolled.svc, glRolled.mod) : null), [glL, glRolled, holderSvc]);
+  const glOntology = useMemo(() => (gl && lm === "ontology" && glL && nowModel ? ontologyAlt(nowModel, glL) : null), [gl, lm, glL, nowModel]);
+  const glAlt = lm === "adaptive" ? glAdaptive : lm === "ontology" ? glOntology : null;
+  /** The 30-day highlight on the SVG map: file links added in the 30 days up to the date shown (not in compare). */
+  const recentFile = useMemo(() => (recentOn && fileSlice && !cA ? recentLinks(fileSlice, clock, tNow) : undefined), [recentOn, fileSlice, cA, clock, tNow]);
   const levelSlice: GraphSlice | undefined = gl ? glLevels?.[glLevel].slice : fileSlice;
   const levelDiff = gl ? glLevels?.[glLevel].diff : cA ? { node: cA.node, link: cA.link } : undefined;
   const levelVis = useMemo(() => (gl && levelSlice ? shown(levelSlice, filter) : vis), [gl, levelSlice, filter, vis]);
@@ -496,7 +516,7 @@ function LiveMap() {
         sub: e ? n(e.count, "link") : "Link",
         items: [
           { label: "Inspect link", icon: ArrowLeftRight, hidden: !e, run: () => e && inspect(e) },
-          { label: "Mark link as wrong", icon: Flag, hidden: !e, run: () => { if (!e) return; inspect(e); if (e.count > 1) toast(`This line holds ${e.count} links. Pick one in Details, then mark it as wrong.`); } },
+          { label: "Mark link as wrong", icon: Flag, hidden: !e, run: () => { if (!e) return; if (e.ids.length === 1 && fileSlice) { setFixId(fileSlice.links.id[e.ids[0]]); return; } inspect(e); toast(`This line holds ${e.count} links. Pick one in Details, then mark it as wrong.`); } },
           { label: `Go to source · ${shortName(A)}`, icon: LogOut, run: () => selectId(tg.a) },
           { label: `Go to target · ${shortName(B)}`, icon: LogIn, run: () => selectId(tg.b) },
         ],
@@ -526,7 +546,7 @@ function LiveMap() {
     t: day || undefined, commit: sha || undefined, lod: gl ? glLevel : detail === "auto" ? undefined : LOD[detail], focus: focusId ?? sel?.id, trace: trace?.id,
     cmp: cmp ? { a: Math.round(cmp.a), b: Math.round(cmp.b) } : undefined,
     kinds: kind !== "all" ? [kind as NonNullable<ViewState["kinds"]>[number]] : undefined, minc: weak ? 0 : undefined,
-    view: show === "table" ? "table" : side && cmp ? "side" : undefined, q: filter.trim() || undefined,
+    view: show === "table" ? "table" : side && cmp ? "side" : undefined, q: filter.trim() || undefined, mode: lm !== "network" ? lm : undefined,
   };
   const link = toLink(current?.name ?? "", "/", shareState);
   const paneReason = show !== "map" || lost ? "Switch to the map to export it." : side && cmp ? "Export one pane at a time: pick Overlay first." : null;
@@ -570,7 +590,7 @@ function LiveMap() {
   const pane = (only: "a" | "b" | null, label: string) => (model && fileSlice && layouts && (
     <ModeMap key={only ?? "one"} model={model} slice={fileSlice} layouts={layouts} dm={dm} mode={lm} detail={detail} onDepth={setAutoDepth}
       scope={scope} kind={kind} weak={weak} minUsed={minUsed} diff={cA ? { node: cA.node, link: cA.link } : undefined} only={only}
-      highlight={highlight} focusId={focusId} selId={sel?.id ?? null} edgeSel={edge?.key ?? null} pinned={pins}
+      highlight={highlight} group={group === "domain"} recent={recentFile} focusId={focusId} selId={sel?.id ?? null} edgeSel={edge?.key ?? null} pinned={pins}
       onSelect={(id) => (model.byId.get(id)?.kind === "workspace" ? clearSel() : selectId(id, { fly: false }))} onOpen={openFocus} onEdge={inspect} onMenu={openMenu}
       onCounts={only === "b" ? undefined : setCnt} camera={side && cA ? shared : undefined} ctl={only === "b" ? undefined : ctl} fly={fly} label={label} />
   ));
@@ -588,6 +608,7 @@ function LiveMap() {
         {!glLevels && <div className="lm-msg lm-over">Loading the map…</div>}
         {(side && cmp ? (["a", "b"] as const) : [null]).map((p) => (
           <WebGLMap key={p ?? "one"} levels={p && glDrawn ? onlySide(glDrawn, p === "a" ? "earlier" : "later") : glDrawn} L={glL} hue={hueOf} trace={traceSet}
+            mode={lm} alt={glAlt} dm={dm} group={group === "domain"} recentOn={recentOn}
             sel={sel} onSelect={(x) => { if (x) selectId(x.id); else clearSel(); }} onLevel={setGlLevel} focus={focusTick} onLost={setLost} camera={camHolder} exporter={glExport} flyLevel={flyLevel}
             onHover={setGlHover} onEdge={(id, lv) => { if (lv === "file") { setSelKey(null); setGlLink(id); showSidebar("details"); } }}
             onMenu={(id, _lv, pt) => openMenu({ type: "node", id }, pt, document.body)}
@@ -669,7 +690,7 @@ function LiveMap() {
             <div className="lm-seg" role="tablist" aria-label="Map mode" onKeyDown={modeKeys}>
               {MODES.map((x, i) => (
                 <button key={x.id} id={`lm-mode-${x.id}`} type="button" role="tab" aria-selected={lm === x.id} tabIndex={lm === x.id ? 0 : -1} aria-keyshortcuts={String(i + 1)}
-                  disabled={gl} title={gl ? "Large workspaces draw as a network" : `${x.label} (${i + 1})`} onClick={() => { setLm(x.id); setShow("map"); }}>{x.label}</button>
+                  title={`${x.label} (${i + 1})`} onClick={() => { setLm(x.id); setShow("map"); }}>{x.label}</button>
               ))}
             </div>
             <label className="lm-at">
@@ -684,6 +705,15 @@ function LiveMap() {
                 <option value="service">Services</option><option value="module">Modules</option><option value="file">Files</option>
               </select>
             </label>
+            <label className="lm-at">
+              <span>Group by</span>
+              <select value={group} aria-label="Group by" onChange={(e) => setGroup(e.target.value as "domain" | "none")}>
+                <option value="domain">Domain</option><option value="none">None</option>
+              </select>
+            </label>
+            <button type="button" className="lm-chip" aria-pressed={recentOn} disabled={!!cmp} title="Light links added in the 30 days up to the date shown" onClick={() => setRecentOn((v) => !v)}>
+              {recentOn && !cmp && <i className="lm-recent-dot" aria-hidden />}Last 30 days
+            </button>
             <details className="lm-filters">
               <summary><ListFilter size={14} aria-hidden />Filters{filtersOn > 0 && <b>{filtersOn}</b>}</summary>
               <div className="lm-filters-pop" role="group" aria-label="Filters">
@@ -744,6 +774,7 @@ function LiveMap() {
           )}
         </div>
       </div>
+      {fixId && ws && <CorrectLink ws={ws} id={fixId} at={at} onClose={() => setFixId(null)} />}
       {menu && mv && <NodeMenu req={menu} title={mv.title} sub={mv.sub} items={mv.items} onClose={() => setMenu(null)} />}
     </div>
   );

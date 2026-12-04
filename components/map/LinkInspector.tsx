@@ -124,3 +124,9 @@ export default function LinkInspector({ ws, id, at, name, dateOf, onBack, onOpen
     </section>
   );
 }
+
+/** "Mark link as wrong" from a menu: reads the link, then opens the correction dialog on it. */
+export function CorrectLink({ ws, id, at, onClose }: { ws: string; id: string; at: string; onClose: () => void }) {
+  const d = useWsRead<LinkDetail>(ws, `links/${encodeURIComponent(id)}`, { at: at || "now" }).data;
+  return d ? <CorrectionDialog ws={ws} d={d} onClose={onClose} /> : null;
+}
