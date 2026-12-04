@@ -1,5 +1,5 @@
 // FE-17: the map's view state as one schema (architecture 4.4):
-//   #v=1&t=&lod=&focus=&trace=&commit=&cmp=&kinds=&minc=&view=&q=
+//   #v=1&t=&lod=&focus=&trace=&commit=&cmp=&kinds=&minc=&view=&q=&mode=
 //   cartograph://<workspace-name>/<route>#<the same hash>
 // A link comes from another person, so everything here is input. parse() reads against the schema: unknown keys
 // and bad values are dropped, every length is capped, and no field is ever used as a route or a URL. The ids it
@@ -21,7 +21,9 @@ export const KINDS = ["imports", "calls", "http", "event", "db"] as const;
 export const VIEWS = ["map", "table", "side"] as const;
 export type Lod = (typeof LODS)[number];
 export type Kind = (typeof KINDS)[number];
+export const MODES = ["network", "adaptive", "ontology"] as const;
 export type ViewMode = (typeof VIEWS)[number];
+export type MapMode = (typeof MODES)[number];
 
 export interface ViewState {
   /** The date, a local YYYY-MM-DD. */
@@ -42,6 +44,8 @@ export interface ViewState {
   view?: ViewMode;
   /** The path filter. */
   q?: string;
+  /** The map's layout. Optional, so links written before it still parse. */
+  mode?: MapMode;
   /** In-app only (the views' links): the route to come back to. Never put in a share link. */
   back?: string;
 }
@@ -96,6 +100,7 @@ export function parse(input: string): ViewState {
   if (minc && /^(0|1|0?\.\d{1,2}|1\.0{1,2})$/.test(minc)) out.minc = Math.round(Number(minc) * 100) / 100;
   const view = p.get("view"); if (VIEWS.includes(view as ViewMode)) out.view = view as ViewMode;
   const q = text(p.get("q"), MAX_Q); if (q) out.q = q;
+  const mode = p.get("mode"); if (MODES.includes(mode as MapMode)) out.mode = mode as MapMode;
   const back = safeBack(p.get("back")); if (back) out.back = back;
   return out;
 }
@@ -107,12 +112,12 @@ export function serialise(s: ViewState): string {
   const clean = parse(`v=${VERSION}&` + new URLSearchParams(Object.entries(wire(s))).toString());
   const f = wire(clean);
   const parts = [`v=${VERSION}`];
-  for (const k of ["t", "lod", "focus", "trace", "commit", "cmp", "kinds", "minc", "view", "q", "back"] as const) if (f[k] !== undefined) parts.push(`${k}=${enc(f[k]!)}`);
+  for (const k of ["t", "lod", "focus", "trace", "commit", "cmp", "kinds", "minc", "view", "q", "mode", "back"] as const) if (f[k] !== undefined) parts.push(`${k}=${enc(f[k]!)}`);
   return parts.join("&");
 }
 
 /** The state as the strings the hash carries. */
-function wire(s: ViewState): Partial<Record<"t" | "lod" | "focus" | "trace" | "commit" | "cmp" | "kinds" | "minc" | "view" | "q" | "back", string>> {
+function wire(s: ViewState): Partial<Record<"t" | "lod" | "focus" | "trace" | "commit" | "cmp" | "kinds" | "minc" | "view" | "q" | "mode" | "back", string>> {
   const w: ReturnType<typeof wire> = {};
   if (s.t !== undefined) w.t = s.t;
   if (s.lod !== undefined) w.lod = s.lod;
@@ -125,6 +130,7 @@ function wire(s: ViewState): Partial<Record<"t" | "lod" | "focus" | "trace" | "c
   if (s.minc !== undefined && s.minc >= 0 && s.minc <= 1) w.minc = String(Math.round(s.minc * 100) / 100);
   if (s.view !== undefined) w.view = s.view;
   if (s.q !== undefined) w.q = s.q;
+  if (s.mode !== undefined) w.mode = s.mode;
   if (s.back !== undefined) w.back = s.back;
   return w;
 }
@@ -142,7 +148,7 @@ export function toLink(workspace: string, route: (typeof ROUTES)[number], s: Vie
   const head = `cartograph://${encodeURIComponent(workspace.slice(0, MAX_WS).replace(LONE, "�"))}${r}#`;
   const state: ViewState = { ...s };
   delete state.back;
-  for (const drop of [null, "q", "trace", "focus", "kinds", "cmp"] as const) {
+  for (const drop of [null, "q", "trace", "focus", "kinds", "cmp", "mode"] as const) {
     if (drop) delete state[drop];
     const link = head + serialise(state);
     if (link.length <= MAX_LINK) return link;
