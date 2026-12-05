@@ -81,8 +81,12 @@ pub enum ErrorCode {
     TooLarge,
     /// 429: too many concurrent requests or Ask runs.
     TooManyRequests,
-    /// 503: the index needs a migration or a rebuild.
+    /// 503: the index can't be read for another reason: it needs a migration or a rebuild.
     IndexUnavailable,
+    /// 503: the index file is not an index or is damaged; `cartograph index --rebuild` fixes it.
+    IndexDamaged,
+    /// 503: a newer Cartograph wrote the index; upgrade this one to read it.
+    IndexTooNew,
     /// 503: the query ran past its deadline.
     Timeout,
     /// 500. The body never carries SQL, a path outside the workspace or a stack trace.
@@ -110,7 +114,7 @@ impl ErrorCode {
             Self::Unprocessable | Self::TooLarge => 422,
             Self::TooManyRequests => 429,
             Self::Internal => 500,
-            Self::IndexUnavailable | Self::Timeout => 503,
+            Self::IndexUnavailable | Self::IndexDamaged | Self::IndexTooNew | Self::Timeout => 503,
         }
     }
 }
@@ -2009,7 +2013,15 @@ pub struct Sentence {
     pub p: u32,
     pub text: String,
     pub cites: Vec<String>,
-    pub supported: bool,
+}
+
+/// A sentence the citation checker took out of an answer (AI-12). The answer carries none of
+/// these; the retrieval inspector keeps them so a removal can be debugged.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RemovedSentence {
+    pub text: String,
+    /// The rule it failed, in words.
+    pub why: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -2125,6 +2137,10 @@ pub struct TurnContext {
     /// The handles the packer ranked from.
     pub seeds: Vec<String>,
     pub usage: Option<Usage>,
+    /// The sentences the checker removed from the answer, with why. Empty on a turn stored before
+    /// removal existed.
+    #[serde(default)]
+    pub removed: Vec<RemovedSentence>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

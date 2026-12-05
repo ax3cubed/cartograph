@@ -125,6 +125,7 @@ footer{color:var(--muted);font-size:.875rem;border-top:1px solid var(--line);pad
   <p class="kicker"><a href="index.html">Cartograph</a> research note · 10 November 2026</p>
   <h1>Dating every dependency in a codebase without re-indexing its history</h1>
   <p class="lede">Cartograph shows when each link between two files appeared and when it went away. This note tests the method its indexer is designed around, on a real repository with 35,439 commits and on a folder of 43 repositories, and reports what held up and what did not.</p>
+  <p class="muted">The numbers below are the research prototype's: its imports come from a regular expression and its resolver is a candidate-list lookup. The Rust indexer's own measurements are in <code>docs/research/phase1-indexer.md</code> in the repository.</p>
   <dl class="findings">
     <div><dt>4.6 s</dt><dd>to date every import and package link across 9,498 first-parent commits of <code>remotion</code>. Median of 9 runs; best 3.1 s.</dd></div>
     <div><dt>330×</dt><dd>faster than indexing each commit from scratch, which would take about 25 minutes (extrapolated from 24 commits indexed that way). Three runs of the suite gave 266× to 364×.</dd></div>

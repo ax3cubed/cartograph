@@ -9,6 +9,8 @@
 .link-hit { fill: none; stroke: transparent; stroke-width: 12px; cursor: pointer; pointer-events: stroke; outline: none; }
 .link-hit:focus-visible + .link, .link-hit:hover + .link { stroke: var(--accent); stroke-opacity: 1; }
 .link.cmp-added { stroke: var(--up); stroke-opacity: 0.95; }
+/* the 30-day highlight: a link that appeared in the last 30 days up to the date shown */
+.link.is-recent { stroke: var(--up); stroke-opacity: 0.9; }
 .link.cmp-removed { stroke: var(--down); stroke-opacity: 0.6; stroke-dasharray: 2 5; }
 .link.cmp-changed { stroke: var(--warn); stroke-opacity: 0.95; }
 .node.is-added .dot, .node.is-added .ring { stroke: var(--up); stroke-width: 3; }

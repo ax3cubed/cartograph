@@ -20,6 +20,43 @@ use oxc_resolver::{FileMetadata, FileSystem, ResolveError};
 /// Where the tree is mounted. Paths outside it never exist.
 pub const ROOT: &str = "/repo";
 
+/// Strings interned as `u32` ids: every path, folder and specifier the replay names more than
+/// once is held once, and the logs, the reverse index and the memo all speak in ids (IDX-06).
+#[derive(Default)]
+pub struct Strs {
+    ids: rustc_hash::FxHashMap<Arc<str>, u32>,
+    list: Vec<Arc<str>>,
+}
+
+impl Strs {
+    pub fn intern(&mut self, s: &str) -> u32 {
+        if let Some(i) = self.ids.get(s) {
+            return *i;
+        }
+        let a: Arc<str> = Arc::from(s);
+        let i = u32::try_from(self.list.len()).expect("under 4G strings");
+        self.list.push(Arc::clone(&a));
+        self.ids.insert(a, i);
+        i
+    }
+
+    pub fn get(&self, s: &str) -> Option<u32> {
+        self.ids.get(s).copied()
+    }
+
+    pub fn name(&self, i: u32) -> &str {
+        &self.list[i as usize]
+    }
+
+    pub fn len(&self) -> usize {
+        self.list.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.list.is_empty()
+    }
+}
+
 #[derive(Default)]
 pub struct FsState {
     /// Path -> what `read` serves: a manifest's resolution JSON, or nothing for a source file.
@@ -28,14 +65,15 @@ pub struct FsState {
     pub dirs: HashMap<String, u32>,
     /// `node_modules/<name>` -> the package's folder.
     pub links: HashMap<String, String>,
-    /// The paths asked about since recording started.
-    pub log: Option<Vec<String>>,
+    /// The paths asked about since recording started, as ids in `strs`.
+    pub log: Option<Vec<u32>>,
+    pub strs: Strs,
 }
 
 impl FsState {
     pub(crate) fn note(&mut self, p: &str) {
         if let Some(l) = &mut self.log {
-            l.push(p.to_owned());
+            l.push(self.strs.intern(p));
         }
     }
 

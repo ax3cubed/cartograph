@@ -5,7 +5,7 @@ import { expect, test } from "./fixtures";
 const note = (p: import("@playwright/test").Page) => p.locator("#lm-at-note");
 
 test("scrub: the knob steps one commit at a time and the map follows it", async ({ page, go }) => {
-  await go("/");
+  await go("/#lod=file");
   await expect(page.locator("svg.lm-svg")).toBeVisible();
   await expect(note(page)).toContainText("at commit");
   const latest = (await note(page).textContent())!.match(/at commit (\w+)/)![1];
@@ -22,7 +22,7 @@ test("scrub: the knob steps one commit at a time and the map follows it", async 
   await expect(note(page)).toContainText(`at commit ${two}`);
   // the date field follows the knob, and the layout holds still: a file keeps its place across commits
   await expect(page.getByRole("textbox", { name: "At" })).not.toHaveValue("");
-  const at = async () => page.locator("circle.lm-node", { has: page.locator("title", { hasText: /^shared-libs\/src\/money\/currency\.ts$/ }) }).evaluate((c) => `${c.getAttribute("cx")},${c.getAttribute("cy")}`);
+  const at = async () => page.locator('svg.lm-svg g.node[aria-label="file currency.ts"]').evaluate((c) => (c as SVGElement).style.transform);
   const before = await at();
   await page.keyboard.press("ArrowRight");
   await expect(note(page)).toContainText(`at commit ${one}`);
@@ -34,16 +34,17 @@ test("scrub: the knob steps one commit at a time and the map follows it", async 
 });
 
 test("compare: two dates as an overlay, side by side, and the table's difference filter", async ({ page, go }) => {
-  await go("/");
+  await go("/#lod=file");
   await expect(page.locator("svg.lm-svg")).toBeVisible();
   await page.getByRole("button", { name: "Compare" }).click();
   const b = page.getByRole("slider", { name: "Date B, to compare with" });
   await b.focus();
   for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowLeft");
   await expect(note(page)).toContainText("comparing");
-  await expect(page.getByRole("note", { name: "Compare legend" })).toContainText("Added");
-  await expect(page.locator("svg.lm-svg .lm-link.is-added").first()).toBeVisible();
-  const added = await page.locator("svg.lm-svg .lm-link.is-added").count();
+  await page.locator("details.map-legend > summary").click();
+  await expect(page.locator("details.map-legend")).toContainText("Added");
+  await expect(page.locator("svg.lm-svg .link.cmp-added").first()).toBeVisible();
+  const added = await page.locator("svg.lm-svg .link.cmp-added").count();
 
   await page.getByRole("button", { name: "Side by side" }).click();
   await expect(page.locator("svg.lm-svg")).toHaveCount(2);
@@ -80,8 +81,8 @@ test("search: results grouped by kind open the file on the map; no match offers 
 });
 
 test("inspector: a link's evidence and the layer whose answer the map shows", async ({ page, go }) => {
-  await go("/");
-  await page.locator("circle.lm-node", { has: page.locator("title", { hasText: /charge\.ts$/ }) }).click();
+  await go("/#lod=file");
+  await page.locator('svg.lm-svg g.node[aria-label="file charge.ts"] circle.ring').click();
   const panel = page.getByRole("complementary", { name: "Selected file" });
   await expect(panel.locator("dl")).toContainText("Uses");
   await panel.getByRole("button", { name: "Why this link: billing-service/src/payments/stripeAdapter.ts" }).click();
@@ -94,16 +95,16 @@ test("inspector: a link's evidence and the layer whose answer the map shows", as
   await panel.getByRole("button", { name: "Trace on the map" }).click();
   const chip = page.getByRole("button", { name: /^Tracing charge\.ts/ });
   await expect(chip).toBeVisible();
-  await expect(page.locator("svg.lm-svg circle.lm-node.is-faint").first()).toBeVisible();
+  await expect(page.locator("svg.lm-svg g.node.is-dim").first()).toBeVisible();
   await chip.click();
-  await expect(page.locator("svg.lm-svg circle.lm-node.is-faint")).toHaveCount(0);
+  await expect(page.locator("svg.lm-svg g.node.is-dim")).toHaveCount(0);
 });
 
 test.describe("history fixture", () => {
   test.use({ workspace: "history" });
   test("a moved file shows one lineage: created, then moved, with the commit to jump to", async ({ page, go }) => {
-    await go("/");
-    await page.locator("circle.lm-node", { has: page.locator("title", { hasText: /^src\/lib\/util\.ts$/ }) }).click();
+    await go("/#lod=file");
+    await page.locator('svg.lm-svg g.node[aria-label="file util.ts"] circle.ring').click();
     const panel = page.getByRole("complementary", { name: "Selected file" });
     await panel.locator("summary", { hasText: "Renames and rewrites" }).click();
     const hist = panel.getByRole("region", { name: "Renames and rewrites" });
@@ -116,7 +117,7 @@ test.describe("history fixture", () => {
 
 test("WebGL map: opens at service level, and the table lists that level", async ({ page, go }) => {
   await go("/#renderer=webgl");
-  await expect(page.getByText("Service level")).toBeVisible();
+  await expect(page.getByText("Service level", { exact: true })).toBeVisible();
   // Headless Firefox on CI's Linux runner has no WebGL 2: there the map must fall back to the table.
   const gl = await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2"));
   if (gl) await expect(page.locator(".lm-gl-stage canvas").first()).toBeAttached({ timeout: 30_000 });
@@ -139,11 +140,11 @@ test("impact: Previous and Next step the first-parent timeline", async ({ page, 
 });
 
 test("opening the same index twice places every file in the same place", async ({ page, go }) => {
-  const places = () => page.locator("svg.lm-svg circle.lm-node").evaluateAll((cs) => cs.map((c) => `${c.querySelector("title")?.textContent}@${c.getAttribute("cx")},${c.getAttribute("cy")}`).sort());
-  await go("/");
-  await expect(page.locator("svg.lm-svg circle.lm-node").first()).toBeVisible();
+  const places = () => page.locator("svg.lm-svg g.node").evaluateAll((cs) => cs.map((c) => `${c.getAttribute("data-id")}@${(c as SVGElement).style.transform}`).sort());
+  await go("/#lod=file");
+  await expect(page.locator("svg.lm-svg g.node").first()).toBeVisible();
   const first = await places();
   await page.reload();
-  await expect(page.locator("svg.lm-svg circle.lm-node").first()).toBeVisible();
+  await expect(page.locator("svg.lm-svg g.node").first()).toBeVisible();
   expect(await places()).toEqual(first);
 });

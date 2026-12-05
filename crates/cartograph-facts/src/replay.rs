@@ -8,10 +8,16 @@
 //! `[from, to)` opens when the count leaves zero and closes when it returns there. A link that
 //! closes and reopens within one step is left open.
 //!
-//! ponytail: paths and keys are strings, not interned integers (a key is one `Arc<str>` shared by
-//! every reference waiting on it), and resolutions aren't memoised across references. That is the
-//! ceiling: remotion's replay measured 37.4 s (docs/research/phase1-indexer.md), against IDX-06's
-//! memoised, interned design. Memoise per (directory, specifier, config generation) to fix it.
+//! Keys are interned: the log the resolver's file system writes, the reverse index and each
+//! reference's key list hold `u32` ids, and a resolution is memoised per (folder, importer
+//! extension, specifier) while none of the keys it read has changed (IDX-06). A tsconfig that tells
+//! two files of one folder apart other than by a literal file name turns the memo off for what it
+//! covers, and a file it names is resolved on its own. Each importer gets one cold resolver.
+//!
+//! ponytail: link endpoints are still `String` paths, and the resolver itself (oxc_resolver over
+//! `ReplayFs`) is the floor: about 26 us a resolution once warm, so remotion's replay is seconds,
+//! not the research prototype's 385 ms, whose resolver was a candidate-list lookup. Resolutions
+//! that survive the memo are the ones a changed tsconfig or manifest really re-asks.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
@@ -22,7 +28,7 @@ use oxc_resolver::{ResolveError, ResolveOptions, ResolverGeneric, TsconfigDiscov
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
-use crate::fs::{FsState, ReplayFs, to_abs, to_rel};
+use crate::fs::{FsState, ReplayFs, Strs, to_abs, to_rel};
 use crate::lang::{LangIndex, lang_key};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -70,13 +76,110 @@ pub struct Stats {
     pub resolutions: u64,
     /// The most references one step re-resolved.
     pub max_in_step: usize,
+    /// References settled from the memo instead of by a resolution.
+    pub memo_hits: u64,
+    /// Time spent inside [`Replay::apply`], in nanoseconds: the replay without its writes.
+    pub apply_ns: u64,
 }
 
 struct Ref {
     from: String,
     spec: String,
+    /// `from`'s folder and extension and `spec`, interned in `Replay::names`: the memo's key.
+    dir: u32,
+    ext: u32,
+    spec_id: u32,
     outcome: Outcome,
-    keys: Vec<Arc<str>>,
+    /// The ids in `FsState::strs` of the keys this reference waits on, sorted.
+    keys: Vec<u32>,
+}
+
+/// What a resolution answered, without its importer: shared by every file of a folder.
+#[derive(Clone)]
+enum MemoOutcome {
+    Import(String),
+    Package(String),
+    External,
+    Builtin,
+    Unresolved,
+}
+
+impl MemoOutcome {
+    fn of(o: &Outcome) -> Self {
+        match o {
+            Outcome::Link((LinkKind::Import, _, to)) => Self::Import(to.clone()),
+            Outcome::Link((LinkKind::Package, _, to)) => Self::Package(to.clone()),
+            Outcome::External => Self::External,
+            Outcome::Builtin => Self::Builtin,
+            Outcome::Unresolved => Self::Unresolved,
+        }
+    }
+
+    fn for_importer(&self, from: &str) -> Outcome {
+        match self {
+            Self::Import(to) => Outcome::Link((LinkKind::Import, from.to_owned(), to.clone())),
+            Self::Package(to) => Outcome::Link((LinkKind::Package, from.to_owned(), to.clone())),
+            Self::External => Outcome::External,
+            Self::Builtin => Outcome::Builtin,
+            Self::Unresolved => Outcome::Unresolved,
+        }
+    }
+}
+
+/// One resolution of (folder, specifier), good for every importer in the folder while none of its
+/// keys has changed since `stamp` (IDX-06: memoised per directory, specifier and config
+/// generation; a key changing is what moves the generation for the entries that read it).
+struct Memo {
+    stamp: u64,
+    /// False when a tsconfig it read selects files by `include`, `exclude`, `files` or
+    /// `references`: two files in one folder can then resolve differently, so it serves one file.
+    shareable: bool,
+    outcome: MemoOutcome,
+    keys: Arc<[u32]>,
+}
+
+/// How a served tsconfig selects the files it applies to, beyond what a folder and an extension
+/// decide (oxc_resolver gates on both, and the memo key carries both).
+#[derive(Default)]
+struct Selection {
+    /// A pattern that can tell two files of one folder and extension apart by something other than
+    /// a literal name.
+    opaque: bool,
+    /// File names written out in `files`, `include` or `exclude`: those files, and only those,
+    /// are treated differently.
+    named: Vec<String>,
+}
+
+fn selection(served: &str) -> Selection {
+    let mut sel = Selection::default();
+    let Ok(serde_json::Value::Object(o)) = serde_json::from_str::<serde_json::Value>(served) else {
+        return sel;
+    };
+    for key in ["files", "include", "exclude"] {
+        let Some(v) = o.get(key) else { continue };
+        let Some(list) = v.as_array() else {
+            sel.opaque = true;
+            continue;
+        };
+        for p in list {
+            let Some(p) = p.as_str() else {
+                sel.opaque = true;
+                continue;
+            };
+            let seg = p.rsplit('/').next().unwrap_or("");
+            if seg.contains(['*', '?', '{', '[', '!', '(']) {
+                let by_ext = seg
+                    .strip_prefix("*.")
+                    .is_some_and(|e| !e.is_empty() && e.chars().all(|c| c.is_ascii_alphanumeric()));
+                if seg != "*" && seg != "**" && !by_ext {
+                    sel.opaque = true;
+                }
+            } else if seg.contains('.') {
+                sel.named.push(seg.to_owned());
+            }
+        }
+    }
+    sel
 }
 
 /// One changed path and its new facts (`None`: gone).
@@ -109,8 +212,20 @@ pub struct Replay {
     refs: Vec<Option<Ref>>,
     free: Vec<usize>,
     by_file: FxHashMap<String, Vec<usize>>,
-    /// The reverse index: key -> references waiting on it.
-    waiting: FxHashMap<Arc<str>, FxHashSet<usize>>,
+    /// The reverse index: key id -> the ids of the references waiting on it. A key is waited on
+    /// by thousands of references, so the ids are `u32`, not `usize`.
+    waiting: FxHashMap<u32, FxHashSet<u32>>,
+    /// Folders and specifiers, interned for the memo.
+    names: Strs,
+    memo: FxHashMap<(u32, u32, u32), Memo>,
+    /// The step (`tick`) at which each key id last changed.
+    key_ver: Vec<u64>,
+    tick: u64,
+    /// Tsconfigs with an opaque file selection (see [`Selection`]).
+    scoped: FxHashSet<String>,
+    /// Tsconfig -> the file names it singles out, and how many tsconfigs single out each name.
+    named_by: FxHashMap<String, Vec<String>>,
+    named: FxHashMap<String, u32>,
     /// Package name -> the package.json paths declaring it.
     pkgs: FxHashMap<String, BTreeSet<String>>,
     /// Go, Python and PHP manifests (IDX-23).
@@ -156,6 +271,13 @@ impl Replay {
             free: Vec::new(),
             by_file: FxHashMap::default(),
             waiting: FxHashMap::default(),
+            names: Strs::default(),
+            memo: FxHashMap::default(),
+            key_ver: Vec::new(),
+            tick: 0,
+            scoped: FxHashSet::default(),
+            named_by: FxHashMap::default(),
+            named: FxHashMap::default(),
             pkgs: FxHashMap::default(),
             langs: LangIndex::default(),
             counts: FxHashMap::default(),
@@ -209,6 +331,7 @@ impl Replay {
     }
 
     pub fn apply(&mut self, changes: &[Change], seq: u64) {
+        let started = std::time::Instant::now();
         self.stats.steps += 1;
         let pending = self.stage(changes);
         if pending.len() > 100_000 {
@@ -220,6 +343,9 @@ impl Replay {
         }
         self.stats.max_in_step = self.stats.max_in_step.max(pending.len());
         // One cold start per importer: its references share the tsconfig and package.json reads.
+        // ponytail: not per folder. A batch's references each take every key the batch has read,
+        // so a folder-wide batch tied every memo entry to the whole folder and made each later hit
+        // O(folder). Per-folder batching needs per-reference read logs from a shared cache first.
         let batches: Vec<Vec<usize>> = pending
             .chunk_by(|a, b| {
                 self.refs[*a].as_ref().map(|r| &r.from) == self.refs[*b].as_ref().map(|r| &r.from)
@@ -230,6 +356,7 @@ impl Replay {
             self.resolve_batch(&batch);
         }
         self.settle_step(seq);
+        self.stats.apply_ns += u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
     }
 
     /// Takes `changes` into the tree, the file system and the references, and returns the live
@@ -248,6 +375,7 @@ impl Replay {
     fn stage_unordered(&mut self, changes: &[Change]) -> Vec<usize> {
         let mut dirty: Vec<String> = Vec::new();
         let mut pending: Vec<usize> = Vec::new();
+        self.tick += 1;
         for (path, new) in changes {
             let old = self.tree.get(path).cloned();
             if match (&old, new) {
@@ -287,6 +415,28 @@ impl Replay {
                     self.langs
                         .update(path, kind, new.as_deref().map(BlobFacts::facts));
                 }
+                if manifest && !package && kind.starts_with("manifest-js") {
+                    let sel = served.as_deref().map(selection).unwrap_or_default();
+                    if sel.opaque {
+                        self.scoped.insert(path.clone());
+                    } else {
+                        self.scoped.remove(path);
+                    }
+                    for n in self.named_by.remove(path).unwrap_or_default() {
+                        if let Some(c) = self.named.get_mut(&n) {
+                            *c -= 1;
+                            if *c == 0 {
+                                self.named.remove(&n);
+                            }
+                        }
+                    }
+                    if !sel.named.is_empty() {
+                        for n in &sel.named {
+                            *self.named.entry(n.clone()).or_default() += 1;
+                        }
+                        self.named_by.insert(path.clone(), sel.named);
+                    }
+                }
                 if new.is_some() {
                     st.files.insert(path.clone(), served);
                 } else {
@@ -320,9 +470,18 @@ impl Replay {
             }
         }
         if self.reverse {
-            for k in &dirty {
-                if let Some(w) = self.waiting.get(k.as_str()) {
-                    pending.extend(w);
+            // A key nothing has logged has no id, no waiter and no memo entry to move.
+            if !self.restoring {
+                let st = self.fs.lock().expect("not poisoned");
+                for k in &dirty {
+                    let Some(id) = st.strs.get(k) else { continue };
+                    if self.key_ver.len() <= id as usize {
+                        self.key_ver.resize(st.strs.len(), 0);
+                    }
+                    self.key_ver[id as usize] = self.tick;
+                    if let Some(w) = self.waiting.get(&id) {
+                        pending.extend(w.iter().map(|r| *r as usize));
+                    }
                 }
             }
         } else if !dirty.is_empty() {
@@ -406,6 +565,7 @@ impl Replay {
             self.reverse,
             "the ablation keeps no reverse index to snapshot"
         );
+        let st = self.fs.lock().expect("not poisoned");
         let mut strings = Interner::default();
         let mut position = vec![u32::MAX; self.refs.len()];
         let mut refs = Vec::new();
@@ -429,7 +589,12 @@ impl Replay {
         let waiting = self
             .waiting
             .iter()
-            .map(|(k, ids)| (strings.id(k), ids.iter().map(|i| position[*i]).collect()))
+            .map(|(k, ids)| {
+                (
+                    strings.id(st.strs.name(*k)),
+                    ids.iter().map(|i| position[*i as usize]).collect(),
+                )
+            })
             .collect();
         postcard::to_stdvec(&Snapshot {
             strings: strings.list,
@@ -452,10 +617,10 @@ impl Replay {
         // reference's keys are built from the snapshot alone, on two threads, while this one
         // stages the tree. Ids only name references: what a step resolves, and in what order,
         // comes from (importer, specifier).
-        let keys: Vec<Arc<str>> = snap
+        let keys: Vec<&str> = snap
             .waiting
             .iter()
-            .map(|(k, _)| s(*k).map(Arc::from))
+            .map(|(k, _)| s(*k))
             .collect::<Option<_>>()?;
         if snap
             .waiting
@@ -466,26 +631,35 @@ impl Replay {
             return None;
         }
         std::thread::scope(|scope| {
-            let waiting = scope.spawn(|| {
-                let mut w: FxHashMap<Arc<str>, FxHashSet<usize>> =
-                    FxHashMap::with_capacity_and_hasher(keys.len(), Default::default());
-                for (key, (_, ps)) in keys.iter().zip(&snap.waiting) {
-                    w.insert(Arc::clone(key), ps.iter().map(|p| *p as usize).collect());
-                }
-                w
-            });
-            let per_ref = scope.spawn(|| {
-                let mut count = vec![0usize; n];
-                for p in snap.waiting.iter().flat_map(|(_, ps)| ps) {
-                    count[*p as usize] += 1;
-                }
-                let mut v: Vec<Vec<Arc<str>>> = count.into_iter().map(Vec::with_capacity).collect();
-                for (key, (_, ps)) in keys.iter().zip(&snap.waiting) {
-                    for p in ps {
-                        v[*p as usize].push(Arc::clone(key));
+            // The keys get their ids here, off the staging thread; the same ids name them in the
+            // reverse index and in each reference's list.
+            let keyed = scope.spawn(|| {
+                let mut strs = Strs::default();
+                let ids: Vec<u32> = keys.iter().map(|k| strs.intern(k)).collect();
+                std::thread::scope(|inner| {
+                    let waiting = inner.spawn(|| {
+                        let mut w: FxHashMap<u32, FxHashSet<u32>> =
+                            FxHashMap::with_capacity_and_hasher(ids.len(), Default::default());
+                        for (key, (_, ps)) in ids.iter().zip(&snap.waiting) {
+                            w.insert(*key, ps.iter().copied().collect());
+                        }
+                        w
+                    });
+                    let mut count = vec![0usize; n];
+                    for p in snap.waiting.iter().flat_map(|(_, ps)| ps) {
+                        count[*p as usize] += 1;
                     }
-                }
-                v
+                    let mut v: Vec<Vec<u32>> = count.into_iter().map(Vec::with_capacity).collect();
+                    for (key, (_, ps)) in ids.iter().zip(&snap.waiting) {
+                        for p in ps {
+                            v[*p as usize].push(*key);
+                        }
+                    }
+                    for keys in &mut v {
+                        keys.sort_unstable();
+                    }
+                    (strs, waiting.join().expect("no panic"), v)
+                })
             });
             let saved = scope.spawn(|| {
                 let mut saved: FxHashMap<(&str, &str), usize> =
@@ -504,9 +678,9 @@ impl Replay {
                 .join()
                 .expect("no panic")
                 .and_then(|saved| replay.restore_refs(pending, &saved, &snap));
-            let waiting = waiting.join().expect("no panic");
-            let per_ref = per_ref.join().expect("no panic");
+            let (strs, waiting, per_ref) = keyed.join().expect("no panic");
             restored?;
+            replay.fs.lock().expect("not poisoned").strs = strs;
             replay.waiting = waiting;
             for (r, keys) in replay.refs.iter_mut().zip(per_ref) {
                 r.as_mut()?.keys = keys;
@@ -601,6 +775,13 @@ impl Replay {
         let r = Ref {
             from: from.to_owned(),
             spec: spec.to_owned(),
+            dir: self
+                .names
+                .intern(from.rsplit_once('/').map_or("", |(d, _)| d)),
+            ext: self
+                .names
+                .intern(from.rsplit_once('.').map_or("", |(_, e)| e)),
+            spec_id: self.names.intern(spec),
             outcome: Outcome::Unresolved,
             keys: Vec::new(),
         };
@@ -637,10 +818,10 @@ impl Replay {
         self.free.push(id);
     }
 
-    fn unwait(&mut self, id: usize, keys: &[Arc<str>]) {
+    fn unwait(&mut self, id: usize, keys: &[u32]) {
         for k in keys {
             if let Some(w) = self.waiting.get_mut(k) {
-                w.remove(&id);
+                w.remove(&(id as u32));
                 if w.is_empty() {
                     self.waiting.remove(k);
                 }
@@ -652,14 +833,43 @@ impl Replay {
     /// every path the batch read; a reference's keys are everything logged up to and including its
     /// own resolution, since it may have used what an earlier one in the batch loaded into the cache.
     /// That is a superset of what it depends on, which keeps the replay exact.
+    ///
+    /// A TypeScript reference whose (folder, specifier) was resolved already, and whose keys have
+    /// not changed since, takes that answer and keys: the memo (IDX-06).
     fn resolve_batch(&mut self, ids: &[usize]) {
-        self.resolver.clear_cache();
-        self.fs.lock().expect("not poisoned").log = Some(Vec::new());
-        let mut seen: Vec<String> = Vec::new();
+        let mut started = false;
+        let mut seen: Vec<u32> = Vec::new();
+        let mut seen_set: FxHashSet<u32> = FxHashSet::default();
         for &id in ids {
             let r = self.refs[id].as_ref().expect("live");
             let kind = extractor_for(&r.from).map_or("", |(_, k)| k);
-            let lang = (!kind.starts_with("ts-imports")).then(|| {
+            let ts = kind.starts_with("ts-imports");
+            let memo_key = (r.dir, r.ext, r.spec_id);
+            // A file a tsconfig names is not like the rest of its folder.
+            let named = ts
+                && self
+                    .named
+                    .contains_key(r.from.rsplit('/').next().unwrap_or(&r.from));
+            if ts
+                && !named
+                && self.reverse
+                && let Some(m) = self.memo.get(&memo_key)
+                && m.shareable
+                && m.keys
+                    .iter()
+                    .all(|k| self.key_ver.get(*k as usize).is_none_or(|v| *v <= m.stamp))
+            {
+                let (outcome, keys) = (m.outcome.for_importer(&r.from), Arc::clone(&m.keys));
+                self.stats.memo_hits += 1;
+                self.settle(id, outcome, &keys);
+                continue;
+            }
+            if !started {
+                started = true;
+                self.resolver.clear_cache();
+                self.fs.lock().expect("not poisoned").log = Some(Vec::new());
+            }
+            let lang = (!ts).then(|| {
                 let mut st = self.fs.lock().expect("not poisoned");
                 self.langs.resolve(kind, &mut st, &r.from, &r.spec)
             });
@@ -668,41 +878,54 @@ impl Replay {
                 None => Some(self.resolver.resolve_file(to_abs(&r.from), &r.spec)),
             };
             let mut st = self.fs.lock().expect("not poisoned");
-            seen.append(st.log.as_mut().expect("recording"));
-            drop(st);
-            seen.sort_unstable();
-            seen.dedup();
+            for k in st.log.as_mut().expect("recording").drain(..) {
+                if seen_set.insert(k) {
+                    seen.push(k);
+                }
+            }
             let mut keys = seen.clone();
-            let r = self.refs[id].as_ref().expect("live");
             let outcome = match (lang, res) {
                 (Some(o), _) => o,
-                (None, Some(res)) => outcome(&r.from, &r.spec, res, &self.pkgs, &mut keys),
+                (None, Some(res)) => {
+                    let (o, extra) = outcome(&r.from, &r.spec, res, &self.pkgs);
+                    if let Some(k) = extra {
+                        keys.push(st.strs.intern(&k));
+                    }
+                    o
+                }
                 (None, None) => Outcome::Unresolved,
             };
             keys.sort_unstable();
             keys.dedup();
-            self.settle(id, outcome, keys);
+            if ts && !named && self.reverse {
+                let shareable = !keys.iter().any(|k| self.scoped.contains(st.strs.name(*k)));
+                self.memo.insert(
+                    memo_key,
+                    Memo {
+                        stamp: self.tick,
+                        shareable,
+                        outcome: MemoOutcome::of(&outcome),
+                        keys: Arc::from(keys.as_slice()),
+                    },
+                );
+            }
+            drop(st);
+            self.stats.resolutions += 1;
+            self.settle(id, outcome, &keys);
         }
-        self.fs.lock().expect("not poisoned").log = None;
+        if started {
+            self.fs.lock().expect("not poisoned").log = None;
+        }
     }
 
-    fn settle(&mut self, id: usize, outcome: Outcome, keys: Vec<String>) {
+    fn settle(&mut self, id: usize, outcome: Outcome, keys: &[u32]) {
         let mut r = self.refs[id].take().expect("live");
-        self.stats.resolutions += 1;
-        if self.reverse {
+        if self.reverse && r.keys != keys {
             self.unwait(id, &r.keys);
-            r.keys = keys
-                .into_iter()
-                .map(|k| match self.waiting.get_key_value(k.as_str()) {
-                    Some((shared, _)) => Arc::clone(shared),
-                    None => Arc::from(k),
-                })
-                .collect();
+            r.keys = keys.to_vec();
             for k in &r.keys {
-                self.waiting.entry(Arc::clone(k)).or_default().insert(id);
+                self.waiting.entry(*k).or_default().insert(id as u32);
             }
-        } else {
-            r.keys = keys.into_iter().map(Arc::from).collect();
         }
         if outcome != r.outcome {
             self.touch_ref(&r.from, &r.spec, r.outcome == Outcome::Unresolved);
@@ -824,23 +1047,26 @@ fn outcome(
     spec: &str,
     res: Result<oxc_resolver::Resolution, ResolveError>,
     pkgs: &FxHashMap<String, BTreeSet<String>>,
-    keys: &mut Vec<String>,
-) -> Outcome {
+) -> (Outcome, Option<String>) {
     match res {
-        Ok(r) => match to_rel(r.path()) {
-            Some(t) => Outcome::Link((LinkKind::Import, from.to_owned(), t)),
-            None => Outcome::Unresolved,
-        },
-        Err(ResolveError::Builtin { .. } | ResolveError::Ignored(_)) => Outcome::Builtin,
+        Ok(r) => (
+            match to_rel(r.path()) {
+                Some(t) => Outcome::Link((LinkKind::Import, from.to_owned(), t)),
+                None => Outcome::Unresolved,
+            },
+            None,
+        ),
+        Err(ResolveError::Builtin { .. } | ResolveError::Ignored(_)) => (Outcome::Builtin, None),
         Err(_) => match bare_name(spec) {
-            Some(name) => {
-                keys.push(format!("node_modules/{name}"));
+            // The key it also waits on: the package's link in node_modules.
+            Some(name) => (
                 match pkgs.get(name).and_then(|s| s.first()) {
                     Some(p) => Outcome::Link((LinkKind::Package, from.to_owned(), p.clone())),
                     None => Outcome::External,
-                }
-            }
-            None => Outcome::Unresolved,
+                },
+                Some(format!("node_modules/{name}")),
+            ),
+            None => (Outcome::Unresolved, None),
         },
     }
 }
@@ -892,7 +1118,7 @@ pub fn from_scratch(tree: &HashMap<String, Arc<BlobFacts>>) -> BTreeSet<Link> {
         for spec in specs(f.facts()) {
             let o = if kind.starts_with("ts-imports") {
                 let res = resolver.resolve_file(to_abs(path), spec);
-                outcome(path, spec, res, &pkgs, &mut scratch)
+                outcome(path, spec, res, &pkgs).0
             } else {
                 langs.resolve(kind, &mut fs.lock().expect("not poisoned"), path, spec)
             };

@@ -5,7 +5,7 @@ use super::super::runs::{Run, start};
 use super::*;
 use crate::ai::client::fake::Fake;
 use crate::ai::client::{ModelClient, ModelEvent};
-use cartograph_api::types::RunRequest;
+use cartograph_api::types::{RemovedSentence, RunRequest};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
@@ -262,8 +262,27 @@ fn a_dropped_row_is_marked_and_a_forgotten_thread_takes_its_context() {
     };
     let cited: HashSet<&str> = ["e1"].into();
     history::begin(&app.data_dir, WS, "th", "t1", "q", None).unwrap();
-    save(&app.data_dir, WS, "t1", Some(&cap), &table, &[], &cited, 1).unwrap();
+    let removed = [RemovedSentence {
+        text: "It also calls nothing.".into(),
+        why: "no citation stands".into(),
+    }];
+    save(
+        &app.data_dir,
+        WS,
+        "t1",
+        Some(&cap),
+        &table,
+        &[],
+        &cited,
+        1,
+        &removed,
+    )
+    .unwrap();
     let c = load(&app.data_dir, WS, "t1").unwrap().unwrap();
+    assert_eq!(
+        c.removed, removed,
+        "the removed sentences are kept for debugging"
+    );
     let out: Vec<_> = c.handles.iter().map(|h| h.outcome).collect();
     assert_eq!(
         out,
@@ -276,7 +295,7 @@ fn a_dropped_row_is_marked_and_a_forgotten_thread_takes_its_context() {
     assert!(load(&app.data_dir, WS, "other").unwrap().is_none());
     assert!(history::delete(&app.data_dir, WS, "th").unwrap());
     assert!(load(&app.data_dir, WS, "t1").unwrap().is_none());
-    save(&app.data_dir, WS, "t2", None, &[], &[], &cited, 0).unwrap();
+    save(&app.data_dir, WS, "t2", None, &[], &[], &cited, 0, &[]).unwrap();
     history::forget(&app.data_dir, WS).unwrap();
     assert!(load(&app.data_dir, WS, "t2").unwrap().is_none());
 }
@@ -328,6 +347,7 @@ fn a_400_kb_context_round_trips_small() {
         &[],
         &HashSet::new(),
         0,
+        &[],
     )
     .unwrap();
     let c = load(&app.data_dir, WS, "big").unwrap().unwrap();

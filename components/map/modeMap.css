@@ -1,0 +1,37 @@
+/* The SVG map (ModeMap.tsx): what the old .graph rules in globals.css don't cover. Tokens from globals.css. */
+.mm { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; }
+.mm > .graph { height: 100%; }
+/* the layouts' morph is a tween in ModeMap, so a CSS transition on a node's position would only lag behind it */
+.graph.mm-graph:not(.focus) .node { transition: opacity 0.4s; }
+.graph.mm-graph .tree-edges path { transition: opacity 0.3s; }
+.graph.mm-graph .node.is-sel .dot, .graph.mm-graph .node.is-sel .ring { stroke: var(--text); stroke-width: 2.5; }
+.graph.mm-graph .node.is-removed { opacity: 0.45; }
+.graph.mm-graph .node.is-removed .dot, .graph.mm-graph .node.is-removed .ring { stroke: var(--down); stroke-dasharray: 3 3; }
+.graph.mm-graph .link.is-bundle { stroke-opacity: 0.55; }
+.graph.mm-graph .link.is-cross { stroke-opacity: 0.5; }
+.graph.mm-graph .link.cmp-changed { stroke: var(--warn); }
+.map-dom { fill: color-mix(in oklab, var(--c), black var(--hue-dim)); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; pointer-events: none; opacity: 0.9; paint-order: stroke; stroke: var(--canvas); stroke-width: 3px; vector-effect: non-scaling-stroke; }
+.map-agg-n { fill: var(--muted); font-weight: 600; pointer-events: none; paint-order: stroke; stroke: var(--canvas); stroke-width: 3px; vector-effect: non-scaling-stroke; }
+.mm-zoom { flex-direction: row; align-items: center; gap: 8px; }
+.mm-zoom-info { font-size: 0.75rem; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 99px; padding: 6px 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mm-card {
+  position: absolute; z-index: 8; width: 200px; pointer-events: none; display: flex; flex-direction: column; gap: 3px;
+  padding: 10px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line2); box-shadow: var(--shadow-3);
+  font-size: 0.75rem; color: var(--muted);
+}
+.mm-card b { color: var(--text); font-size: 0.8125rem; font-weight: 600; overflow-wrap: anywhere; }
+.mm-card i { font-style: normal; color: var(--accent); font-weight: 600; }
+@media (max-width: 900px) { .mm-zoom-info { display: none; } }
+/* a link is pressed at its middle (a 32 px dot) or along its stroke; the group takes the focus */
+.graph.mm-graph .link-hit-g { outline: none; cursor: pointer; }
+.link-hit-path { fill: none; stroke: transparent; stroke-width: 12px; pointer-events: stroke; }
+.link-hit-dot { fill: transparent; pointer-events: all; }
+.link-hit-g:focus-visible + .link, .link-hit-g:hover + .link { stroke: var(--accent); stroke-opacity: 1; }
+/* the focus ring is the element's own outline (the node's old ring was drawn on a child) */
+.graph.mm-graph .node:focus-visible, .graph.mm-graph .leaf:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.graph.mm-graph .node:focus-visible .hit, .graph.mm-graph .leaf:focus-visible .hit { stroke: none; }
+.graph.mm-graph .map-aggbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.node-agg { transition: opacity 0.4s; }
+.node-agg .map-aggbtn { cursor: pointer; }
+.map-agg-hit { fill: transparent; stroke: none; pointer-events: all; }
+.map-aggbtn .map-agg-n { pointer-events: all; cursor: pointer; }

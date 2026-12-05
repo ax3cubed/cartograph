@@ -168,6 +168,8 @@ export type ErrorCode =
   | "too_large"
   | "too_many_requests"
   | "index_unavailable"
+  | "index_damaged"
+  | "index_too_new"
   | "timeout"
   | "internal";
 /**
@@ -2550,7 +2552,6 @@ export interface RuleViolation {
 export interface Sentence {
   cites: string[];
   p: number;
-  supported: boolean;
   text: string;
 }
 /**
@@ -2833,6 +2834,11 @@ export interface TurnContext {
   left_out: number;
   messages: ContextMessage[];
   /**
+   * The sentences the checker removed from the answer, with why. Empty on a turn stored before
+   * removal existed.
+   */
+  removed?: RemovedSentence[];
+  /**
    * The handles the packer ranked from.
    */
   seeds: string[];
@@ -2896,6 +2902,20 @@ export interface ContextHandle {
 export interface ContextMessage {
   content: string;
   role: string;
+}
+/**
+ * A sentence the citation checker took out of an answer (AI-12). The answer carries none of
+ * these; the retrieval inspector keeps them so a removal can be debugged.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "RemovedSentence".
+ */
+export interface RemovedSentence {
+  text: string;
+  /**
+   * The rule it failed, in words.
+   */
+  why: string;
 }
 /**
  * This interface was referenced by `CartographApi`'s JSON-Schema

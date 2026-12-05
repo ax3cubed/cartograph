@@ -256,7 +256,13 @@ fn turn_of(c: &Connection, r: &rusqlite::Row<'_>) -> rusqlite::Result<AskTurn> {
     let list = |col: &str| -> rusqlite::Result<Value> {
         Ok(serde_json::from_str(&r.get::<_, String>(col)?).unwrap_or(Value::Null))
     };
-    let answer: Vec<Sentence> = serde_json::from_value(list("answer")?).unwrap_or_default();
+    // A turn stored before unsupported sentences were removed marks them `"supported": false`;
+    // they are not part of the answer now.
+    let mut stored = list("answer")?;
+    if let Some(all) = stored.as_array_mut() {
+        all.retain(|s| s["supported"] != false);
+    }
+    let answer: Vec<Sentence> = serde_json::from_value(stored).unwrap_or_default();
     let handles: Vec<Handle> = serde_json::from_value(list("handles")?).unwrap_or_default();
     let mut citations: Vec<Citation> = Vec::new();
     for s in &answer {

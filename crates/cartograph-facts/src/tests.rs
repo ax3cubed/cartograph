@@ -476,3 +476,35 @@ proptest! {
         prop_assert_eq!(after(&restored), after(&first));
     }
 }
+
+/// The memo shares one answer across a folder, but not with a file the tsconfig singles out, nor
+/// across extensions (oxc_resolver doesn't apply a tsconfig to a .js file unless allowJs is on).
+#[test]
+fn memo_is_not_shared_with_files_a_tsconfig_selects() {
+    let mut r = Replay::default();
+    r.apply(
+        &[
+            put(
+                "tsconfig.json",
+                r#"{"compilerOptions":{"baseUrl":".","paths":{"@/*":["src/*"]}},"exclude":["app/b.ts","dist"]}"#,
+            ),
+            put("src/util.ts", ""),
+            put("app/a.ts", "import '@/util';"),
+        ],
+        0,
+    );
+    r.apply(
+        &[
+            put("app/b.ts", "import '@/util';"),
+            put("app/c.ts", "import '@/util';"),
+            put("app/d.js", "import '@/util';"),
+        ],
+        1,
+    );
+    let links = r.links();
+    assert_eq!(links, from_scratch(r.tree()));
+    assert!(links.contains(&imp("app/a.ts", "src/util.ts")));
+    assert!(links.contains(&imp("app/c.ts", "src/util.ts")));
+    assert!(!links.iter().any(|l| l.1 == "app/b.ts" || l.1 == "app/d.js"));
+    assert!(r.stats.memo_hits >= 1, "c.ts takes a.ts's answer");
+}

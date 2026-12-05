@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - `docs/research/bench.mjs`: experiments on the indexing method for one repository or a folder of repositories. It measures the full-history replay, times the baselines, and checks the result against a from-scratch index of sampled commits.
 - `site/get-started.html`, a get-started page, and `site/cli.html`, the command reference, written by `cargo xtask docs` from the program's `--help` text. CI fails if the reference differs, if a command shown on the get-started page prints something else, or if a site link is broken (`scripts/check-site.mjs`).
 - `site/research.html`: the research note as a page, with the model, ten measured results, prior work and limits.
+- The map is back on live data (FE-06, FE-08): three layouts (Network, Adaptive, Ontology) from a tab control or keys 1, 2 and 3, with an animated morph between them (none under reduced motion); a focus view on one node (`#focus=`, Enter on a node, Esc to go back); a left rail of domains and services with pins; the KPI panel and the mounted sidebar; hover cards; drag and pan; clickable links that open the link inspector; a node and link context menu; and the table one key away (V).
+- Small workspaces show their services and modules instead of one blob. Services group into domain bundles, "+N" aggregates expand in place, and one colour module (`components/map/domains.ts`) serves the map, the rail and the legend. Checks cover the colours, the model, the bundling and the layouts.
+- Real opening, empty, no-match and failed states for the map. A failed index says whether it is damaged, written by a newer version, or unreachable, and offers the matching next step. The server now answers `index_damaged` and `index_too_new` (both 503) in place of one `index_unavailable`, and the app switches on the code, not on the message.
 
 ### Changed
 
@@ -19,6 +22,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - The app's types live in `lib/model.ts`; components no longer import types from `lib/workspace.ts` or `lib/demo/*` (FE-02).
 - `docs/research/README.md` rewritten around the new measurements. The earlier claim that the speed comes from content addressing is corrected: it comes from processing only what each commit changed.
 - The landing page's research figures now come from the new experiments.
+- The WebGL map (above 2,000 drawn elements) has all three layouts. Network is the index's own plane; Adaptive and Ontology are laid out in it, at the level the board shows for big repositories: services and modules. Ontology fits the rings to the camera box; Adaptive relaxes services and modules with a force simulation held inside the box, and files follow their module. The graph morphs between layouts (no animation under reduced motion, or past 3,000 nodes). Service level shows domain names and bundles; each module has a "+N" button that opens its files in place. Adaptive is simulated once, on first use, from the workspace now; a very large workspace simulates at most 1,200 modules and the rest ride with their service.
+- A Group by control (Domain or None) and a Last 30 days switch on the map bar, on both maps. The switch lights links added in the 30 days up to the date shown (not in compare). Links for the layout: `mode=network|adaptive|ontology` is an optional key in share links; links written before it still open.
+- "Mark link as wrong" in the link menu opens the correction dialog directly when the line holds one link.
+- Not restored from the earlier map: the stored-plane positions in the SVG Network layout. The keyboard walk through links is now arrow keys across nodes and links. The removed-link half of the 30-day highlight is not drawn: a link removed before the date is not in the slice. A "+N" bundle opened on the WebGL map shows its files and their lines, but a line to a node outside the opened files draws to that node's module.
 
 ### Removed
 

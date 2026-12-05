@@ -77,8 +77,15 @@ export default function Sidebar({ details, ask, askUnread = false }: { details: 
   }, []);
   const focusAsk = useCallback(() => {
     open("ask");
-    // wait for the pane to unhide before focusing
-    requestAnimationFrame(() => requestAnimationFrame(() => askInput(root.current)?.focus()));
+    // wait for the pane to unhide before focusing: a busy map can render the tab switch a few frames late, so
+    // try each frame until the composer has the focus (a second at most)
+    let tries = 0;
+    const tryFocus = () => {
+      const el = askInput(root.current);
+      el?.focus();
+      if (document.activeElement !== el && ++tries < 60) requestAnimationFrame(tryFocus);
+    };
+    requestAnimationFrame(() => requestAnimationFrame(tryFocus));
   }, [open]);
 
   // through the window event, so the map hears it too (it clears the unread dot)

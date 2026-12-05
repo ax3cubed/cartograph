@@ -17,8 +17,8 @@ test.describe("the ? list and the search key work on every route", () => {
       await expect(page.locator("header.sh-top")).toBeVisible();
       await page.keyboard.press("Shift+?");
       await expect(help(page)).toBeVisible();
-      // all 16 rows, grouped, from the live keymap
-      await expect(help(page).locator("li[data-shortcut]")).toHaveCount(16);
+      // all 17 rows, grouped, from the live keymap
+      await expect(help(page).locator("li[data-shortcut]")).toHaveCount(17);
       await page.keyboard.press("Escape");
       await expect(help(page)).toBeHidden();
       await page.keyboard.press("Control+k");
@@ -39,9 +39,9 @@ test("Open commit impact (I) goes to /impact from the map and from another view"
   await expect.poll(() => path(page)).toMatch(/^\/impact/);
 });
 
-test("map keys: Ask /, view 1 and 2, zoom + and -, Now T", async ({ page, go }) => {
+test("map keys: Ask /, modes 1 2 3, table V, zoom + and -, Now T", async ({ page, go }) => {
   await go("/");
-  const map = page.getByRole("application", { name: /Map of \d+ files/ });
+  const map = page.getByRole("group", { name: /map, \w+ visible/ });
   await expect(map).toBeVisible();
 
   // + and - move the camera (the viewBox gets smaller, then larger)
@@ -53,11 +53,18 @@ test("map keys: Ask /, view 1 and 2, zoom + and -, Now T", async ({ page, go }) 
   await page.keyboard.press("-");
   await expect.poll(width).toBeGreaterThan(w0 * 1.1);
 
-  // 2 shows the table, 1 the map
-  const group = page.getByRole("group", { name: "Show as" });
+  // 1, 2 and 3 are the Network, Adaptive and Ontology modes; V swaps the map for the table and back
+  const modes = page.getByRole("tablist", { name: "Map mode" });
   await page.keyboard.press("2");
-  await expect(group.getByRole("button", { name: "Table" })).toHaveAttribute("aria-pressed", "true");
+  await expect(modes.getByRole("tab", { name: "Adaptive" })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("3");
+  await expect(modes.getByRole("tab", { name: "Ontology" })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("1");
+  await expect(modes.getByRole("tab", { name: "Network" })).toHaveAttribute("aria-selected", "true");
+  const group = page.getByRole("group", { name: "Show as" });
+  await page.keyboard.press("v");
+  await expect(group.getByRole("button", { name: "Table" })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("v");
   await expect(group.getByRole("button", { name: "Map" })).toHaveAttribute("aria-pressed", "true");
 
   // T jumps to now: the date field empties
@@ -73,23 +80,20 @@ test("map keys: Ask /, view 1 and 2, zoom + and -, Now T", async ({ page, go }) 
   await expect(page.locator("#ask-input")).toBeFocused();
 });
 
-test("map walk: arrows move, Enter opens a folder, L steps through links, Esc goes back up", async ({ page, go }) => {
+test("map walk: arrows move between nodes, Enter opens the focus view, Esc comes back", async ({ page, go }) => {
   await go("/");
-  const map = page.getByRole("application", { name: /Map of \d+ files/ });
+  const map = page.getByRole("group", { name: /map, \w+ visible/ });
   await expect(map).toBeVisible();
   const said = page.locator(".sh-sr[aria-live=polite]").last();
-  await map.focus();
+  await map.locator("g.node[tabindex='0']").focus();
   await expect(said).not.toBeEmpty();
-  const atFolder = await said.textContent();
+  const atNode = await said.textContent();
   await page.keyboard.press("ArrowRight");
-  await expect.poll(() => said.textContent()).not.toBe(atFolder);
+  await expect.poll(() => said.textContent()).not.toBe(atNode);
   await page.keyboard.press("Enter");
-  await expect(said).toHaveText(/^file /);
-  const file = await said.textContent();
-  await page.keyboard.press("l");
-  await expect(said).toHaveText(/linked \d+ of \d+|no linked files shown/);
+  await expect(page.getByRole("button", { name: /^Back to the map/ })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect.poll(() => said.textContent()).not.toBe(file);
+  await expect(page.getByRole("button", { name: /^Back to the map/ })).toHaveCount(0);
 });
 
 test("Ask keys: ⌘. stops an answer's run without error and ⌘I opens the retrieval inspector", async ({ page, go }) => {
@@ -148,9 +152,9 @@ test("rebinding in Settings changes the key everywhere, at once, and the ? list 
   await expect(page.getByRole("status").filter({ hasText: "Open commit impact is now X" })).toBeVisible();
   // without a reload: back to the map by its link, then the new key works and the old one does not
   await page.getByRole("link", { name: "Back to the map", exact: true }).click();
-  await expect(page.getByRole("application", { name: /Map of \d+ files/ })).toBeVisible();
+  await expect(page.getByRole("group", { name: /map, \w+ visible/ })).toBeVisible();
   await page.keyboard.press("i");
-  await expect(page.getByRole("application", { name: /Map of/ })).toBeVisible();
+  await expect(page.getByRole("group", { name: /map, \w+ visible/ })).toBeVisible();
   expect(path(page)).toBe("/");
   await page.keyboard.press("Shift+?");
   await expect(help(page).locator("li[data-shortcut=impact] kbd")).toHaveText("X");

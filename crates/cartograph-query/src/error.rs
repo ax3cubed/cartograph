@@ -30,6 +30,12 @@ pub enum QueryError {
     Timeout,
     #[error("the index can't be read")]
     Unavailable { why: String, action: String },
+    /// The index file is not an index or is damaged: it needs a rebuild.
+    #[error("the index can't be read")]
+    IndexDamaged { why: String, action: String },
+    /// A newer Cartograph wrote the index: this one has to be upgraded to read it.
+    #[error("the index can't be read")]
+    IndexTooNew { why: String, action: String },
     #[error("the query failed")]
     Internal,
 }
@@ -55,6 +61,8 @@ impl QueryError {
             Self::TooLarge { .. } => ErrorCode::TooLarge,
             Self::Timeout => ErrorCode::Timeout,
             Self::Unavailable { .. } => ErrorCode::IndexUnavailable,
+            Self::IndexDamaged { .. } => ErrorCode::IndexDamaged,
+            Self::IndexTooNew { .. } => ErrorCode::IndexTooNew,
             Self::Internal => ErrorCode::Internal,
         }
     }
@@ -74,7 +82,9 @@ impl Explain for QueryError {
         match self {
             Self::BadRequest { why, .. }
             | Self::TooLarge { why, .. }
-            | Self::Unavailable { why, .. } => why.clone(),
+            | Self::Unavailable { why, .. }
+            | Self::IndexDamaged { why, .. }
+            | Self::IndexTooNew { why, .. } => why.clone(),
             Self::NotFound { .. } => "nothing in the index has that name".into(),
             Self::Ambiguous { candidates, .. } => {
                 format!("{} nodes match it", candidates.len())
@@ -90,7 +100,9 @@ impl Explain for QueryError {
         match self {
             Self::BadRequest { action, .. }
             | Self::NotFound { action, .. }
-            | Self::Unavailable { action, .. } => action.clone(),
+            | Self::Unavailable { action, .. }
+            | Self::IndexDamaged { action, .. }
+            | Self::IndexTooNew { action, .. } => action.clone(),
             Self::TooLarge { narrower, .. } => narrower.clone(),
             Self::Ambiguous { .. } => "use one of the candidates' ids".into(),
             Self::Timeout => "narrow the query, or try again once a sync finishes".into(),
@@ -111,19 +123,18 @@ impl From<rusqlite::Error> for QueryError {
 
 impl From<StoreError> for QueryError {
     fn from(e: StoreError) -> Self {
-        let unavailable = |why: &str, action: &str| Self::Unavailable {
-            why: why.into(),
-            action: action.into(),
-        };
         // The store's own messages name the file; these don't.
         match &e {
-            StoreError::TooNew { .. } => unavailable(
-                "a newer Cartograph wrote it in a format this one can't read",
-                "upgrade Cartograph to the latest version",
-            ),
+            StoreError::TooNew { .. } => Self::IndexTooNew {
+                why: "a newer Cartograph wrote it in a format this one can't read".into(),
+                action: "upgrade Cartograph to the latest version".into(),
+            },
             StoreError::NotAnIndex { .. } | StoreError::Damaged { .. } => {
                 tracing::error!(error = %e, why = %e.why(), "index can't be opened");
-                unavailable("the index file is damaged", "cartograph index --rebuild")
+                Self::IndexDamaged {
+                    why: "the index file is damaged".into(),
+                    action: "cartograph index --rebuild".into(),
+                }
             }
             StoreError::Io { source, .. } if source.kind() == std::io::ErrorKind::NotFound => {
                 Self::NotFound {

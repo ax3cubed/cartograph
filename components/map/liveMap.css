@@ -114,3 +114,61 @@
 .lm-shares { display: inline-flex; align-items: center; gap: 6px; }
 .lm-share { display: inline-flex; align-items: center; gap: 6px; }
 .lm-share[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+/* The restored map's frame: rail | canvas | sidebar, the mode control, filters, the workspace panel and the states. */
+.lm-main { position: relative; }
+.lm-rail { flex: none; overflow: hidden; }
+.lm-rail .rail-tree { overflow-y: auto; }
+.map-rail-more { margin: 4px 8px; color: var(--muted); font-size: 0.75rem; }
+@media (max-width: 900px) { .lm-main { flex-direction: row; } .lm-rail.is-open { top: 0; bottom: 0; } }
+.lm-seg button[role="tab"][aria-selected="true"] { background: var(--seg-on); color: var(--text); box-shadow: var(--shadow-1); }
+.lm-seg button:disabled { opacity: 0.5; cursor: not-allowed; }
+.lm-at select { height: 34px; padding: 0 8px; border-radius: 8px; background: var(--slab); color: var(--text); border: 1px solid var(--line); }
+.lm-filters { position: relative; }
+.lm-filters > summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--slab); cursor: pointer; font-size: 0.8125rem; color: var(--body); }
+.lm-filters > summary::-webkit-details-marker { display: none; }
+.lm-filters > summary b { min-width: 18px; padding: 0 5px; border-radius: 99px; background: var(--accent); color: var(--canvas); font-size: 0.6875rem; text-align: center; }
+.lm-filters-pop { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; width: 240px; display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line2); box-shadow: var(--shadow-3); font-size: 0.8125rem; color: var(--muted); }
+.lm-filters-pop label { display: flex; flex-direction: column; gap: 6px; }
+.lm-filters-pop select { height: 34px; padding: 0 8px; border-radius: 8px; background: var(--slab); color: var(--text); border: 1px solid var(--line); }
+.lm-nomatch { position: absolute; inset: 0; z-index: 4; margin: auto; width: min(360px, 90%); height: fit-content; padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; border-radius: 16px; background: var(--panel); box-shadow: var(--shadow-3), inset 0 0 0 1px var(--line); color: var(--muted); }
+.lm-nomatch b { color: var(--text); font-size: 1rem; }
+.lm-nomatch p { margin: 0; font-size: 0.8125rem; line-height: 1.5; }
+/* G02: the opening and failed cards sit in the canvas, over the rings */
+.lm-open { flex: 1; position: relative; display: grid; place-items: center; padding: 16px; overflow: auto; }
+.lm-canvas { position: relative; }
+.map-ln.bundle { stroke-width: 4; stroke-opacity: 0.7; }
+/* the workspace panel (nothing selected) */
+.lm-wp { display: flex; flex-direction: column; gap: 14px; padding: 16px 0; }
+.lm-wp-head { display: flex; align-items: center; gap: 12px; }
+.lm-wp-head > span:last-child { display: flex; flex-direction: column; min-width: 0; font-size: 0.8125rem; color: var(--muted); }
+.lm-wp-head b { color: var(--text); font-size: 1.0625rem; overflow-wrap: anywhere; }
+.lm-wp-badge { width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--text); font-weight: 700; }
+.lm-wp-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.lm-wp-kpis > div { display: flex; flex-direction: column-reverse; gap: 2px; padding: 10px 12px; border-radius: 10px; background: var(--slab); min-width: 0; }
+.lm-wp-kpis dd { margin: 0; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lm-wp-kpis dt { font-size: 0.75rem; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.lm-wp-h { display: flex; justify-content: space-between; align-items: baseline; }
+.lm-wp-h h3 { margin: 0; font-size: 0.8125rem; font-weight: 600; }
+.lm-wp-h span { font-size: 0.75rem; color: var(--muted); }
+.lm-wp-rank { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.lm-wp-rank li { display: grid; grid-template-columns: 18px 10px minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 0.8125rem; }
+.lm-wp-rank .idx { color: var(--muted); font-variant-numeric: tabular-nums; }
+.lm-wp-rank i { width: 8px; height: 8px; border-radius: 50%; }
+.lm-wp-rank button { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--body); }
+.lm-wp-rank button:hover, .lm-wp-rank button:focus-visible { color: var(--text); text-decoration: underline; }
+.lm-wp-note { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 10px; background: var(--slab); font-size: 0.75rem; line-height: 1.5; color: var(--muted); }
+.lm-wp-note b { color: var(--text); font-size: 0.8125rem; }
+.lm-rail .map-filter input { height: 32px; }
+.lm-rail .map-filter input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lm-rail .twist { width: 32px; min-width: 32px; }
+.lm-wp-rank li { min-height: 32px; }
+.lm-wp-rank button { min-height: 32px; }
+@media (max-width: 900px) { .lm-filters { position: static; } .lm-filters-pop { position: static; width: auto; margin-top: 6px; } }
+@media (max-width: 600px) { .pins-word { display: none; } }
+@media (max-width: 600px) { .pins summary { padding: 0 8px; gap: 4px; min-height: 32px; } }
+@media (max-width: 400px) { .sh-top .sh-right { gap: 0; } .sh-top .sh-right .pins summary { width: 32px; height: 32px; } }
+
+/* the 30-day highlight switch: a dot in the link's "new" colour while it is on */
+button.lm-chip { min-height: 32px; background: none; cursor: pointer; font: inherit; font-size: 0.75rem; }
+button.lm-chip[aria-pressed="true"] { border-color: var(--accent-line); color: var(--text); }
+.lm-recent-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--up); display: inline-block; }

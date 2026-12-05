@@ -20,7 +20,7 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use cartograph_api::events::{RunActor, RunEvent, RunStatus};
 use cartograph_api::types::{
-    ApiError, AskCommand, ErrorCode, McpToolName, Problem, RunRequest, Sentence,
+    ApiError, AskCommand, ErrorCode, McpToolName, Problem, RemovedSentence, RunRequest, Sentence,
 };
 use cartograph_core::{LinkId, NodeId};
 use cartograph_query::{At, Limits, Snapshot, parse_instant};
@@ -333,7 +333,7 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
     }
     // G5: every sentence is checked against this turn's table, whoever worded it. Rule 2 reads
     // the index as it is now, which a writer may have moved since the turn's snapshot.
-    let checked = match store.snapshot(Limits::default()) {
+    let (checked, mut removed) = match store.snapshot(Limits::default()) {
         Ok(now) => check_answer(
             &answer.sentences,
             ask.table.rows(),
@@ -354,7 +354,8 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
                   model: Option<String>,
                   ask: &AskTools<'_, '_>,
                   cap: Option<&inspect::Captured>,
-                  left_out: u32| {
+                  left_out: u32,
+                  removed: &[RemovedSentence]| {
         let said = end == history::End::Done;
         let table = ask.table.to_json();
         note(
@@ -397,6 +398,7 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
                 &ask.log,
                 &cited,
                 left_out,
+                removed,
             ),
         );
     };
@@ -408,6 +410,7 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
             &ask,
             None,
             ask.table.left_out,
+            &removed,
         );
         return run.push(&RunEvent::Done {
             status: RunStatus::Stopped,
@@ -457,7 +460,7 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
                 Checker::new(table, t_ms.unwrap_or(now_ms), &SnapIndex(&snap)).check_text(text)
             }
         };
-        let rep = agent::run(run, m, &mut ask, &check, &answer.sentences, question, &date);
+        let rep = agent::run(run, m, &mut ask, &check, question, &date);
         extra = json!({"model": m.name, "rounds": rep.rounds, "usage": rep.usage});
         left_out += rep.dropped;
         if let Some(c) = &rep.context {
@@ -479,7 +482,10 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
             ),
         );
         match rep.outcome {
-            agent::Outcome::Model(s) => final_sentences = s,
+            agent::Outcome::Model(s, r) => {
+                final_sentences = s;
+                removed = r;
+            }
             agent::Outcome::Fallback => status = RunStatus::Fallback,
             agent::Outcome::Stopped => {
                 if run.timed_out.load(Ordering::SeqCst) {
@@ -499,6 +505,7 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
                     &ask,
                     captured.as_ref(),
                     context_left_out,
+                    &removed,
                 );
                 return run.push(&RunEvent::Done {
                     status: RunStatus::Stopped,
@@ -514,6 +521,7 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
         &ask,
         captured.as_ref(),
         context_left_out,
+        &removed,
     );
     let table = ask.table.to_json();
     run.push(&RunEvent::Done {
@@ -525,41 +533,47 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
             "tool_calls": ask.log.len(),
             "handles": table["handles"],
             "left_out": left_out,
+            "removed": removed.len(),
             "ms": started.elapsed().as_millis() as u64,
             "agent": extra,
         }),
     });
 }
 
-/// The sentences as the checker leaves them: only the citations that stood, and `supported` as
-/// the four rules of G5 say.
+/// The sentences as the checker leaves them: only the citations that stood, and a sentence the
+/// four rules of G5 do not support removed, returned beside the answer.
 fn check_answer(
     sentences: &[Sentence],
     table: &[Handle],
     at_ms: i64,
     index: &Snapshot<'_>,
-) -> Vec<Sentence> {
+) -> (Vec<Sentence>, Vec<RemovedSentence>) {
     let index = SnapIndex(index);
     let mut checker = Checker::new(table, at_ms, &index).engine_wording();
-    sentences
-        .iter()
-        .map(|s| {
-            // The engine words only what its rows say. A line that names no row (a count, a
-            // "nothing found") has no handle to check, so it stays as the engine marked it; a line
-            // that cites is held to the rules. Model text has no such pass: it goes through
-            // `Checker::check_text`.
-            if s.cites.is_empty() {
-                return s.clone();
-            }
-            let c = checker.check_one(s.p, &s.text, &s.cites);
-            Sentence {
+    let (mut kept, mut removed) = (Vec::new(), Vec::new());
+    for s in sentences {
+        // The engine words only what its rows say. A line that names no row (a count, a
+        // "nothing found") has no handle to check, so it stays as it is; a line that cites is
+        // held to the rules. Model text has no such pass: it goes through `Checker::check_text`.
+        if s.cites.is_empty() {
+            kept.push(s.clone());
+            continue;
+        }
+        let c = checker.check_one(s.p, &s.text, &s.cites);
+        if c.supported {
+            kept.push(Sentence {
                 p: s.p,
                 text: s.text.clone(),
                 cites: c.kept(),
-                supported: c.supported,
-            }
-        })
-        .collect()
+            });
+        } else {
+            removed.push(RemovedSentence {
+                text: s.text.clone(),
+                why: c.why.unwrap_or_else(|| "no support".to_owned()),
+            });
+        }
+    }
+    (kept, removed)
 }
 
 /// Starts a run of `req` on workspace `ws`; `None` when two are already running.
@@ -919,8 +933,10 @@ mod tests {
             let answer: Value = serde_json::from_str(&ev[ev.len() - 2].1).unwrap();
             let done: Value = serde_json::from_str(&ev[ev.len() - 1].1).unwrap();
             let handles = done["stats"]["handles"].as_array().unwrap();
+            // Nothing the engine said was removed, and no sentence carries a flag.
+            assert_eq!(done["stats"]["removed"], 0, "{q}");
             for s in answer["sentences"].as_array().unwrap() {
-                assert_eq!(s["supported"], true, "{q}: {s}");
+                assert!(s.get("supported").is_none(), "{q}: {s}");
                 for c in s["cites"].as_array().unwrap() {
                     assert!(handles.iter().any(|h| h["handle"] == *c), "{q}: {c}");
                 }

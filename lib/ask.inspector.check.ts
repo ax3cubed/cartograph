@@ -33,7 +33,7 @@ assert.ok(rows.every((r) => r.outcome in OUTCOME_TEXT));
 const live = {
   ...a,
   tools: [{ callId: "c1", tool: "impact" as const, args: "{}", by: "engine" as const, handles: ["e1"] }],
-  sentences: [{ text: "x [e1].", cites: ["e1"], p: 0, supported: true }],
+  sentences: [{ text: "x [e1].", cites: ["e1"], p: 0 }],
   handles: [{ handle: "e1", kind: "node" as const, id: "n23", label: "schema.ts", from: 0, to: null }],
 };
 assert.deepEqual(evidenceRows(live, null), [{ handle: "e1", kind: "node", label: "schema.ts", reachedBy: "impact", outcome: "cited", score: null }]);

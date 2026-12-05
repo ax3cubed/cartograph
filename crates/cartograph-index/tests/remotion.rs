@@ -195,3 +195,66 @@ fn remotion_six_checks_and_the_stage_1_gate() {
         all_intervals(&rev, &rev_closed, m as u64)
     );
 }
+
+/// Replay alone, on a warm fact cache: the IDX-06 number, and the last 100 commits on top.
+#[test]
+#[ignore = "needs CARTOGRAPH_REMOTION pointing at a remotion clone"]
+fn remotion_replay_only() {
+    let path = std::env::var("CARTOGRAPH_REMOTION").expect("CARTOGRAPH_REMOTION");
+    let to = std::env::var("CARTOGRAPH_REMOTION_TO").unwrap_or_else(|_| "2b1b0c9".into());
+    let home = tempfile::tempdir().unwrap();
+    let mut cache = FactCache::open(&cartograph_core::paths::facts_cache(home.path())).unwrap();
+    let repo = Repo::open(path.as_ref()).unwrap();
+    let to = repo.resolve(&to).unwrap();
+    let (steps, facts, _, _, _) =
+        walk_and_extract(&repo, to, &mut cache, default_workers()).unwrap();
+    let n = steps.len();
+    let mut replay = Replay::default();
+    let t = Instant::now();
+    for (seq, step) in steps[..n - 100].iter().enumerate() {
+        replay.apply(&changes_of(step, &facts), seq as u64);
+    }
+    let base_ms = t.elapsed().as_millis();
+    let before = replay.stats.resolutions;
+    let t = Instant::now();
+    for (i, step) in steps[n - 100..].iter().enumerate() {
+        replay.apply(&changes_of(step, &facts), (n - 100 + i) as u64);
+    }
+    println!(
+        "replay of {} steps: {base_ms} ms; last 100: {} ms, {} resolutions; total {:?}",
+        n - 100,
+        t.elapsed().as_millis(),
+        replay.stats.resolutions - before,
+        replay.stats,
+    );
+}
+
+/// One cold and one warm-cache build of the whole index, with their phases.
+#[test]
+#[ignore = "needs CARTOGRAPH_REMOTION pointing at a remotion clone"]
+fn remotion_build_phases() {
+    let path = std::env::var("CARTOGRAPH_REMOTION").expect("CARTOGRAPH_REMOTION");
+    let to = std::env::var("CARTOGRAPH_REMOTION_TO").unwrap_or_else(|_| "2b1b0c9".into());
+    // CARTOGRAPH_TEST_HOME keeps the fact cache between runs, so a run is warm; the workers
+    // and the passes can be set to see what memory and time depend on.
+    let temp = tempfile::tempdir().unwrap();
+    let home = std::env::var_os("CARTOGRAPH_TEST_HOME")
+        .map_or_else(|| temp.path().to_owned(), std::path::PathBuf::from);
+    std::fs::create_dir_all(&home).unwrap();
+    let mut cache = FactCache::open(&cartograph_core::paths::facts_cache(&home)).unwrap();
+    let workers = std::env::var("CARTOGRAPH_TEST_WORKERS")
+        .ok()
+        .and_then(|w| w.parse().ok())
+        .unwrap_or_else(default_workers);
+    let passes: &[&str] = if std::env::var_os("CARTOGRAPH_TEST_ONE_PASS").is_some() {
+        &["run"]
+    } else {
+        &["cold", "warm"]
+    };
+    for pass in passes {
+        let out = home.join(format!("{pass}.cartograph"));
+        let _ = std::fs::remove_file(&out);
+        let s = build_single(path.as_ref(), Some(&to), &out, &mut cache, workers).unwrap();
+        println!("{pass}: {s:?}");
+    }
+}

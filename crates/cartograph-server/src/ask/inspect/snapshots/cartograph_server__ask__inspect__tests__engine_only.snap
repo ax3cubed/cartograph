@@ -215,5 +215,6 @@ expression: "serde_json::to_string_pretty(&c).unwrap()"
   "left_out": 0,
   "ultra": false,
   "seeds": [],
-  "usage": null
+  "usage": null,
+  "removed": []
 }

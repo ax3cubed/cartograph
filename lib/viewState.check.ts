@@ -1,6 +1,6 @@
 // Run: pnpm check. FE-17: parse(serialise(s)) equals s, and the parser holds up against hostile links (HD-07).
 import assert from "node:assert/strict";
-import { KINDS, LODS, MAX_LINK, ROUTES, VIEWS, normalise, parse, parseLink, safeBack, serialise, toLink, type ViewState } from "./viewState.ts";
+import { KINDS, LODS, MODES, MAX_LINK, ROUTES, VIEWS, normalise, parse, parseLink, safeBack, serialise, toLink, type ViewState } from "./viewState.ts";
 
 // a small seeded generator, so a failure replays
 let seed = 0x9e3779b9;
@@ -24,6 +24,7 @@ const state = (): ViewState => {
   if (rnd() < 0.4) s.minc = int(101) / 100;
   if (rnd() < 0.5) s.view = pick(VIEWS);
   if (rnd() < 0.4) s.q = str(50);
+  if (rnd() < 0.4) s.mode = pick(MODES);
   return s;
 };
 
@@ -88,3 +89,11 @@ for (let i = 0; i < 20000; i++) {
   if (l) { assert.ok(ROUTES.includes(l.route)); assert.deepEqual(normalise(l.state), l.state); }
 }
 console.log("viewState ok");
+
+// the map's layout mode: optional, so a link written before it parses as before
+assert.deepEqual(parse("v=1&t=2026-01-02&mode=ontology"), { t: "2026-01-02", mode: "ontology" });
+assert.deepEqual(parse("v=1&t=2026-01-02&view=map"), { t: "2026-01-02", view: "map" }, "an old link has no mode");
+assert.deepEqual(parse("v=1&mode=planet"), {}, "an unknown mode is dropped");
+assert.equal(serialise({ mode: "network" }), "v=1&mode=network");
+assert.equal(parseLink("cartograph://ws/#v=1&lod=file&mode=adaptive")!.state.mode, "adaptive");
+assert.equal(parseLink("cartograph://ws/#v=1&lod=file")!.state.mode, undefined);

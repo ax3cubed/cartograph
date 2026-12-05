@@ -24,6 +24,7 @@ export const DEFAULT_SHORTCUTS: Shortcut[] = [
   { id: "back", group: "Find and move", what: "Back to the map", keys: ["Esc"] },
   { id: "modes", group: "Map", what: "Network, Adaptive, Ontology", keys: ["1", "2", "3"], set: true },
   { id: "zoom", group: "Map", what: "Zoom in and out", keys: ["+", "−"], set: true },
+  { id: "table", group: "Map", what: "Switch between the map and the table", keys: ["V"] },
   { id: "pin", group: "Map", what: "Pin the selected node", keys: ["P"] },
   { id: "link", group: "Map", what: "Inspect the selected link", keys: ["L"] },
   { id: "rail", group: "Layout", what: "Show or hide the service tree", keys: ["["] },

@@ -6,10 +6,10 @@ run.started {"run_id":"-","thread_id":"-","turn_id":"-","model":"fake-1"}
 plan {"steps":["Follow \"used by\" links from the node until nothing new appears."]}
 tool.call {"call_id":"c1","tool":"impact","args":{"paths":["n23"]},"by":"engine"}
 tool.result {"call_id":"c1","rows":11,"handles":["e1","e2","e3","e4","e5","e6","e7","e8","e9","e10","e11"],"ms":0}
-answer {"sentences":[{"p":0,"text":"7 files in 3 services depend on it, directly or indirectly.","cites":[],"supported":true},{"p":1,"text":"Directly: bus.ts, publisher.ts, paymentEvents.ts","cites":["e2","e3","e4"],"supported":true},{"p":2,"text":"2 hops away: userEvents.ts, charge.ts, refund.ts","cites":["e5","e6","e7"],"supported":true},{"p":3,"text":"3 hops away: createInvoice.ts","cites":["e8"],"supported":true}],"nodes":["n23","n22","n24","n27","n37","n19","n32","n18"],"links":["l11","l14","l16","l19","l24","l26","l7"]}
-budget {"used_tokens":1629,"budget_tokens":8000,"left_out":0}
+answer {"sentences":[{"p":0,"text":"7 files in 3 services depend on it, directly or indirectly.","cites":[]},{"p":1,"text":"Directly: bus.ts, publisher.ts, paymentEvents.ts","cites":["e2","e3","e4"]},{"p":2,"text":"2 hops away: userEvents.ts, charge.ts, refund.ts","cites":["e5","e6","e7"]},{"p":3,"text":"3 hops away: createInvoice.ts","cites":["e8"]}],"nodes":["n23","n22","n24","n27","n37","n19","n32","n18"],"links":["l11","l14","l16","l19","l24","l26","l7"]}
+budget {"used_tokens":1632,"budget_tokens":8000,"left_out":0}
 tool.call {"call_id":"c2","tool":"neighbors","args":{"node":"n23","depth":1},"by":"model"}
 tool.result {"call_id":"c2","rows":6,"handles":["e2","e3","e4","e13","e14","e15"],"ms":0}
 notice {"text":"the run reached its 100 input token limit; showing the graph answer"}
 usage {"prompt_tokens":150,"completion_tokens":10,"cached_tokens":0,"cache_write_tokens":0,"cost_usd":null,"local":false}
-done {"status":"fallback","stats":{"plan":"impact","title":"If you change schema.ts","steps":["Started at schema.ts.","Followed \"used by\" links backwards, one hop at a time, until nothing new appeared (3 hops)."],"tool_calls":2,"agent":{"model":"fake-1","rounds":1,"usage":{"prompt_tokens":150,"completion_tokens":10,"cached_tokens":0,"cache_write_tokens":0,"cost_usd":null,"local":false}},"left_out":0,"ms":0}}
+done {"status":"fallback","stats":{"plan":"impact","title":"If you change schema.ts","steps":["Started at schema.ts.","Followed \"used by\" links backwards, one hop at a time, until nothing new appeared (3 hops)."],"tool_calls":2,"agent":{"model":"fake-1","rounds":1,"usage":{"prompt_tokens":150,"completion_tokens":10,"cached_tokens":0,"cache_write_tokens":0,"cost_usd":null,"local":false}},"left_out":0,"removed":0,"ms":0}}

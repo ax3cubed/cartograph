@@ -19,7 +19,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use cartograph_api::types::{
     ApiError, ContextBlock, ContextHandle, ContextHandleKind, ContextMessage, ContextTokens,
-    ContextTool, Envelope, ErrorCode, HandleOutcome, TurnContext, Usage,
+    ContextTool, Envelope, ErrorCode, HandleOutcome, RemovedSentence, TurnContext, Usage,
 };
 use cartograph_store::rusqlite::{self, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -78,6 +78,7 @@ fn build(
     log: &[CallLog],
     cited: &HashSet<&str>,
     left_out: u32,
+    removed: &[RemovedSentence],
 ) -> Stored {
     let dropped: HashSet<&str> = cap
         .map(|c| c.dropped.iter().map(String::as_str).collect())
@@ -133,6 +134,7 @@ fn build(
         ultra: cap.is_some_and(|c| c.ultra),
         seeds: cap.map(|c| c.seeds.clone()).unwrap_or_default(),
         usage: cap.and_then(|c| c.usage.clone()),
+        removed: removed.to_vec(),
     };
     Stored {
         date: cap.map(|c| c.date.clone()).unwrap_or_default(),
@@ -191,11 +193,12 @@ pub fn save(
     log: &[CallLog],
     cited: &HashSet<&str>,
     left_out: u32,
+    removed: &[RemovedSentence],
 ) -> rusqlite::Result<()> {
     let Some(c) = crate::activity::open(data, ws)? else {
         return Ok(());
     };
-    let body = pack(&build(cap, table, log, cited, left_out));
+    let body = pack(&build(cap, table, log, cited, left_out, removed));
     c.execute(
         "INSERT OR REPLACE INTO ask_context (turn_id, body) VALUES (?1, ?2)",
         params![turn, body],

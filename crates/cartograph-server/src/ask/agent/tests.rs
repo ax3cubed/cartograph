@@ -194,7 +194,11 @@ fn the_model_calls_neighbors_then_answers_with_checked_sentences_and_usage() {
     assert_eq!(calls[0]["tool"], "neighbors");
     let s = events(&run, "sentence");
     assert_eq!(s.len(), 1);
-    assert_eq!(s[0]["supported"], true);
+    assert!(
+        s[0].get("supported").is_none(),
+        "the flag is gone: a sentence on the wire is supported"
+    );
+    assert_eq!(events(&run, "done")[0]["stats"]["removed"], 0);
     assert_eq!(events(&run, "usage")[0]["prompt_tokens"], 250);
     assert_eq!(status(&run), "done");
     // The second round carries the first round's call and its result, as data.
@@ -243,8 +247,34 @@ fn a_repair_that_fails_too_leaves_the_engine_answer() {
     insta::assert_snapshot!("repair_fails", transcript(&run));
     assert_eq!(fake.seen.lock().unwrap().len(), 2, "never a second repair");
     assert_eq!(status(&run), "fallback");
-    let r = &events(&run, "answer.replace")[0]["sentences"];
-    assert_eq!(*r, events(&run, "answer")[0]["sentences"]);
+    // No unsupported sentence was ever sent, so the engine's answer is still the one on screen.
+    assert!(events(&run, "sentence").is_empty());
+    assert!(events(&run, "answer.replace").is_empty());
+}
+
+#[test]
+fn an_unsupported_sentence_is_removed_and_counted_not_flagged() {
+    // One in four is under the 30% line: no repair, the three that stand are sent, one is removed.
+    let said =
+        format!("{GOOD} It is used a lot [e1]. It is used some [e1]. Everything breaks [e90].");
+    let (run, fake) = run_with(
+        vec![vec![text(&said), usage(100, 10), ModelEvent::Done]],
+        DEFAULT_INPUT_CEILING,
+    );
+    assert_eq!(fake.seen.lock().unwrap().len(), 1, "no repair under 30%");
+    let sent: Vec<String> = events(&run, "sentence")
+        .iter()
+        .map(|s| s["text"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(sent.len(), 3, "{sent:?}");
+    assert!(!sent.iter().any(|s| s.contains("Everything breaks")));
+    assert!(
+        !run.events(0)
+            .iter()
+            .any(|e| e.0 != "tail" && e.1.contains("Everything breaks"))
+    );
+    assert_eq!(events(&run, "done")[0]["stats"]["removed"], 1);
+    assert_eq!(status(&run), "done");
 }
 
 #[test]

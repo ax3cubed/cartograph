@@ -2,11 +2,14 @@
 //! file, where every import link carries the commit that opened it and, once removed, the commit
 //! that closed it.
 //!
-//! ponytail: walk, extract and replay run one after another, not as a pipeline over a bounded
-//! channel; on remotion the walk is under 2 s and the steps fit in memory. No registry, manifest or
-//! lock yet (IDX-11, IDX-13).
+//! Walk, extract and replay are a pipeline: a producer thread walks the history in chunks,
+//! extracts each chunk's facts and hunks, and hands it over a small bounded channel while this
+//! thread replays and writes the one before. Only the chunk in flight, the one being replayed and
+//! the facts the replay's tree still holds are in memory, not every step and every blob's facts.
+//!
+//! ponytail: no registry, manifest or lock yet (IDX-11, IDX-13).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
@@ -15,7 +18,7 @@ use cartograph_core::Explain;
 use cartograph_facts::replay::Change;
 use cartograph_facts::{FactCache, Interval, Replay};
 use cartograph_git::{CommitStep, GitError, ObjectId, Repo};
-use cartograph_parse::{extractor_for, tracked};
+use cartograph_parse::{BlobFacts, extractor_for, tracked};
 use cartograph_store::hash::store_fact_hash;
 use cartograph_store::rusqlite::{self, params};
 use cartograph_store::writer::Batches;
@@ -71,6 +74,8 @@ pub struct Summary {
     pub change_events: usize,
     pub extract: ExtractStats,
     pub resolutions: u64,
+    /// Of `replay_ms`, the time inside the replay engine itself.
+    pub apply_ms: u128,
     pub links: usize,
     pub intervals: usize,
     pub open_at_head: usize,
@@ -114,6 +119,108 @@ pub fn walk_and_extract(
     Ok((steps, facts, st, walk_ms, t.elapsed().as_millis()))
 }
 
+/// Steps per chunk, at most, and the change events that close a chunk early.
+const CHUNK_STEPS: usize = 64;
+const CHUNK_EVENTS: usize = 4_000;
+
+/// What the producer hands the replay: a run of steps, the facts of every blob they add and their
+/// hunks.
+struct Chunk {
+    steps: Vec<CommitStep>,
+    facts: Facts,
+    hunks: HashMap<ObjectId, crate::hunks::StepHunks>,
+    /// The interface facts of the blobs first met in this chunk.
+    ifs: crate::ifaces::Ifaces,
+}
+
+/// What the producer keeps for the end of the build.
+struct Produced {
+    extract: ExtractStats,
+    walk_ms: u128,
+    extract_ms: u128,
+}
+
+/// Walks the first-parent history up to `head` and sends it in chunks, with each chunk's facts,
+/// interface facts and hunks, until it ends or the receiver is gone.
+fn produce(
+    repo: &Repo,
+    head: ObjectId,
+    cache: &mut FactCache,
+    workers: usize,
+    tx: &std::sync::mpsc::SyncSender<Chunk>,
+) -> Result<Produced, BuildError> {
+    let mut walk = repo.walk_first_parent(None, head, tracked)?;
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(workers)
+        .build()
+        .expect("a thread pool");
+    let subs = cartograph_facts::adapters::subprocess::SubSet::default();
+    let mut out = Produced {
+        extract: ExtractStats::default(),
+        walk_ms: 0,
+        extract_ms: 0,
+    };
+    let mut seen_ifaces = HashSet::new();
+    let mut seen_blobs: HashSet<(ObjectId, &'static str)> = HashSet::new();
+    loop {
+        let t = Instant::now();
+        let mut steps = Vec::new();
+        let mut events = 0;
+        while steps.len() < CHUNK_STEPS && events < CHUNK_EVENTS {
+            let Some(step) = walk.next() else { break };
+            let step = step?;
+            events += step.changes.len();
+            steps.push(step);
+        }
+        out.walk_ms += t.elapsed().as_millis();
+        if steps.is_empty() {
+            break;
+        }
+        let t = Instant::now();
+        let mut facts = Facts::new();
+        let items = steps
+            .iter()
+            .flat_map(|s| &s.changes)
+            .filter_map(|c| Some((c.new?, extractor_for(&c.path)?.1)));
+        let st = extract(repo, items, cache, &pool, &mut facts)?;
+        // A blob met again in a later chunk is read from the cache again, but counted once.
+        for (k, f) in &facts {
+            if seen_blobs.insert(*k) {
+                out.extract.blobs += 1;
+                out.extract.skipped += usize::from(matches!(**f, BlobFacts::Skipped(_)));
+            }
+        }
+        out.extract.parsed += st.parsed;
+        let mut ifs = crate::ifaces::Ifaces::new();
+        crate::ifaces::extract(
+            repo,
+            steps
+                .iter()
+                .flat_map(|s| &s.changes)
+                .filter_map(|c| Some((c.new?, c.path.clone()))),
+            cache,
+            &mut ifs,
+            &mut seen_ifaces,
+            &mut subs.session(),
+        )?;
+        let hunks = crate::hunks::compute(repo, &steps, &pool)?;
+        out.extract_ms += t.elapsed().as_millis();
+        if tx
+            .send(Chunk {
+                steps,
+                facts,
+                hunks,
+                ifs,
+            })
+            .is_err()
+        {
+            break;
+        }
+    }
+    out.extract.from_cache = out.extract.blobs - out.extract.parsed.min(out.extract.blobs);
+    Ok(out)
+}
+
 /// A step's changes with their facts, as the replay takes them.
 pub fn changes_of(step: &CommitStep, facts: &Facts) -> Vec<Change> {
     step.changes
@@ -154,28 +261,6 @@ pub(crate) fn build_single_with(
     let head = repo
         .resolve(to.unwrap_or("HEAD"))
         .map_err(|_| BuildError::Empty(repo_path.display().to_string()))?;
-    let (steps, facts, extract, walk_ms, extract_ms) =
-        walk_and_extract(&repo, head, cache, workers)?;
-    let mut ifs = crate::ifaces::Ifaces::new();
-    let subs = cartograph_facts::adapters::subprocess::SubSet::default();
-    crate::ifaces::extract(
-        &repo,
-        steps
-            .iter()
-            .flat_map(|s| &s.changes)
-            .filter_map(|c| Some((c.new?, c.path.clone()))),
-        cache,
-        &mut ifs,
-        &mut std::collections::HashSet::new(),
-        &mut subs.session(),
-    )?;
-    let hunks = {
-        let pool = rayon::ThreadPoolBuilder::new()
-            .num_threads(workers)
-            .build()
-            .expect("a thread pool");
-        crate::hunks::compute(&repo, &steps, &pool)?
-    };
     let ix = Index::create(out)?;
     let t = Instant::now();
     let repo_name = repo_path
@@ -197,41 +282,65 @@ pub(crate) fn build_single_with(
         params![env!("CARGO_PKG_VERSION"), head.as_bytes()],
     )?;
     let mut replay = Replay::default();
-    let mut s = Summary {
-        steps: steps.len(),
-        extract,
-        walk_ms,
-        extract_ms,
-        ..Default::default()
-    };
+    let mut s = Summary::default();
     // Every committed batch bumps meta.generation (IDX-13). A build killed part way leaves a file
     // with state `building` that passes quick_check; it is never renamed into place (IDX-16).
     let mut batches = Batches::begin(&ix.conn)?;
     let mut rows = Rows::load(&ix.conn, -1)?;
     let bare = |p: &str| p.to_owned();
-    for (seq, step) in steps.iter().enumerate() {
-        let seq = seq as i64;
-        s.change_events += step.changes.len();
-        rows.commit(seq, 1, step)?;
-        rows.step(seq, 1, step, &bare, &changes_of(step, &facts), &mut replay)?;
-        if let Some(h) = hunks.get(&step.sha) {
-            rows.hunks(seq, step, &bare, h)?;
-        }
-        if batches.step() {
-            rows.flush(seq)?;
-            batches.commit(&ix.conn)?;
-        }
-    }
-    let last = steps.len().saturating_sub(1) as i64;
+    let subs = cartograph_facts::adapters::subprocess::SubSet::default();
+    let (tx, rx) = std::sync::mpsc::sync_channel::<Chunk>(1);
+    let (produced, last) = std::thread::scope(|scope| {
+        let repo = &repo;
+        let producer = scope.spawn(move || produce(repo, head, cache, workers, &tx));
+        let mut seq = -1i64;
+        let consumed = (|| -> Result<(), BuildError> {
+            for chunk in &rx {
+                // The facts first: no file version points at a blob without them.
+                rows.facts(chunk.facts.iter())?;
+                crate::ifaces::write(&ix.conn, &chunk.ifs, &subs)?;
+                for step in &chunk.steps {
+                    seq += 1;
+                    s.change_events += step.changes.len();
+                    rows.commit(seq, 1, step)?;
+                    rows.step(
+                        seq,
+                        1,
+                        step,
+                        &bare,
+                        &changes_of(step, &chunk.facts),
+                        &mut replay,
+                    )?;
+                    if let Some(h) = chunk.hunks.get(&step.sha) {
+                        rows.hunks(seq, step, &bare, h)?;
+                    }
+                    if batches.step() {
+                        rows.flush(seq)?;
+                        batches.commit(&ix.conn)?;
+                    }
+                }
+            }
+            Ok(())
+        })();
+        // A failed write leaves the producer blocked on a full channel unless this end is gone.
+        drop(rx);
+        let produced = producer.join().expect("the producer does not panic");
+        consumed?;
+        Ok::<_, BuildError>((produced?, seq))
+    })?;
+    s.steps = (last + 1) as usize;
+    let last = last.max(0);
+    s.extract = produced.extract;
+    s.walk_ms = produced.walk_ms;
+    s.extract_ms = produced.extract_ms;
     rows.flush(last)?;
-    rows.facts(facts.iter())?;
-    crate::ifaces::write(&ix.conn, &ifs, &subs)?;
     crate::ifaces::mark_current(&ix.conn, &subs)?;
     let count = |sql: &str| ix.conn.query_row(sql, [], |r| r.get::<_, i64>(0));
     s.links = count("SELECT count(*) FROM link")? as usize;
     s.intervals = count("SELECT count(*) FROM interval")? as usize;
     s.open_at_head = count("SELECT count(*) FROM interval WHERE to_seq IS NULL")? as usize;
     s.resolutions = replay.stats.resolutions;
+    s.apply_ms = u128::from(replay.stats.apply_ns / 1_000_000);
     s.outcomes = replay.outcomes();
     let (files_total, files_parsed, imports_total, imports_resolved) =
         crate::derive::coverage(&replay);

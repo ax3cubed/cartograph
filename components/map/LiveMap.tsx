@@ -1,31 +1,51 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type WheelEvent as ReactWheel } from "react";
+// The map route on the index (FE-06, FE-08). Served by the binary it draws the live index: the SVG map (ModeMap) up to
+// I1's 2,000 drawn elements, WebGL above it. Around it: the mode and detail controls, the left rail, the right
+// sidebar (Details and Ask), the legend, the node menu, filters, and the timeline. The date, compare, share and
+// export machinery is unchanged from before the restoration.
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKey, type ReactNode } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { ChevronLeft, MonitorOff, X } from "lucide-react";
+import { ArrowLeftRight, ChevronLeft, Copy, Flag, ListFilter, LogIn, LogOut, MessageSquare, MonitorOff, Orbit, PanelRight, Route, SearchX, Star, StarOff, TriangleAlert, X } from "lucide-react";
+import type { Answer } from "@/lib/ask";
 import type { GraphSlice, Reach } from "@/lib/api";
 import { get } from "@/lib/api/client";
-import { useCommits, useGraph, useMode, useStructure, useWorkspaces, wsRoute } from "@/lib/api/live";
+import { bump } from "@/lib/api/cache";
+import { useCommits, useGraph, useMode, useServices, useStructure, useWorkspaces, wsRoute } from "@/lib/api/live";
 import { endOfLocalDay, localDay } from "@/lib/api/at";
 import { fmtDate, fmtNum } from "@/lib/date";
 import AppShell, { ASK_EVENT, VIEW_TABS } from "../shell/AppShell";
 import AddedHint from "../shell/AddedHint";
-import { askStore, focusComposer } from "../ask/store";
-import { actionOf, useAction } from "../shell/keymap";
+import { AskDocked } from "../Ask";
+import { findTurn, askStore } from "../ask/store";
+import Sidebar, { showSidebar } from "../sidebar/Sidebar";
+import { useAction } from "../shell/keymap";
 import EmptyState from "../shell/EmptyState";
 import Timeline, { DAY, type Tick } from "../timeline/Timeline";
 import { nearest } from "../timeline/bins";
 import { toast } from "../shell/toast";
 import { parse, safeBack, toLink, type ViewState } from "@/lib/viewState";
 import ShareBar from "./ShareBar";
-import { download, fileName, MAX_SVG_ELEMENTS, pngFromSvg, svgElements, svgFile, type GLExport } from "./share";
+import { download, fileName, MAX_SVG_ELEMENTS, pngFromSvg, svgFile, svgElements, type GLExport } from "./share";
 import TableView from "./TableView";
 import CorrectionList from "./CorrectionList";
 import Details from "./Details";
-import { compare, hasLayout, layout as levelLayout, owners, placed, rollUp, type Compared, type DiffState, type Level } from "./levels";
-import { degrees, linked, sayFile, sayFolder, shown, topFolder } from "./table";
+import LinkInspector, { CorrectLink } from "./LinkInspector";
+import { adaptiveAlt, ontologyAlt } from "./glModes";
+import { recentLinks, seqClock } from "./recent";
+import { compare, hasLayout, layout as levelLayout, owners, rollUp, type Compared, type DiffState, type Level } from "./levels";
+import { degrees, shown } from "./table";
 import type { GLLevel } from "./WebGLMap";
+import { assign, tintCss, type ServiceInfo } from "./domains";
+import { buildModel, bundle, descendants, fanIn, HIDDEN_BELOW, linkCounts, shortName, viewAt, type Depth, type MEdge, type Model } from "./graphModel";
+import { networkLayout, ontologyLayout } from "./graphLayout";
+import ModeMap, { MODES, sharedCam, type LayoutMode, type MapControls } from "./ModeMap";
+import NodeMenu, { type MenuItem, type MenuReq, type MenuTarget } from "./NodeMenu";
+import Rail, { DOMAIN_PREFIX } from "./Rail";
+import Legend from "./Legend";
+import { EdgePanel, WorkspacePanel } from "./Panels";
+import { MapFailed, MapOpening } from "./MapStates";
 import "./liveMap.css";
 
 // sigma and graphology load with the WebGL map, not with every page
@@ -45,78 +65,22 @@ export default function MapRoute() {
 
 /** I1: the SVG path draws at most this many nodes plus links; above it the WebGL map (FE-08) takes over. */
 const MAX_DRAWN = 2000;
-const GOLDEN = Math.PI * (3 - Math.sqrt(5));
-const STEP = 9; // spacing between files in a folder
-
-type Pt = { x: number; y: number };
-const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const n = (k: number, what: string) => `${fmtNum(k)} ${what}${k === 1 ? "" : "s"}`;
-const hue = (i: number) => (i < 6 ? `var(--hue-${i + 1})` : "var(--steel)");
 const token = (i: number) => (i >= 0 && i < 6 ? `--hue-${i + 1}` : "--steel");
 const NOUN: Record<Level, { one: string; many: string }> = { service: { one: "service", many: "services" }, module: { one: "module", many: "modules" }, file: { one: "file", many: "files" } };
-
-/** Stored positions (I2) are in the indexer's units, where a file's radius is 1; the SVG map spaces files wider. */
-const STORED_SCALE = 6;
-
-/**
- * Positions for the SVG map, from the workspace now so they hold still while the date moves (I2). A file sits where
- * the index placed it, and each top folder is a disc around its files. On an index with no layout rows yet, each top
- * folder is a disc of files (a sunflower, ordered by a hash of the id so a file keeps its rank as others come and
- * go), and the discs are packed on shelves, largest first. A file that isn't there now gets a seat by its hash.
- */
-function svgLayout(s: GraphSlice) {
-  const count = s.nodes.id.length;
-  const folder = s.nodes.name.map(topFolder);
-  const groups = [...new Set(folder)].sort();
-  const pos = new Map<string, Pt>();
-  const stored = hasLayout(s);
-  const centres = new Map<string, Pt & { r: number }>();
-  const members = new Map<string, number[]>(groups.map((g) => [g, []]));
-  folder.forEach((g, i) => members.get(g)!.push(i));
-  const bySize = [...groups].sort((a, b) => members.get(b)!.length - members.get(a)!.length || a.localeCompare(b));
-  const radius = (g: string) => STEP * Math.sqrt(members.get(g)!.length + 1) + 24;
-  const area = bySize.reduce((a, g) => a + (2 * radius(g)) ** 2, 0);
-  const width = bySize.length ? Math.max(2 * radius(bySize[0]), Math.sqrt(area) * 1.3) : 0;
-  let x = 0, y = 0, row = 0;
-  const at0 = (i: number): Pt => ({ x: s.nodes.x[i] * STORED_SCALE, y: s.nodes.y[i] * STORED_SCALE });
-  for (const g of bySize) {
-    let c: Pt & { r: number };
-    if (stored) {
-      // the disc around the folder's placed files
-      const ps = members.get(g)!.filter((i) => placed(s, i)).map(at0);
-      const cx = ps.length ? ps.reduce((a, p) => a + p.x, 0) / ps.length : 0, cy = ps.length ? ps.reduce((a, p) => a + p.y, 0) / ps.length : 0;
-      c = { x: cx, y: cy, r: Math.max(0, ...ps.map((p) => Math.hypot(p.x - cx, p.y - cy))) + 24 };
-    } else {
-      const r = radius(g);
-      if (x > 0 && x + 2 * r > width) { x = 0; y += row; row = 0; }
-      c = { x: x + r, y: y + r, r };
-      x += 2 * r; row = Math.max(row, 2 * r);
-    }
-    centres.set(g, c);
-    members.get(g)!.sort((a, b) => hash(s.nodes.id[a]) - hash(s.nodes.id[b])).forEach((i, k) => {
-      const rr = STEP * Math.sqrt(k + 0.5), a = k * GOLDEN;
-      pos.set(s.nodes.id[i], stored && placed(s, i) ? at0(i) : { x: c.x + rr * Math.cos(a), y: c.y + rr * Math.sin(a) });
-    });
-  }
-  const all = [...pos.values()];
-  const pad = 40;
-  const xs = all.map((p) => p.x), ys = all.map((p) => p.y);
-  const box = count ? { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, w: Math.max(...xs) - Math.min(...xs) + 2 * pad, h: Math.max(...ys) - Math.min(...ys) + 2 * pad } : { x: 0, y: 0, w: 100, h: 100 };
-  const at = (id: string, name: string): Pt => {
-    const p = pos.get(id);
-    if (p) return p;
-    const c = centres.get(topFolder(name)) ?? { x: box.x + box.w / 2, y: box.y + box.h / 2, r: 24 };
-    const k = hash(id) % 64, rr = Math.min(c.r * 0.9, STEP * Math.sqrt(k + 0.5)), a = k * GOLDEN;
-    return { x: c.x + rr * Math.cos(a), y: c.y + rr * Math.sin(a) };
-  };
-  return { at, groups, centres, box };
-}
+const LOD: Record<Depth, Level> = { 1: "service", 2: "module", 3: "file" };
+const DEPTH: Record<Level, Depth> = { service: 1, module: 2, file: 3 };
+const RAIL_KEY = "cartograph:rail";
+const PINS_KEY = "cartograph:pins";
+const LINK_KINDS: [string, string][] = [["all", "All links"], ["imports", "Imports"], ["calls", "Calls"], ["http", "HTTP"], ["event", "Events"], ["db", "Database"]];
+const MIN_USED = [0, 1, 2, 5, 10];
 
 /** Hash state the views link with: #focus=<id>, #trace=<id>, #commit=<sha>, each with an optional &back=<route>. */
 const readHash = () => new URLSearchParams(typeof location === "undefined" ? "" : location.hash.slice(1));
 /** FE-19: the one phone-and-tablet breakpoint for the map; CSS says the same in `max-width: 900px`. */
 const narrow = () => window.matchMedia("(max-width: 900px)").matches;
 const backLabel = (route: string) => VIEW_TABS.find((t) => t.href === route)?.label ?? route.split("/").filter(Boolean).pop() ?? "map";
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
 function LiveMap() {
   const { current, loading: wsLoading } = useWorkspaces();
@@ -125,7 +89,18 @@ function LiveMap() {
   const [knob, setKnob] = useState<string | null>(null); // the timeline's commit, as it moves
   const [sha, setSha] = useState(""); // the commit the map is drawn at, a moment after the knob rests
   const at = sha || (day ? endOfLocalDay(day) : "");
-  const [mode, setMode] = useState<"map" | "table">("map");
+  const [show, setShow] = useState<"map" | "table">("map");
+  const [lm, setLm] = useState<LayoutMode>("network");
+  const [group, setGroup] = useState<"domain" | "none">("domain");
+  const [recentOn, setRecentOn] = useState(true);
+  const [fixId, setFixId] = useState<string | null>(null); // "Mark link as wrong" from the menu: the link whose dialog is open
+  const [adaptSeen, setAdaptSeen] = useState(false); // the WebGL map lays Adaptive out once it is asked for
+  const [detail, setDetail] = useState<Depth | "auto">("auto");
+  const [autoDepth, setAutoDepth] = useState<Depth>(1);
+  const [kind, setKind] = useState("all");
+  const [weak, setWeak] = useState(false);
+  const [minUsed, setMinUsed] = useState(0);
+  const [cnt, setCnt] = useState<{ total: number; shown: number; depth: Depth } | null>(null);
   const firstRead = useRef(true);
   const [filter, setFilter] = useState("");
   const [cmp, setCmp] = useState<{ a: number; b: number } | null>(null);
@@ -137,18 +112,31 @@ function LiveMap() {
   const [trace, setTrace] = useState<{ id: string; nodes: Set<string>; links: Set<string> } | null>(null);
   const [focusTick, setFocusTick] = useState(0);
   const glExport = useMemo<GLExport>(() => ({}), []);
+  const ctl = useMemo<MapControls>(() => ({}), []);
   const [flyLevel, setFlyLevel] = useState<{ level: Level; n: number }>({ level: "service", n: 0 });
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [scopeId, setScopeId] = useState<string | null>(null);
+  const [edge, setEdge] = useState<MEdge | null>(null);
+  const [railOpen, setRailOpen] = useState(true);
+  const [pins, setPins] = useState<Set<string>>(new Set());
+  const [menu, setMenu] = useState<MenuReq | null>(null);
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [glHover, setGlHover] = useState<{ kind: "node" | "edge"; id: string; level: Level; x: number; y: number } | null>(null);
+  const [glLink, setGlLink] = useState<string | null>(null);
+  const [askQ, setAskQ] = useState<string | undefined>(undefined);
 
   // a workspace past the SVG map's size starts fetching the WebGL map before its data arrives
   // FE-19: below 900px the table is the default and the map a tab, so sigma waits until the map tab is opened
-  useEffect(() => { if (mode === "map" && (current?.files ?? 0) > MAX_DRAWN / 2) void import("./WebGLMap").then((m) => m.loadLibs()); }, [current?.files, mode]);
+  useEffect(() => { if (show === "map" && (current?.files ?? 0) > MAX_DRAWN / 2) void import("./WebGLMap").then((m) => m.loadLibs()); }, [current?.files, show]);
   const g = useGraph(ws, at);
   const s = g.data;
   const nowG = useGraph(ws, "");
   const structure = useStructure(ws).data;
+  const svcList = useServices(ws);
   // the map's data is the slice and the structure it rolls up into (FE-08's gate is timed from here)
   useEffect(() => { if (s && structure && !performance.getEntriesByName("cartograph:map-data").length) performance.mark("cartograph:map-data"); }, [s, structure]);
-  const commitList = useCommits(ws).data;
+  const commitRes = useCommits(ws);
+  const commitList = commitRes.data;
   const commits: Tick[] = useMemo(() => (commitList ?? []).map((c) => ({ sha: c.sha, ms: Date.parse(c.date), repo: c.repo, message: c.message })), [commitList]);
   const bySha = useMemo(() => new Map(commits.map((c) => [c.sha, c])), [commits]);
   const days = useMemo(() => Int32Array.from(commits, (c) => Math.floor(c.ms / DAY)), [commits]);
@@ -179,7 +167,7 @@ function LiveMap() {
   // compare runs earlier against later, whichever handle is which
   const bEarlier = cmp ? cmp.b < cmp.a : false;
 
-  // the hash: #focus, #trace, #commit, #back, #renderer=webgl
+  // the hash: #focus, #trace, #commit, #back, #lod, #renderer=webgl, #ask, #answer
   const pendingFocus = useRef<string | null>(null);
   useEffect(() => {
     const read = () => {
@@ -190,32 +178,57 @@ function LiveMap() {
       setBack(safeBack(v.back));
       if (p.has("v")) {
         // a share link is the whole view: what it doesn't name goes back to its default
-        setDay(""); setKnob(null); setSha(""); setCmp(null); setSide(false); setMode(narrow() ? "table" : "map"); setFilter(""); setTrace(null); setSelKey(null);
+        setDay(""); setKnob(null); setSha(""); setCmp(null); setSide(false); setShow(narrow() ? "table" : "map"); setFilter(""); setTrace(null); setSelKey(null);
+        setDetail("auto"); setKind("all"); setMinUsed(0); setWeak(false); setFocusId(null); setEdge(null); setLm("network");
       }
       if (v.t) { setDay(v.t); setKnob(null); setSha(""); }
       if (v.commit) { setSha(v.commit); setKnob(v.commit); }
       if (v.cmp) setCmp(v.cmp);
-      if (v.view) { setMode(v.view === "table" ? "table" : "map"); setSide(v.view === "side"); }
-      else if (firstRead.current && !p.has("v") && narrow()) setMode("table");
+      if (v.view) { setShow(v.view === "table" ? "table" : "map"); setSide(v.view === "side"); }
+      else if (firstRead.current && !p.has("v") && narrow()) setShow("table");
       firstRead.current = false;
       if (v.q !== undefined) setFilter(v.q);
-      if (v.lod) { setGlLevel(v.lod); setFlyLevel((f) => ({ level: v.lod!, n: f.n + 1 })); }
+      if (v.mode) setLm(v.mode);
+      if (v.kinds?.length) setKind(v.kinds[0]);
+      if (v.minc !== undefined) setWeak(v.minc < HIDDEN_BELOW);
+      if (v.lod) { setGlLevel(v.lod); setDetail(DEPTH[v.lod]); setFlyLevel((f) => ({ level: v.lod as Level, n: f.n + 1 })); }
       const f = v.focus ?? v.trace;
       if (f) pendingFocus.current = f;
+      if (v.focus) pendingFocusView.current = true;
       if (v.trace) void traceFrom(v.trace);
+      // an answer from the /ask page: its evidence is lit here
+      const an = p.get("answer");
+      const hit = an ? findTurn(an) : null;
+      if (hit) { askStore.openThread(hit.thread.id); setAnswer(hit.turn.a); }
       setFocusTick((k) => k + 1);
     };
-    // Ask on the map (#ask, #ask=<question>, the header's Ask): the floating chat
-    const ask = () => { askStore.setMode("floating"); askStore.setFloat("open"); focusComposer(); };
-    const askHash = () => { if (readHash().has("ask")) ask(); };
+    // Ask on the map (#ask, #ask=<question>, the header's Ask): the sidebar's Ask tab, or the floating chat while it floats
+    const askHash = () => { const a = readHash(); if (a.has("ask")) { const q = a.get("ask")?.trim(); if (q) setAskQ(q); window.dispatchEvent(new Event(ASK_EVENT)); } };
     read(); askHash();
     window.addEventListener("hashchange", read);
     window.addEventListener("hashchange", askHash);
-    window.addEventListener(ASK_EVENT, ask);
-    return () => { window.removeEventListener("hashchange", read); window.removeEventListener("hashchange", askHash); window.removeEventListener(ASK_EVENT, ask); };
+    return () => { window.removeEventListener("hashchange", read); window.removeEventListener("hashchange", askHash); };
     // traceFrom reads the workspace when it runs
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const pendingFocusView = useRef(false);
+
+  // the rail and the pins remember themselves
+  useEffect(() => {
+    try {
+      const r = localStorage.getItem(RAIL_KEY);
+      setRailOpen(r === null ? !window.matchMedia("(max-width: 900px)").matches : r === "1");
+      setPins(new Set(JSON.parse(localStorage.getItem(PINS_KEY) ?? "[]")));
+    } catch { /* storage unavailable */ }
+  }, []);
+  const toggleRail = () => setRailOpen((o) => { try { localStorage.setItem(RAIL_KEY, o ? "0" : "1"); } catch { /* storage unavailable */ } return !o; });
+  const togglePin = (id: string) => {
+    const next = new Set(pins);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setPins(next);
+    try { localStorage.setItem(PINS_KEY, JSON.stringify([...next])); } catch { /* storage unavailable */ }
+    return next.has(id);
+  };
 
   // a commit from the hash is looked up in the index's own list: a short sha becomes the full one, an unknown one is dropped
   useEffect(() => {
@@ -237,12 +250,38 @@ function LiveMap() {
   const svcA = useGraph(lvWs, at, "service"), modA = useGraph(lvWs, at, "module");
   const svcB = useGraph(cmp ? lvWs : undefined, bAt ?? "", "service"), modB = useGraph(cmp ? lvWs : undefined, bAt ?? "", "module");
   const svcNow = useGraph(lvWs, "", "service"), modNow = useGraph(lvWs, "", "module");
-  const L = useMemo(() => (!gl && nowSlice ? svgLayout(nowSlice) : null), [gl, nowSlice]);
   const cA = useMemo<Compared | null>(() => (cmp && s && sB ? (bEarlier ? compare(sB, s) : compare(s, sB)) : null), [cmp, s, sB, bEarlier]);
-  /** The file-level slice the map, the table and the walk read: the date's, or both dates' union in compare. */
+  /** The file-level slice the map, the table and the rail read: the date's, or both dates' union in compare. */
   const fileSlice = cA?.slice ?? s;
   const vis = useMemo(() => (fileSlice ? shown(fileSlice, filter) : { nodes: [], links: [] }), [fileSlice, filter]);
   const deg = useMemo(() => (fileSlice ? degrees(fileSlice) : { inn: [], out: [] }), [fileSlice]);
+
+  // ---------- the model, the domains and the layouts (workspace now, so they hold still while the date moves) ----------
+  const nowModel = useMemo(() => (structure && nowSlice ? buildModel(structure, nowSlice) : null), [structure, nowSlice]);
+  const model = useMemo<Model | null>(() => (structure && fileSlice ? (fileSlice === nowSlice ? nowModel : buildModel(structure, fileSlice)) : null), [structure, fileSlice, nowSlice, nowModel]);
+  const fanNow = useMemo(() => (nowModel && nowSlice ? fanIn(viewAt(nowModel, nowSlice, { depth: 1 }).edges) : new Map<string, number>()), [nowModel, nowSlice]);
+  const dm = useMemo(() => {
+    const list: ServiceInfo[] = svcList.data
+      ? svcList.data.map((x) => ({ id: x.id, name: x.name, domain: x.domain, paths: x.paths, repo: x.repo }))
+      : (structure?.services ?? []).map((x) => ({ id: x.id, name: x.name, paths: [x.path] }));
+    return assign(list, (id) => fanNow.get(id) ?? 0);
+  }, [svcList.data, structure, fanNow]);
+  const layouts = useMemo(() => (nowModel ? { network: networkLayout(nowModel, dm), ontology: ontologyLayout(nowModel) } : null), [nowModel, dm]);
+  const hueOf = useCallback((svc: string) => tintCss(dm.tintOf(svc)), [dm]);
+
+  // ---------- the rail's figures: links touching each node now, and 90 days before the date shown ----------
+  const thenAt = useMemo(() => {
+    const ms = t - 90 * DAY;
+    let k = -1;
+    for (let i = 0; i < commits.length; i++) if (commits[i].ms <= ms) k = i; else break;
+    return k < 0 ? undefined : commits[k].sha;
+  }, [t, commits]);
+  const thenG = useGraph(!gl && !cmp ? ws : undefined, thenAt ?? "");
+  const railNow = useMemo(() => (model && fileSlice ? linkCounts(model, fileSlice, weak) : new Map<string, number>()), [model, fileSlice, weak]);
+  const railThen = useMemo(() => {
+    if (!structure || !thenG.data || !thenAt) return undefined;
+    return linkCounts(buildModel(structure, thenG.data), thenG.data, weak);
+  }, [structure, thenG.data, thenAt, weak]);
 
   // ---------- the WebGL map's levels (FE-08) ----------
   const nowServed = useMemo(() => (served && !svcNow.error && !modNow.error ? { service: svcNow.data, module: modNow.data } : undefined),
@@ -252,7 +291,6 @@ function LiveMap() {
     if (nowServed && (!nowServed.service || !nowServed.module)) return null; // the index's discs are on their way
     return levelLayout(nowSlice, structure, undefined, nowServed);
   }, [gl, nowSlice, structure, nowServed]);
-  const svcIndex = useMemo(() => new Map((structure?.services ?? []).map((x, k) => [x.id, k])), [structure]);
   const holderSvc = useMemo(() => new Map([...(structure?.services ?? []).map((x) => [x.id, x.id] as const), ...(structure?.modules ?? []).map((m) => [m.id, m.service] as const)]), [structure]);
   const glLevels = useMemo(() => {
     if (!gl || !structure || !s) return null;
@@ -285,15 +323,27 @@ function LiveMap() {
     out.module.service = (i) => holderSvc.get(out.module.slice.nodes.id[i]) ?? "";
     return out;
   }, [gl, structure, s, sB, bEarlier, holderSvc, served, svcA.data, svcA.error, modA.data, modA.error, svcB.data, svcB.error, modB.data, modB.error]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hueOf = useCallback((svc: string) => token(svcIndex.get(svc) ?? -1), [svcIndex]);
   // FE-12: the WebGL map draws what the table lists, under the same filter
+  const clock = useMemo(() => seqClock((commitList ?? []).map((c) => ({ seq: c.seq, ms: Date.parse(c.date) }))), [commitList]);
+  const tNow = Math.min(t, today);
   const glDrawn = useMemo(() => {
     const f = filter.trim().toLowerCase();
-    if (!glLevels || !f) return glLevels;
+    if (!glLevels) return glLevels;
     const out = {} as Record<Level, GLLevel>;
-    for (const lv of ["service", "module", "file"] as Level[]) out[lv] = { ...glLevels[lv], hide: glLevels[lv].slice.nodes.name.map((x) => !x.toLowerCase().includes(f)) };
+    for (const lv of ["service", "module", "file"] as Level[]) {
+      const x = glLevels[lv];
+      out[lv] = { ...x, hide: f ? x.slice.nodes.name.map((nm) => !nm.toLowerCase().includes(f)) : undefined, recent: recentOn && !x.diff ? recentLinks(x.slice, clock, tNow) : undefined };
+    }
     return out;
-  }, [glLevels, filter]);
+  }, [glLevels, filter, recentOn, clock, tNow]);
+  // Adaptive and Ontology on the WebGL map: laid out from the workspace now, so they hold still while the date moves
+  useEffect(() => { if (lm === "adaptive") setAdaptSeen(true); }, [lm]);
+  const glRolled = useMemo(() => (gl && adaptSeen && nowSlice && structure ? { svc: rollUp(nowSlice, structure, "service"), mod: rollUp(nowSlice, structure, "module") } : null), [gl, adaptSeen, nowSlice, structure]);
+  const glAdaptive = useMemo(() => (glL && glRolled ? adaptiveAlt(glL, (m) => holderSvc.get(m), glRolled.svc, glRolled.mod) : null), [glL, glRolled, holderSvc]);
+  const glOntology = useMemo(() => (gl && lm === "ontology" && glL && nowModel ? ontologyAlt(nowModel, glL) : null), [gl, lm, glL, nowModel]);
+  const glAlt = lm === "adaptive" ? glAdaptive : lm === "ontology" ? glOntology : null;
+  /** The 30-day highlight on the SVG map: file links added in the 30 days up to the date shown (not in compare). */
+  const recentFile = useMemo(() => (recentOn && fileSlice && !cA ? recentLinks(fileSlice, clock, tNow) : undefined), [recentOn, fileSlice, cA, clock, tNow]);
   const levelSlice: GraphSlice | undefined = gl ? glLevels?.[glLevel].slice : fileSlice;
   const levelDiff = gl ? glLevels?.[glLevel].diff : cA ? { node: cA.node, link: cA.link } : undefined;
   const levelVis = useMemo(() => (gl && levelSlice ? shown(levelSlice, filter) : vis), [gl, levelSlice, filter, vis]);
@@ -303,22 +353,35 @@ function LiveMap() {
   const [sel, setSelKey] = useState<{ level: Level; id: string } | null>(null);
   const panel = useRef<HTMLElement>(null);
   const back$ = useRef<HTMLElement | null>(null); // where Escape in the details panel returns focus
-  const selLevel: Level = gl ? sel?.level ?? glLevel : "file";
-  const selSlice = gl ? glLevels?.[selLevel].slice : fileSlice;
+  const selLevel: Level = sel?.level ?? (gl ? glLevel : "file");
+  // the SVG map selects a service or module too: Details reads it from the level's roll-up
+  const rolled = useMemo(() => {
+    if (gl || !structure || !fileSlice || !sel || sel.level === "file") return null;
+    return rollUp(fileSlice, structure, sel.level, owners(fileSlice, structure));
+  }, [gl, structure, fileSlice, sel]);
+  const selSlice = gl ? glLevels?.[selLevel].slice : sel && sel.level !== "file" ? rolled ?? undefined : fileSlice;
   const selIdx = sel && selSlice ? selSlice.nodes.id.indexOf(sel.id) : -1;
   const selI = selIdx >= 0 ? selIdx : null;
   const select = (i: number | null, level: Level = gl ? glLevel : "file") => {
-    const sl = gl ? glLevels?.[level].slice : fileSlice;
+    const sl = gl ? glLevels?.[level].slice : level === "file" ? fileSlice : selSlice;
     setSelKey(i === null || !sl ? null : { level, id: sl.nodes.id[i] });
+    setEdge(null);
   };
-  const selectId = (id: string) => {
+  /** Show a node's details (and light it on the map). The id may be a service, a module or a file. */
+  const selectId = (id: string, opts: { details?: boolean; fly?: boolean } = {}) => {
     if (!s) return;
     const lv: Level = holderSvc.has(id) ? (structure?.services.some((x) => x.id === id) ? "service" : "module") : "file";
-    if (gl) { setSelKey({ level: lv, id }); setFocusTick((k) => k + 1); return; }
-    if (lv === "file") { setSelKey({ level: "file", id }); return; }
-    // the SVG map draws files: a service or module shows as its files, filtered by its path
-    const h = [...(structure?.services ?? []), ...(structure?.modules ?? [])].find((x) => x.id === id);
-    if (h) setFilter(h.path);
+    setEdge(null);
+    setSelKey({ level: lv, id });
+    setFocusTick((k) => k + 1);
+    if (opts.fly !== false) setFly((k) => k + 1); // a click on the map never moves the camera under the pointer
+    if (opts.details !== false) showSidebar("details");
+  };
+  const [fly, setFly] = useState(0);
+  const openFocus = (id: string) => {
+    if (gl) return selectId(id);
+    selectId(id, { fly: false });
+    if (model?.byId.get(id)?.kind !== "workspace") setFocusId(id);
   };
   // a #focus= waits for the data it names
   useEffect(() => {
@@ -327,22 +390,27 @@ function LiveMap() {
     pendingFocus.current = null;
     // an id from a link is a name to look up: one the index doesn't have is dropped, never followed
     if (!s.nodes.id.includes(f) && !holderSvc.has(f)) { toast("That link names something this index doesn't have at this date, so it was left out."); return; }
-    selectId(f);
+    if (pendingFocusView.current) { pendingFocusView.current = false; openFocus(f); } else selectId(f);
     // selectId reads the current slice and structure
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s, structure, focusTick]);
+  }, [s, structure, model, focusTick]);
+
+  const clearSel = () => { setSelKey(null); setEdge(null); setGlLink(null); };
   // FE-22: these keys come from <Shortcuts>, so the keymap in Settings rules them
   useAction("back", () => {
     const inPanel = panel.current?.contains(document.activeElement);
-    setSelKey(null);
+    if (focusId) { setFocusId(null); return; }
+    if (answer) setAnswer(null);
+    clearSel();
     if (inPanel) back$.current?.focus();
   });
   useAction("now", () => { setDay(""); setKnob(null); setSha(""); });
-  useAction("modes", (h) => { if (h.key === "1") setMode("map"); else if (h.key === "2") setMode("table"); });
-  useAction("zoom", (h) => {
-    // the SVG camera; the WebGL map and the table have their own
-    setView((v) => { const b = v ?? L?.box; if (!b) return v; const k = h.key === "+" ? 0.8 : 1.25; const cx = b.x + b.w / 2, cy = b.y + b.h / 2; return { x: cx - (b.w * k) / 2, y: cy - (b.h * k) / 2, w: b.w * k, h: b.h * k }; });
-  });
+  useAction("modes", (h) => { setLm(h.key === "1" ? "network" : h.key === "2" ? "adaptive" : "ontology"); setShow("map"); });
+  useAction("table", () => setShow((v) => (v === "map" ? "table" : "map")));
+  useAction("zoom", (h) => ctl.zoomBy?.(h.key === "+" ? 1.35 : 1 / 1.35));
+  useAction("rail", toggleRail);
+  useAction("pin", () => { if (sel) { const m = model?.byId.get(sel.id); toast(togglePin(sel.id) ? `Pinned ${m ? shortName(m) : sel.id}` : `Unpinned ${m ? shortName(m) : sel.id}`); } });
+  useAction("focus", () => { if (sel && !gl && !typing(document.activeElement)) openFocus(sel.id); });
   const open = (i: number, from: HTMLElement) => { select(i); back$.current = from; requestAnimationFrame(() => panel.current?.focus()); };
 
   async function traceFrom(id: string) {
@@ -365,89 +433,127 @@ function LiveMap() {
     });
     return out;
   }, [trace, gl, glLevel, structure, s]);
+  /** What the SVG map lights: a trace's nodes, else an answer's evidence, each with the holders above them. */
+  const highlight = useMemo(() => {
+    const src = trace ? trace.nodes : answer ? new Set(answer.nodes) : null;
+    if (!src || !model) return null;
+    const out = new Set<string>();
+    for (const id of src) for (let x = model.byId.get(id); x; x = x.parent ? model.byId.get(x.parent) : undefined) out.add(x.id);
+    return out;
+  }, [trace, answer, model]);
 
-  const walk = useWalk(fileSlice, vis, deg, !gl && sel ? selI : null, (i) => select(i, "file"));
   /** Side by side: the second pane takes the first one's camera, so both move as one (I4). */
   const camHolder = useMemo(() => ({} as { cam?: unknown }), [side, cmp === null]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shared = useMemo(() => sharedCam(), [side, cmp === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---------- the SVG camera ----------
-  const [view, setView] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
-  const drag = useRef<{ x: number; y: number } | null>(null);
-  useEffect(() => { setView(null); }, [L?.box.w, L?.box.h]);
-  const box = view ?? L?.box;
-  const u = L ? Math.max(L.box.w, L.box.h) / 900 : 1; // one screen pixel, roughly, at the fitted zoom
-  const onWheel = (e: ReactWheel<SVGSVGElement>) => {
-    if (!box) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    const k = Math.exp(e.deltaY * 0.0015);
-    const px = box.x + ((e.clientX - r.left) / r.width) * box.w, py = box.y + ((e.clientY - r.top) / r.height) * box.h;
-    setView({ x: px - (px - box.x) * k, y: py - (py - box.y) * k, w: box.w * k, h: box.h * k });
+  // the rail's pick scopes the map; the path filter does too (everything else dims)
+  const scope = useMemo(() => {
+    if (!model) return null;
+    const f = filter.trim().toLowerCase();
+    if (f) {
+      const out = new Set<string>();
+      for (const x of model.nodes) {
+        if (x.kind === "workspace" || !(x.name.toLowerCase().includes(f) || x.path.toLowerCase().includes(f))) continue;
+        for (const id of descendants(model, x.id)) out.add(id);
+        for (let p: typeof x | undefined = x; p; p = p.parent ? model.byId.get(p.parent) : undefined) out.add(p.id);
+      }
+      return out;
+    }
+    if (!scopeId) return null;
+    if (scopeId.startsWith(DOMAIN_PREFIX)) {
+      const d = dm.domains.find((x) => x.id === scopeId.slice(DOMAIN_PREFIX.length));
+      if (!d) return null;
+      const out = new Set<string>();
+      for (const sid of d.services) if (model.byId.has(sid)) for (const id of descendants(model, sid)) out.add(id);
+      return out;
+    }
+    return model.byId.has(scopeId) ? descendants(model, scopeId) : null;
+  }, [model, filter, scopeId, dm]);
+  const railPick = (id: string) => {
+    setScopeId((c) => (c === id ? null : id));
+    if (!id.startsWith(DOMAIN_PREFIX)) selectId(id);
   };
-  const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (!drag.current || !box) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    const dx = ((e.clientX - drag.current.x) / r.width) * box.w, dy = ((e.clientY - drag.current.y) / r.height) * box.h;
-    drag.current = { x: e.clientX, y: e.clientY };
-    setView({ ...box, x: box.x - dx, y: box.y - dy });
-  };
+
   const nameOf = useCallback((id: string) => {
     const i = fileSlice?.nodes.id.indexOf(id) ?? -1;
     if (i >= 0) return fileSlice!.nodes.name[i];
     return [...(structure?.services ?? []), ...(structure?.modules ?? [])].find((x) => x.id === id)?.name ?? id;
   }, [fileSlice, structure]);
 
-  const svgPane = (sl: GraphSlice, diff: Compared | null, only: "a" | "b" | null, label: string) => {
-    if (!L || !box) return null;
-    const keep = (i: number) => !only || !diff || (only === "a" ? diff.node[i] !== "added" : diff.node[i] !== "removed");
-    const keepL = (j: number) => !only || !diff || (only === "a" ? diff.link[j] !== "added" : diff.link[j] !== "removed");
-    const st = (k: DiffState | undefined) => (k && k !== "unchanged" ? ` is-${k}` : k ? " is-same" : "");
-    const nodes = vis.nodes.filter(keep);
-    const folders = new Set(nodes.map((i) => topFolder(sl.nodes.name[i])));
-    const lit = (id: string) => !trace || trace.nodes.has(id);
-    return (
-      <svg className="lm-svg" viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} tabIndex={0} role="application" aria-roledescription="map"
-        aria-label={`${label}Map of ${nodes.length} files and ${vis.links.filter(keepL).length} import links`} aria-describedby="lm-walk-keys"
-        onKeyDown={walk.onKeyDown} onFocus={walk.onFocus}
-        onWheel={onWheel} onPointerDown={(e) => { drag.current = { x: e.clientX, y: e.clientY }; }} onPointerMove={onMove} onPointerUp={() => { drag.current = null; }} onPointerLeave={() => { drag.current = null; }}
-        onClick={(e) => { if (e.target === e.currentTarget) setSelKey(null); }}>
-        {[...L.centres].filter(([f]) => folders.has(f)).map(([f, c]) => (
-          <g key={f}><circle className={walk.folder === f && selI === null ? "lm-group is-walk" : "lm-group"} cx={c.x} cy={c.y} r={c.r} /><text className="lm-glabel" x={c.x} y={c.y - c.r + 16 * u} fontSize={11 * u}>{f}</text></g>
-        ))}
-        <g className={selI === null && !trace ? undefined : "lm-dim"}>
-          {vis.links.filter(keepL).map((j) => {
-            const f = sl.links.from[j], a = L.at(sl.nodes.id[f], sl.nodes.name[f]), b = L.at(sl.nodes.id[sl.links.to[j]], sl.nodes.name[sl.links.to[j]]);
-            const on = (selI !== null && (f === selI || sl.links.to[j] === selI)) || (!!trace && trace.links.has(sl.links.id[j]));
-            return <line key={sl.links.id[j]} className={`lm-link${on ? " is-on" : ""}${only ? "" : st(diff?.link[j])}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
-          })}
-        </g>
-        {nodes.map((i) => {
-          const p = L.at(sl.nodes.id[i], sl.nodes.name[i]);
-          return (
-            <circle key={sl.nodes.id[i]} className={`lm-node${i === selI ? " is-sel" : ""}${only ? "" : st(diff?.node[i])}${lit(sl.nodes.id[i]) ? "" : " is-faint"}`} cx={p.x} cy={p.y} r={(i === selI ? 6 : 4) * u}
-              style={{ fill: hue(L.groups.indexOf(topFolder(sl.nodes.name[i]))) }} onClick={() => select(i, "file")}>
-              <title>{sl.nodes.name[i]}</title>
-            </circle>
-          );
-        })}
-        {selI !== null && keep(selI) && (() => { const p = L.at(sl.nodes.id[selI], sl.nodes.name[selI]); return <text className="lm-label" x={p.x + 9 * u} y={p.y + 4 * u} fontSize={12 * u} strokeWidth={3 * u}>{sl.nodes.name[selI]}</text>; })()}
-      </svg>
-    );
+  // ---------- the node menu ----------
+  const openMenu = (target: MenuTarget, atPt: { x: number; y: number } | null, from: Element) => setMenu({ target, at: atPt, from });
+  const copyPath = async (path: string) => {
+    let ok = false;
+    try { await navigator.clipboard.writeText(path); ok = true; } catch {
+      // clipboard API blocked (no permission, not a secure context): fall back to a hidden textarea
+      const ta = Object.assign(document.createElement("textarea"), { value: path, readOnly: true });
+      ta.style.cssText = "position:fixed;opacity:0;pointer-events:none";
+      document.body.append(ta);
+      ta.select();
+      try { ok = document.execCommand("copy"); } catch { /* nothing left to try */ }
+      ta.remove();
+    }
+    toast(ok ? `Copied ${path}` : "Couldn't copy the path. It's shown in Details to select by hand.");
   };
+  const askAbout = (id: string, q?: string) => { selectId(id, { details: false }); if (q) setAskQ(q); window.dispatchEvent(new Event(ASK_EVENT)); };
+  /** The line a link target names, found among the lines drawn at the depth in view. */
+  const edgeOf = (a: string, b: string): MEdge | null => {
+    if (!model || !fileSlice) return null;
+    const depth: Depth = focusId ? 2 : cnt?.depth ?? (detail === "auto" ? autoDepth : detail);
+    const v = viewAt(model, fileSlice, { depth, kind, weak, minUsed });
+    const edges = depth === 1 ? bundle(v.edges, dm) : v.edges;
+    return edges.find((e) => (e.from === a && e.to === b) || (e.from === b && e.to === a)) ?? null;
+  };
+  const inspect = (e: MEdge) => { setSelKey(null); setEdge(e); showSidebar("details"); };
+  const menuView = (tg: MenuTarget): { title: string; sub: string; items: MenuItem[] } | null => {
+    if (!model) return null;
+    if (tg.type === "link") {
+      const A = model.byId.get(tg.a), B = model.byId.get(tg.b);
+      if (!A || !B) return null;
+      const e = edgeOf(tg.a, tg.b);
+      return {
+        title: `${shortName(A)} → ${shortName(B)}`,
+        sub: e ? n(e.count, "link") : "Link",
+        items: [
+          { label: "Inspect link", icon: ArrowLeftRight, hidden: !e, run: () => e && inspect(e) },
+          { label: "Mark link as wrong", icon: Flag, hidden: !e, run: () => { if (!e) return; if (e.ids.length === 1 && fileSlice) { setFixId(fileSlice.links.id[e.ids[0]]); return; } inspect(e); toast(`This line holds ${e.count} links. Pick one in Details, then mark it as wrong.`); } },
+          { label: `Go to source · ${shortName(A)}`, icon: LogOut, run: () => selectId(tg.a) },
+          { label: `Go to target · ${shortName(B)}`, icon: LogIn, run: () => selectId(tg.b) },
+        ],
+      };
+    }
+    const x = model.byId.get(tg.id);
+    if (!x) return null;
+    const ws0 = x.kind === "workspace", isPinned = pins.has(x.id);
+    return {
+      title: shortName(x),
+      sub: x.kind === "service" ? "Service" : x.kind === "module" ? "Module" : x.kind === "file" ? "File" : "Workspace",
+      items: [
+        { label: isPinned ? "Unpin" : "Pin", icon: isPinned ? StarOff : Star, hint: "P", key: "p", hidden: ws0, run: () => toast(togglePin(x.id) ? `Pinned ${shortName(x)}` : `Unpinned ${shortName(x)}`) },
+        { label: "Open focus view", icon: Orbit, hidden: ws0 || focusId === x.id || gl, run: () => openFocus(x.id) },
+        { label: "Show details", icon: PanelRight, run: () => selectId(x.id) },
+        { label: "Ask about this", icon: MessageSquare, run: () => askAbout(x.id) },
+        { label: "What breaks if this changes", icon: TriangleAlert, hidden: ws0, run: () => askAbout(x.id, `/impact @${shortName(x)} `) },
+        { label: "Trace on the map", icon: Route, hidden: ws0, run: () => { location.hash = `trace=${encodeURIComponent(x.id)}`; } },
+        { label: "Copy path", icon: Copy, hidden: ws0, run: () => void copyPath(x.path) },
+      ],
+    };
+  };
+  const mv = menu ? menuView(menu.target) : null;
 
   // ---------- FE-17: the link and the exports ----------
   const shareState: ViewState = {
-    t: day || undefined, commit: sha || undefined, lod: gl ? glLevel : undefined, focus: sel?.id, trace: trace?.id,
+    t: day || undefined, commit: sha || undefined, lod: gl ? glLevel : detail === "auto" ? undefined : LOD[detail], focus: focusId ?? sel?.id, trace: trace?.id,
     cmp: cmp ? { a: Math.round(cmp.a), b: Math.round(cmp.b) } : undefined,
-    view: mode === "table" ? "table" : side && cmp ? "side" : undefined, q: filter.trim() || undefined,
+    kinds: kind !== "all" ? [kind as NonNullable<ViewState["kinds"]>[number]] : undefined, minc: weak ? 0 : undefined,
+    view: show === "table" ? "table" : side && cmp ? "side" : undefined, q: filter.trim() || undefined, mode: lm !== "network" ? lm : undefined,
   };
   const link = toLink(current?.name ?? "", "/", shareState);
-  const paneReason = mode !== "map" || lost ? "Switch to the map to export it." : side && cmp ? "Export one pane at a time: pick Overlay first." : null;
-  // the SVG map draws one element per file and link, and three per folder
-  const drawnEls = !gl && L && s ? vis.nodes.length + vis.links.length + 3 * L.centres.size + 4 : size;
-  const pngReason = paneReason ?? (gl && !glLevels ? "The map is still loading." : !gl && !s ? "The map is still loading." : null);
+  const paneReason = show !== "map" || lost ? "Switch to the map to export it." : side && cmp ? "Export one pane at a time: pick Overlay first." : null;
+  const pngReason = paneReason ?? (gl && !glLevels ? "The map is still loading." : !gl && !model ? "The map is still loading." : null);
   const svgReason = paneReason ?? (gl
     ? (size > MAX_SVG_ELEMENTS ? `This view has ${fmtNum(size)} elements. SVG export stops at ${fmtNum(MAX_SVG_ELEMENTS)}. Export a PNG, or narrow the view.` : "This map is drawn in WebGL, which has no SVG. Export a PNG.")
-    : !s ? "The map is still loading." : drawnEls > MAX_SVG_ELEMENTS ? `This view has ${fmtNum(drawnEls)} elements. SVG export stops at ${fmtNum(MAX_SVG_ELEMENTS)}.` : null);
+    : !model ? "The map is still loading." : null);
   const stamp = day || localDay(new Date(today));
   const savePng = async () => {
     let blob: Blob;
@@ -455,7 +561,7 @@ function LiveMap() {
     else {
       const el = document.querySelector<SVGSVGElement>("svg.lm-svg")!;
       const r = el.getBoundingClientRect();
-      blob = await pngFromSvg(svgFile(el), r.width || 1200, r.height || 800);
+      blob = await pngFromSvg(svgFile(el), Math.round(r.width) || 1200, Math.round(r.height) || 800);
     }
     const name = fileName(current?.name ?? "", "png", stamp);
     download(blob, name);
@@ -464,50 +570,114 @@ function LiveMap() {
   const saveSvg = async () => {
     const el = document.querySelector<SVGSVGElement>("svg.lm-svg");
     if (!el) throw new Error("There is no drawn map to save.");
-    if (svgElements(el) > MAX_SVG_ELEMENTS) throw new Error(`The view has more than ${fmtNum(MAX_SVG_ELEMENTS)} elements.`);
+    if (svgElements(el) > MAX_SVG_ELEMENTS) throw new Error(`The view has more than ${fmtNum(MAX_SVG_ELEMENTS)} elements. Zoom to a coarser detail, or export a PNG.`);
     const name = fileName(current?.name ?? "", "svg", stamp);
     download(new Blob([svgFile(el)], { type: "image/svg+xml" }), name);
     toast(`Saved ${name}`);
   };
 
-  const counts = levelSlice ? `${n(levelVis.nodes.length, gl ? NOUN[glLevel].one : "file")} · ${n(levelVis.links.length, gl && glLevel !== "file" ? "link" : "import link")}` : "";
+  const shownDepth = cnt?.depth ?? autoDepth;
+  const counts = levelSlice
+    ? gl
+      ? `${n(levelVis.nodes.length, NOUN[glLevel].one)} · ${n(levelVis.links.length, glLevel !== "file" ? "link" : "import link")}`
+      : show === "table" ? `${n(levelVis.nodes.length, "file")} · ${n(levelVis.links.length, "import link")}` : `${n(cnt?.shown ?? 0, NOUN[LOD[shownDepth]].one)} · ${n(levelVis.links.length, "import link")}`
+    : "";
   const earlier = cmp ? fmtDate(Math.min(cmp.a, cmp.b), "dmy") : "", later = cmp ? fmtDate(Math.max(cmp.a, cmp.b), "dmy") : "";
+  const filtersOn = (kind !== "all" ? 1 : 0) + (minUsed > 0 ? 1 : 0);
+  const resetFilters = () => { setKind("all"); setMinUsed(0); };
+  const weakCount = useMemo(() => (fileSlice ? fileSlice.links.score.filter((x) => x < HIDDEN_BELOW).length : 0), [fileSlice]);
+  const opening = { header: !!current, services: !!structure && !svcList.loading, layout: !!model && !!layouts, history: !commitRes.loading };
+  const pane = (only: "a" | "b" | null, label: string) => (model && fileSlice && layouts && (
+    <ModeMap key={only ?? "one"} model={model} slice={fileSlice} layouts={layouts} dm={dm} mode={lm} detail={detail} onDepth={setAutoDepth}
+      scope={scope} kind={kind} weak={weak} minUsed={minUsed} diff={cA ? { node: cA.node, link: cA.link } : undefined} only={only}
+      highlight={highlight} group={group === "domain"} recent={recentFile} focusId={focusId} selId={sel?.id ?? null} edgeSel={edge?.key ?? null} pinned={pins}
+      onSelect={(id) => (model.byId.get(id)?.kind === "workspace" ? clearSel() : selectId(id, { fly: false }))} onOpen={openFocus} onEdge={inspect} onMenu={openMenu}
+      onCounts={only === "b" ? undefined : setCnt} camera={side && cA ? shared : undefined} ctl={only === "b" ? undefined : ctl} fly={fly} label={label} />
+  ));
+
   let body: ReactNode;
-  if (g.error) body = <div className="lm-msg" role="alert"><b>{g.error.what}</b><p>{g.error.why}. {g.error.try_}.</p></div>;
+  if (g.error) body = <MapFailed error={g.error} workspace={current?.name ?? ""} onRetry={() => bump(ws ?? "")} />;
   else if (!current && !wsLoading) body = <div className="lm-msg"><b>No workspace yet</b><p>Index a repository with cartograph index, then reload.</p></div>;
-  else if (!s && !gl) body = <div className="lm-msg" aria-busy="true">Loading the map…</div>;
-  else if (mode === "table" || lost) {
-    body = !levelSlice ? <div className="lm-msg" aria-busy="true">Loading the map…</div> : <TableView s={levelSlice} shown={levelVis} deg={levelDeg} sel={gl ? (selLevel === glLevel ? selI : null) : selI} onOpen={open}
+  else if (!s && !gl) body = <MapOpening name={current?.name ?? ""} steps={{ ...opening, counts: { services: structure?.services.length, files: current?.files } }} />;
+  else if (show === "table" || lost) {
+    body = !levelSlice ? <MapOpening name={current?.name ?? ""} steps={opening} /> : <TableView s={levelSlice} shown={levelVis} deg={levelDeg} sel={gl ? (selLevel === glLevel ? selI : null) : selI} onOpen={open}
       noun={gl ? NOUN[glLevel] : NOUN.file} diff={levelDiff} />;
   } else if (gl) {
     body = (
       <div className={side && cmp ? "lm-side" : "lm-one"} aria-busy={!glLevels}>
         {!glLevels && <div className="lm-msg lm-over">Loading the map…</div>}
-        {(side && cmp ? (["a", "b"] as const) : [null]).map((pane) => (
-          <WebGLMap key={pane ?? "one"} levels={pane && glDrawn ? onlySide(glDrawn, pane === "a" ? "earlier" : "later") : glDrawn} L={glL} hue={hueOf} trace={traceSet}
-            sel={sel} onSelect={(x) => setSelKey(x)} onLevel={setGlLevel} focus={focusTick} onLost={setLost} camera={camHolder} exporter={glExport} flyLevel={flyLevel} />
+        {(side && cmp ? (["a", "b"] as const) : [null]).map((p) => (
+          <WebGLMap key={p ?? "one"} levels={p && glDrawn ? onlySide(glDrawn, p === "a" ? "earlier" : "later") : glDrawn} L={glL} hue={hueOf} trace={traceSet}
+            mode={lm} alt={glAlt} dm={dm} group={group === "domain"} recentOn={recentOn}
+            sel={sel} onSelect={(x) => { if (x) selectId(x.id); else clearSel(); }} onLevel={setGlLevel} focus={focusTick} onLost={setLost} camera={camHolder} exporter={glExport} flyLevel={flyLevel}
+            onHover={setGlHover} onEdge={(id, lv) => { if (lv === "file") { setSelKey(null); setGlLink(id); showSidebar("details"); } }}
+            onMenu={(id, _lv, pt) => openMenu({ type: "node", id }, pt, document.body)}
+            onOpenGroup={(id) => selectId(id)} />
         ))}
       </div>
     );
-  } else if (!s) body = null;
+  } else if (!s) body = <MapOpening name={current?.name ?? ""} steps={opening} />;
+  else if (!model || !layouts) body = <MapOpening name={current?.name ?? ""} steps={opening} />;
   else if (s.nodes.id.length === 0 && !cA) body = <div className="lm-msg"><b>No files at this date</b><p>The history starts later. Pick a later date, or Now.</p></div>;
   else if (side && cA) {
     body = (
       <div className="lm-side">
-        <figure><figcaption>{earlier}</figcaption>{svgPane(cA.slice, cA, "a", `${earlier}. `)}</figure>
-        <figure><figcaption>{later}</figcaption>{svgPane(cA.slice, cA, "b", `${later}. `)}</figure>
+        <figure><figcaption>{earlier}</figcaption>{pane("a", `${earlier}. `)}</figure>
+        <figure><figcaption>{later}</figcaption>{pane("b", `${later}. `)}</figure>
       </div>
     );
-  } else body = svgPane(fileSlice!, cA, null, cA ? `Compare ${earlier} with ${later}. ` : "");
+  } else body = pane(null, cA ? `Compare ${earlier} with ${later}. ` : "");
+
+  // ---------- the right-hand panel (board 03): a line, a node, or the workspace ----------
+  const busiest = useMemo(() => [...fanNow].filter(([id]) => nowModel?.byId.get(id)?.kind === "service").sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5).map(([id, f]) => ({ id, fanin: f })), [fanNow, nowModel]);
+  const detailsPanel = !ws ? null : glLink ? (
+    <LinkInspector ws={ws} id={glLink} at={at} name={nameOf} dateOf={dateOf} onBack={() => setGlLink(null)} onOpen={(id) => { setGlLink(null); selectId(id); }} />
+  ) : edge && model && fileSlice ? (
+    <EdgePanel ws={ws} at={at} edge={edge} slice={fileSlice} model={model} name={nameOf} dateOf={dateOf} onClose={() => setEdge(null)} onOpenId={(id) => selectId(id)} />
+  ) : s && selSlice && selI !== null ? (
+    <Details ref={panel} ws={ws} at={at} s={selSlice} i={selI} name={nameOf} dateOf={dateOf}
+      onPick={(i) => select(i, selLevel)} onOpenId={(id) => selectId(id)} onTrace={(id) => void traceFrom(id)}
+      onJump={(h) => pickCommit(h)} onClose={() => { clearSel(); back$.current?.focus(); }} />
+  ) : model ? (
+    <WorkspacePanel ws={ws} name={current?.name ?? ""} at={at} t={t} model={model} dm={dm} busiest={busiest} services={model.nodes.filter((x) => x.kind === "service" && x.files > 0).length} onPick={(id) => selectId(id)} />
+  ) : <p className="lm-none" aria-busy="true">Loading the workspace…</p>;
+
+  const noMatch = !gl && show === "map" && !!model && !!s && s.nodes.id.length > 0 && cnt !== null && cnt.shown === 0 && filtersOn > 0;
+  const modeKeys = (e: ReactKey<HTMLDivElement>) => {
+    const k = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (!k) return;
+    e.preventDefault();
+    const next = MODES[(MODES.findIndex((x) => x.id === lm) + k + MODES.length) % MODES.length];
+    setLm(next.id);
+    requestAnimationFrame(() => document.getElementById(`lm-mode-${next.id}`)?.focus());
+  };
 
   return (
     <div className="sh-frame">
-      <AppShell onPick={(id) => selectId(id)} />
+      <AppShell onPick={(id) => openFocus(id)} extra={
+        <details className="pins">
+          <summary aria-label={`${pins.size} pinned`}><Star size={15} fill="var(--accent)" stroke="var(--accent)" aria-hidden /> {pins.size}<span className="pins-word"> pinned</span></summary>
+          <div className="pins-menu">
+            {pins.size ? [...pins].filter((id) => model?.byId.has(id)).map((id) => {
+              const x = model!.byId.get(id)!;
+              return (
+                <div key={id} className="map-pin-row">
+                  <button type="button" title={x.path} onClick={(e) => { openFocus(id); (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; }}>
+                    <i style={{ ["--c" as string]: x.service ? tintCss(dm.tintOf(x.service)) : "var(--steel)" }} aria-hidden />{shortName(x)}
+                  </button>
+                  <button type="button" className="map-unpin" aria-label={`Unpin ${shortName(x)}`} title="Unpin" onClick={() => { togglePin(id); toast(`Unpinned ${shortName(x)}`); }}><X size={14} aria-hidden /></button>
+                </div>
+              );
+            }) : <p>Right-click a node and choose Pin, or select it and press P.</p>}
+          </div>
+        </details>
+      } />
       <div className="sh-body">
         <AddedHint />
         <div className="lm">
           <div className="lm-bar">
             {back && <Link className="lm-chip" href={back}><ChevronLeft size={14} aria-hidden />Back to {backLabel(back)}</Link>}
+            {focusId && model?.byId.get(focusId) && <button type="button" className="lm-chip is-acc" onClick={() => setFocusId(null)}><ChevronLeft size={14} aria-hidden />Back to the map · {shortName(model.byId.get(focusId)!)}</button>}
             <label className="lm-at">
               <span>At</span>
               <input type="date" value={day} max={localDay(new Date(today))} onChange={(e) => { setDay(e.target.value); setKnob(null); setSha(""); }} aria-describedby="lm-at-note" />
@@ -517,9 +687,48 @@ function LiveMap() {
               <span>Filter</span>
               <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Part of a path" />
             </label>
+            <div className="lm-seg" role="tablist" aria-label="Map mode" onKeyDown={modeKeys}>
+              {MODES.map((x, i) => (
+                <button key={x.id} id={`lm-mode-${x.id}`} type="button" role="tab" aria-selected={lm === x.id} tabIndex={lm === x.id ? 0 : -1} aria-keyshortcuts={String(i + 1)}
+                  title={`${x.label} (${i + 1})`} onClick={() => { setLm(x.id); setShow("map"); }}>{x.label}</button>
+              ))}
+            </div>
+            <label className="lm-at">
+              <span>Detail</span>
+              <select value={gl ? glLevel : detail === "auto" ? "auto" : LOD[detail]} aria-label="Level of detail"
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (gl) { const lv = (v === "auto" ? "service" : v) as Level; setGlLevel(lv); setFlyLevel((f) => ({ level: lv, n: f.n + 1 })); return; }
+                  setDetail(v === "auto" ? "auto" : DEPTH[v as Level]);
+                }}>
+                {!gl && <option value="auto">Auto, from zoom</option>}
+                <option value="service">Services</option><option value="module">Modules</option><option value="file">Files</option>
+              </select>
+            </label>
+            <label className="lm-at">
+              <span>Group by</span>
+              <select value={group} aria-label="Group by" onChange={(e) => setGroup(e.target.value as "domain" | "none")}>
+                <option value="domain">Domain</option><option value="none">None</option>
+              </select>
+            </label>
+            <button type="button" className="lm-chip" aria-pressed={recentOn} disabled={!!cmp} title="Light links added in the 30 days up to the date shown" onClick={() => setRecentOn((v) => !v)}>
+              {recentOn && !cmp && <i className="lm-recent-dot" aria-hidden />}Last 30 days
+            </button>
+            <details className="lm-filters">
+              <summary><ListFilter size={14} aria-hidden />Filters{filtersOn > 0 && <b>{filtersOn}</b>}</summary>
+              <div className="lm-filters-pop" role="group" aria-label="Filters">
+                <label>Link type
+                  <select value={kind} onChange={(e) => setKind(e.target.value)}>{LINK_KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+                </label>
+                <label>Used by at least
+                  <select value={minUsed} onChange={(e) => setMinUsed(+e.target.value)}>{MIN_USED.map((v) => <option key={v} value={v}>{v === 0 ? "Any" : `${v} link${v === 1 ? "" : "s"}`}</option>)}</select>
+                </label>
+                <button type="button" className="btn" disabled={filtersOn === 0} onClick={resetFilters}>Reset filters</button>
+              </div>
+            </details>
             <div className="lm-seg" role="group" aria-label="Show as">
-              <button type="button" aria-pressed={mode === "map"} onClick={() => setMode("map")}>Map</button>
-              <button type="button" aria-pressed={mode === "table"} onClick={() => setMode("table")}>Table</button>
+              <button type="button" aria-pressed={show === "map"} onClick={() => setShow("map")}>Map</button>
+              <button type="button" aria-pressed={show === "table"} onClick={() => setShow("table")} aria-keyshortcuts="v">Table</button>
             </div>
             {cmp && (
               <div className="lm-seg" role="group" aria-label="Compare as">
@@ -528,6 +737,7 @@ function LiveMap() {
               </div>
             )}
             {trace && <button type="button" className="lm-chip is-acc" onClick={() => setTrace(null)}>Tracing {nameOf(trace.id).split("/").pop()} · {trace.nodes.size} reached<X size={13} aria-label="Clear trace" /></button>}
+            {answer && !trace && <button type="button" className="lm-chip is-acc" onClick={() => setAnswer(null)}>Answer lit on the map<X size={13} aria-label="Clear the lit answer" /></button>}
             {ws && <CorrectionList ws={ws} />}
             {ws && <ShareBar link={link} png={{ reason: pngReason, save: savePng }} svg={{ reason: svgReason, save: saveSvg }} />}
             {gl && <span className="lm-chip">{NOUN[glLevel].one[0].toUpperCase() + NOUN[glLevel].one.slice(1)} level</span>}
@@ -536,19 +746,25 @@ function LiveMap() {
               {(g.loading || (cmp && gB.loading)) && <> · Loading…</>}
             </span>
           </div>
-          {cmp && <Legend />}
           <div className="lm-main">
-            <div className="lm-canvas">
+            {model && !g.error && <Rail model={model} dm={dm} now={railNow} then={railThen} scopeId={scopeId} pinned={pins} open={railOpen} onToggle={toggleRail} onPick={railPick} onMenu={openMenu} />}
+            <div className="lm-canvas" id="map">
               {body}
-              {lost && mode === "map" && <p className="lm-lost" role="status">The graphics context was lost, so the map shows as a table until it comes back.</p>}
-              <p id="lm-walk-keys" className="sh-sr">Arrow keys move between folders, or between the files in a folder. Enter opens a folder, Escape goes back up. L steps through the files linked to the current one.</p>
-              <p className="sh-sr" aria-live="polite">{walk.said}</p>
+              {noMatch && (
+                <div className="lm-nomatch" role="status">
+                  <SearchX size={22} aria-hidden />
+                  <b>Nothing matches these filters</b>
+                  <p>{kind !== "all" ? `${LINK_KINDS.find(([v]) => v === kind)?.[1]} only` : ""}{kind !== "all" && minUsed > 0 ? ", " : ""}{minUsed > 0 ? `used by at least ${minUsed}` : ""} leaves no {NOUN[LOD[shownDepth]].many} at this detail.</p>
+                  <button type="button" className="btn primary" onClick={resetFilters}>Apply fixes</button>
+                </div>
+              )}
+              {!gl && show === "map" && model && !g.error && <Legend compare={!!cmp} weak={weak} weakCount={weakCount} onWeak={setWeak} dm={dm} />}
+              {gl && glHover && glLevels && <GLCard h={glHover} levels={glLevels} />}
+              {lost && show === "map" && <p className="lm-lost" role="status">The graphics context was lost, so the map shows as a table until it comes back.</p>}
             </div>
-            {s && ws && selSlice && selI !== null && (
-              <Details ref={panel} ws={ws} at={at} s={selSlice} i={selI} name={nameOf} dateOf={dateOf}
-                onPick={(i) => select(i, selLevel)} onOpenId={selectId} onTrace={(id) => void traceFrom(id)}
-                onJump={(h) => pickCommit(h)} onClose={() => { setSelKey(null); back$.current?.focus(); }} />
-            )}
+            <Sidebar
+              details={detailsPanel}
+              ask={<AskDocked t={today} answer={answer} onAnswer={setAnswer} onOpen={(id) => selectId(id)} onCitation={(id) => { selectId(id); showSidebar("details"); }} context={sel?.id} initialQuestion={askQ} />} />
           </div>
           {ws && (
             <div className="lm-time">
@@ -558,6 +774,36 @@ function LiveMap() {
           )}
         </div>
       </div>
+      {fixId && ws && <CorrectLink ws={ws} id={fixId} at={at} onClose={() => setFixId(null)} />}
+      {menu && mv && <NodeMenu req={menu} title={mv.title} sub={mv.sub} items={mv.items} onClose={() => setMenu(null)} />}
+    </div>
+  );
+}
+
+/** Beyond labels, on the WebGL map: what the node or the line under the pointer is (board 03's hover card). */
+function GLCard({ h, levels }: { h: { kind: "node" | "edge"; id: string; level: Level; x: number; y: number }; levels: Record<Level, GLLevel> }) {
+  const s = levels[h.level].slice;
+  const style = { position: "fixed" as const, left: Math.min(h.x + 14, window.innerWidth - 220), top: Math.min(h.y + 14, window.innerHeight - 120) };
+  if (h.kind === "node") {
+    const i = s.nodes.id.indexOf(h.id);
+    if (i < 0) return null;
+    let into = 0, out = 0;
+    s.links.to.forEach((to, j) => { if (to === i) into += s.links.weight[j]; if (s.links.from[j] === i) out += s.links.weight[j]; });
+    return (
+      <div className="mm-card" style={style} role="tooltip">
+        <b>{s.nodes.name[i]}</b>
+        <span>{s.nodes.kind[i]} · {n(into, "link")} in, {out} out</span>
+        <span><i>Click</i> to select. <i>Right-click</i> for more.</span>
+      </div>
+    );
+  }
+  const j = s.links.id.indexOf(h.id);
+  if (j < 0) return null;
+  return (
+    <div className="mm-card" style={style} role="tooltip">
+      <b>{s.nodes.name[s.links.from[j]]} → {s.nodes.name[s.links.to[j]]}</b>
+      <span>{s.links.kind[j]} · {s.links.level[j]}{s.links.weight[j] > 1 ? ` · ${n(s.links.weight[j], "link")}` : ""}</span>
+      {h.level === "file" && <span><i>Click</i> to see why this link exists.</span>}
     </div>
   );
 }
@@ -571,80 +817,4 @@ function onlySide(levels: Record<Level, GLLevel>, which: "earlier" | "later"): R
     out[lv] = x.diff ? { ...x, diff: undefined, hide: x.diff.node.map((d, i) => d === drop || !!x.hide?.[i]) } : x;
   }
   return out;
-}
-
-function Legend() {
-  return (
-    <div className="lm-legend" role="note" aria-label="Compare legend">
-      <span><i className="is-added" aria-hidden />Added</span>
-      <span><i className="is-removed" aria-hidden />Removed</span>
-      <span><i className="is-changed" aria-hidden />Changed</span>
-      <span><i className="is-same" aria-hidden />Unchanged</span>
-    </div>
-  );
-}
-
-/**
- * FE-12's keyboard walk over the drawn map: arrows between siblings (folders, or the files of one folder), Enter
- * down a level, Escape up, L cycles the files linked to the current one. Each move is said in a polite live region.
- */
-// ponytail: the spec names data-navigator; this slice has two levels (folder, file), which a key handler covers
-// without the dependency. The WebGL map's levels are walked in the table, its accessible twin.
-function useWalk(s: GraphSlice | undefined, vis: { nodes: number[] }, deg: { inn: number[]; out: number[] }, sel: number | null, select: (i: number | null) => void) {
-  const [folder, setFolder] = useState<string | null>(null);
-  const [said, setSaid] = useState("");
-  const cycle = useRef<{ from: number; k: number } | null>(null);
-  const tree = useMemo(() => {
-    const m = new Map<string, number[]>();
-    if (s) for (const i of vis.nodes) { const f = topFolder(s.nodes.name[i]); if (!m.has(f)) m.set(f, []); m.get(f)!.push(i); }
-    for (const v of m.values()) v.sort((a, b) => s!.nodes.name[a].localeCompare(s!.nodes.name[b]));
-    return { folders: [...m.keys()].sort(), files: m };
-  }, [s, vis.nodes]);
-  if (!s) return { folder, said, onFocus: () => {}, onKeyDown: () => {} };
-  const name = (i: number) => s.nodes.name[i];
-  const toFolder = (f: string) => { select(null); setFolder(f); setSaid(sayFolder(f, tree.files.get(f)?.length ?? 0)); };
-  const toFile = (i: number, prefix = "") => { select(i); setFolder(topFolder(name(i))); setSaid(prefix + sayFile(name(i), deg.inn[i], deg.out[i])); };
-  const here = sel !== null && tree.files.get(topFolder(name(sel)))?.includes(sel) ? sel : null;
-  const onFocus = () => {
-    if (here !== null) toFile(here);
-    else if (folder && tree.files.has(folder)) toFolder(folder);
-    else if (tree.folders.length) toFolder(tree.folders[0]);
-  };
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    // FE-22: which shortcut this is comes from the keymap, so a rebound Enter, Esc or L works here too
-    const act = actionOf(e.nativeEvent);
-    const step = act?.id === "move" ? (act.key === "→" || act.key === "↓" ? 1 : -1) : 0;
-    if (step) {
-      e.preventDefault(); cycle.current = null;
-      if (here !== null) {
-        const sib = tree.files.get(topFolder(name(here)))!;
-        toFile(sib[Math.max(0, Math.min(sib.length - 1, sib.indexOf(here) + step))]);
-      } else {
-        const k = folder ? tree.folders.indexOf(folder) : -1;
-        const f = tree.folders[Math.max(0, Math.min(tree.folders.length - 1, k + step))];
-        if (f) toFolder(f);
-      }
-    } else if (act?.id === "focus") {
-      e.preventDefault();
-      const first = folder && here === null ? tree.files.get(folder)?.[0] : undefined;
-      if (first !== undefined) toFile(first);
-    } else if (act?.id === "back" && here !== null) {
-      e.preventDefault(); e.stopPropagation(); cycle.current = null;
-      toFolder(topFolder(name(here)));
-    } else if (act?.id === "link" && here !== null) {
-      e.preventDefault();
-      const c = cycle.current && cycle.current.from !== here && linkedTo(cycle.current.from).includes(here) ? cycle.current : { from: here, k: 0 };
-      const all = linkedTo(c.from);
-      if (!all.length) { setSaid(`${name(c.from)} has no linked files shown`); return; }
-      const to = all[c.k % all.length];
-      cycle.current = { from: c.from, k: c.k + 1 };
-      toFile(to, `linked ${(c.k % all.length) + 1} of ${all.length}: `);
-    }
-  };
-  function linkedTo(i: number) {
-    const shownSet = new Set(vis.nodes);
-    const l = linked(s!, i);
-    return [...l.out, ...l.in].filter((x, k, a) => shownSet.has(x) && a.indexOf(x) === k);
-  }
-  return { folder, said, onFocus, onKeyDown };
 }

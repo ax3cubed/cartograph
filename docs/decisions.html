@@ -370,7 +370,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
         <li>its interval covers the date being asked about</li>
         <li>every identifier and relationship claimed in the sentence is among that sentence's citations</li>
       </ul>
-      <p>Citations that fail are removed, and sentences left with none are shown as unsupported. If more than 30% of sentences are unsupported, the model gets one repair attempt. If that fails too, the answer comes from the graph engine alone, without the model's wording.</p>
+      <p>Citations that fail are removed, and a sentence left with none is removed from the answer too: the text that is sent and stored holds only sentences that stand, and the answer says how many were removed. The removed sentences stay in the retrieval inspector for debugging. If more than 30% of sentences are unsupported, the model gets one repair attempt. If that fails too, the answer comes from the graph engine alone, without the model's wording.</p>
       <p class="meta"><b>Precedent:</b> Anthropic's <a href="https://platform.claude.com/docs/en/build-with-claude/search-results">search-result citations</a>, <a href="https://arxiv.org/abs/2305.14627">ALCE</a>. <b>Rejected:</b> a model judge as the main check, which is slow and can itself be injected.</p>
     </div></div>
     <div class="row"><span class="id">G6</span><div>

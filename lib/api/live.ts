@@ -1,7 +1,7 @@
 // FE-04: the shell's reads from the local API, as hooks. Components still speak the interim lib/model.ts shapes;
 // to* below map the generated wire types onto them (lib/model.ts header) until FE-02's switch-over.
 import { useEffect, useState, useSyncExternalStore } from "react";
-import type { Commit as ApiCommit, Freshness as ApiFreshness, GraphSlice, Lod, Node as ApiNode, Repo as ApiRepo, SearchResults, WorkspaceSummary as ApiWorkspace } from "./types.gen.ts";
+import type { Commit as ApiCommit, Freshness as ApiFreshness, GraphSlice, Lod, Node as ApiNode, Repo as ApiRepo, SearchResults, Service as ApiService, WorkspaceSummary as ApiWorkspace } from "./types.gen.ts";
 import type { Holder, Structure } from "../../components/map/levels.ts";
 import { get, type Params, type RequestError } from "./client.ts";
 import type { Freshness, WorkspaceSummary } from "../model.ts";
@@ -61,6 +61,9 @@ export function useFreshness(ws: string | undefined): Resource<Freshness> {
 }
 
 export const useRepos = (ws: string | undefined) => useResource<ApiRepo[]>(ws ?? "", wsRoute(ws, "repos"));
+
+/** The workspace's services with the `domain:` key and repository each has (board 00's colour rule). */
+export const useServices = (ws: string | undefined) => useResource<ApiService[]>(ws ?? "", wsRoute(ws, "services"));
 
 /** One file-level slice at `at` (now, a date or a sha). */
 /** One level's slice at `at` ("" = now); the file level unless `lod` says otherwise (SRV-04). */

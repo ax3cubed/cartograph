@@ -127,9 +127,8 @@ fn list(out: &Out, data: &Path, ws: &str) -> Result<(), Report> {
     for t in &threads {
         human.push_str(&format!("{}  {}  {}\n", t.id, t.created_at, t.title));
         for turn in &t.turns {
-            let n = turn.answer.iter().filter(|s| s.supported).count();
             human.push_str(&format!(
-                "  {}  ({n}/{} checked)\n",
+                "  {}  ({} checked)\n",
                 turn.question,
                 turn.answer.len()
             ));
@@ -153,6 +152,8 @@ pub struct Render {
     order: Vec<String>,
     handles: Vec<Value>,
     notices: Vec<String>,
+    /// Sentences the checker took out of the answer.
+    removed: u64,
     thread: String,
     turn: String,
     model: Option<String>,
@@ -181,8 +182,7 @@ impl Render {
             .iter()
             .map(|c| format!("[{}]", self.number(c)))
             .collect();
-        let flag = if s.supported { "" } else { " (unsupported)" };
-        format!("{}{marks}{flag}", sanitize(&s.text))
+        format!("{}{marks}", sanitize(&s.text))
     }
 
     /// One event in; the lines to print now out.
@@ -222,6 +222,7 @@ impl Render {
             }
             "done" => {
                 self.status = text(&v, "status");
+                self.removed = v["stats"]["removed"].as_u64().unwrap_or(0);
                 self.handles = v["stats"]["handles"]
                     .as_array()
                     .cloned()
@@ -249,6 +250,18 @@ impl Render {
         if !lines.is_empty() {
             lines.insert(0, String::new());
         }
+        if self.removed > 0 {
+            let n = self.removed;
+            lines.push(format!(
+                "{n} {} removed. No checked source stood behind {}.",
+                if n == 1 {
+                    "sentence was"
+                } else {
+                    "sentences were"
+                },
+                if n == 1 { "it" } else { "them" }
+            ));
+        }
         lines.push(format!("thread {}", sanitize(&self.thread)));
         lines
     }
@@ -271,6 +284,7 @@ impl Render {
             "answer": self.sentences,
             "citations": citations,
             "notices": self.notices,
+            "removed": self.removed,
         })
     }
 }
@@ -290,15 +304,14 @@ mod tests {
             (
                 "answer",
                 json!({"sentences":[
-                    {"p":0,"text":text,"cites":["e1","e2"],"supported":true},
-                    {"p":0,"text":"Nothing else calls it.","cites":["e2"],"supported":false},
-                    {"p":1,"text":"No citation here.","cites":[],"supported":true},
+                    {"p":0,"text":text,"cites":["e1","e2"]},
+                    {"p":1,"text":"No citation here.","cites":[]},
                 ],"nodes":[],"links":[]})
                 .to_string(),
             ),
             (
                 "done",
-                json!({"status":"done","stats":{"handles":[
+                json!({"status":"done","stats":{"removed":1,"handles":[
                     {"handle":"e1","kind":"node","id":"n1","label":label},
                     {"handle":"e2","kind":"node","id":"n2","label":"src/b.ts"},
                 ]}})

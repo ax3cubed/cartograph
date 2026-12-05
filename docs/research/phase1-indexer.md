@@ -16,6 +16,7 @@ Measured results for the first slice of phase 1 in [the implementation plan](../
 | Resolutions of the order of 60,039, not 37.8 million | **420,590** | **Partial**: 90× below 37.8 million, 7× above 60,039. See "Resolutions" below |
 | Replay equals direct indexing, as a property over generated histories | `replay_equals_direct_indexing`: 96 cases a run, up to 30 steps of source, package.json and tsconfig edits and deletes; checked at every step, plus intervals and the ablation | **Pass**. A planted bug (a missed `node_modules` link change) fails it in under a second |
 | Proposed: cold under 60 s, warm under 10 s, peak memory under 1 GB | `2b1b0c9`: cold 45.5 s, warm 38.7 s. HEAD (11,453 commits): cold 64 s, warm 55 s, peak RSS 1.31 GB | **Cold passes at 2b1b0c9 only; warm and memory fail** |
+| Same, after the performance pass below | `2b1b0c9`: warm about 22 s (was 38.7 s). v4.0.399: cold 37 s in the build, peak memory 806 to 907 MB | **Memory passes; warm is still over 10 s** (the replay is 10 s of it) |
 
 ## The research's six checks, in Rust (IDX-06)
 
@@ -75,10 +76,75 @@ From `crates/cartograph-index/tests/extract_remotion.rs`:
 | Warm | 38.7 s | 55 s |
 | Peak RSS | | 1.31 GB cold, 1.23 GB warm |
 
+## Performance pass: interned keys, a memo and a pipeline (IDX-06, IDX-07)
+
+The gaps above (replay 37.4 s against the research's 385 ms, 1.3 s for 100 commits against 105 ms,
+1.31 GB against 1 GB, nothing overlapping) got three changes in `crates/cartograph-facts/src/replay.rs`
+and `crates/cartograph-index/src/build.rs`:
+
+1. **Interned keys.** What the resolver's file system logs, the reverse index and each reference's key
+   list are `u32` ids, not `Arc<str>`. A re-resolution that reads the same keys no longer rewrites the
+   reverse index.
+2. **A resolution memo (IDX-06).** A TypeScript resolution is kept per (folder, importer extension,
+   specifier) and reused by every other importer in that folder while none of the keys it read has
+   changed. oxc_resolver decides which tsconfig applies to a file from `include`, `exclude`, `files`
+   and the extension, so the memo does not cross those lines: a tsconfig that tells two files of one
+   folder apart other than by a literal file name or an extension turns the memo off for what it
+   covers, and a file a tsconfig names (`exclude: ["vitest.config.ts"]`) is resolved on its own. The
+   property tests and `memo_is_not_shared_with_files_a_tsconfig_selects` pin that. Each importer gets
+   one cold resolver. Batching a folder behind one resolver was tried and dropped: each reference
+   then carries every key the batch read, so a memo hit costs O(folder) and the 100-commit gate
+   grew with the tree (86.6 ms on 3,200 files against 1.0 ms on 200).
+3. **A pipeline.** A producer thread walks the history in chunks of at most 64 steps or 4,000
+   changes, extracts their facts, interface facts and hunks, and hands each chunk over a one-slot
+   channel while the writer replays the one before. Facts and interface facts are written with their
+   chunk, before its file versions. Only the chunk in flight, the one being replayed and the facts
+   the replay's tree still holds are in memory.
+
+Before and after, same machine as above (Apple M4, load average 10 to 40 from other jobs, so
+**wall-clock figures carry that noise**; instructions retired, from `/usr/bin/time -l`, do not):
+
+| | Before | After | Target |
+| --- | --- | --- | --- |
+| Replay of 9,398 steps at `2b1b0c9`, facts warm, in memory (`remotion_replay_only`) | 23.1 to 25.3 s (37.4 s in the table above, under heavier load) | 13.5 s at load 8 (10.0 to 12.2 s with folder batches, dropped) | 385 ms: **not reached** |
+| Resolutions, whole history | 420,888 | 235,997 (181,691 more references settled from the memo) | about 400k, within 10%: met |
+| Last 100 commits, in memory, on that replay | 1.09 s, 17,801 resolutions | 0.75 s, 9,378 resolutions (0.44 to 0.60 s with folder batches) | 105 ms: **not reached** |
+| Whole test run (walk, warm facts, replay), instructions retired | 909 billion | 659 billion | |
+| Cold `cartograph index` of v4.0.399 (6,647 commits), `cargo xtask large-repos --row remotion`: peak memory | 1,271 MB | 806, 852 and 907 MB in three runs | 1,024 MB: met |
+| Same, instructions retired | 1,605 billion | 1,503 to 1,512 billion | |
+| Same, time in the build (`total_ms` in `run.stats`) | 46.4 s | 37.1 s (walk, extract and replay now overlap) | 60 s: met |
+| Same, wall time of the process | 60.2 and 62.0 s | 55.5, 62.9 and 76.2 s (load average 13 to 40) | 60 s: noise-bound |
+| Same, fact hash | `sha256:3d6151b88` | `sha256:3d6151b88` | unchanged: met |
+| Same, index size | 300.4 MB | 304.4 MB | |
+
+**Why the replay is not at 385 ms.** The research's replay resolved with a candidate-list lookup;
+this one asks oxc_resolver, which models tsconfig `paths`, `extends`, `references`, `exports` and
+the TS ESM rule. A warm resolution costs about 26 us here, and 260,000 of them (the ones a changed
+tsconfig or manifest really re-asks, plus each folder's first) are about 7 s of the 10. Beating that
+means either finer keys for tsconfig ownership (the doc's note 2 above), so that a `tsconfig.json`
+edit re-asks fewer references, or resolving a folder's references on several threads, which needs a
+per-thread view of the virtual file system. Neither is in this pass. The 100-commit figure has the
+same floor: its 9,612 resolutions come mostly from the tsconfig and manifest edits described under
+Resolutions.
+
+**Facts are still stored twice: not done.** The `fact` table is 60 MB of payload at v4.0.399
+(`manifest-js/package` 27 MB, `adapters` 26 MB, `ts-imports` 7 MB). Taking the extractor facts out
+of it means the index depends on the fact cache file to be read: `config.rs`, `aliases.rs`,
+`contracts.rs`, `http.rs`, `events.rs`, `overlay.rs`, `scip.rs` and the sync rehydrate join `fact`
+in SQL, the fact hash is defined over its rows, and the `adapters` and SCIP rows are not in the
+cache at all. That is a format change with a migration and a redefined fact hash, not a tuning
+change, so it is left for its own item.
+
+**Not covered here.** `cartograph sync`'s first build of a workspace still reads all its steps
+before replaying; only `build_single` (`cartograph index`, rebuild) streams. The
+`remotion_six_checks_and_the_stage_1_gate` test fails at check 2 on the first sampled commit, on
+the base commit too: it compares the index's `http` links, added in phase 4, with an import-only
+from-scratch index. It is `#[ignore]`d and was left as it is.
+
 ## What this changes
 
-1. **Replay cost is the cost of a cold resolver.** Each importer's batch starts with an empty oxc cache so the logged paths are a complete key set; that costs about 85 µs a resolution, and replay is now 80% of a cold build and nearly all of a warm one. The 10 s warm mark needs one of: memoised resolutions across runs (keyed on the logged paths), or oxc reporting the manifests and tsconfigs it reads from its cache, which would let the cache stay warm.
+1. **Replay cost is the cost of a cold resolver.** Each importer's batch starts with an empty oxc cache so the logged paths are a complete key set; that costs about 85 µs a resolution, and replay is now 80% of a cold build and nearly all of a warm one. The 10 s warm mark needs one of: memoised resolutions across runs (keyed on the logged paths), or oxc reporting the manifests and tsconfigs it reads from its cache, which would let the cache stay warm. The memo and key interning in the performance pass above cut the replay by more than half; the 10 s warm mark is still out of reach.
 2. **The resolution mark should be restated** for a resolver that models tsconfig and `exports`: of the order of 400,000 on remotion, with tsconfig edits as the hot keys. Finer keys for tsconfig ownership (which project claims a file) would cut most of it.
-3. **The `fact` table dominates the index** (79 of 99 MB), mostly manifest facts repeated across 46,000 package.json versions. The index could hold facts for import blobs only and leave manifests in the shared cache.
-4. **Peak memory** (1.3 GB) comes from holding every step and every blob's facts at once; the pipeline in IDX-07's efficiency note (bounded channel, extraction ahead of replay) is now needed, not optional.
+3. **The `fact` table dominates the index** (79 of 99 MB), mostly manifest facts repeated across 46,000 package.json versions. The index could hold facts for import blobs only and leave manifests in the shared cache. Not done: see the performance pass above.
+4. **Peak memory** (1.3 GB) comes from holding every step and every blob's facts at once; the pipeline in IDX-07's efficiency note (bounded channel, extraction ahead of replay) is now needed, not optional. Done: see the performance pass above (806 to 907 MB).
 5. **serde_json's `preserve_order`** is switched on for the whole workspace by oxc_resolver. Anything that renders JSON for comparison or golden files must not rely on map order; the API contract now sorts its keys, and manifest facts keep file order on purpose because `exports` condition order is semantic.
