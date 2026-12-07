@@ -1,7 +1,7 @@
 // AI-05: the run's events folded into an answer, through chunking, dropped connections and reattach (ruling N8).
 // Run: pnpm check
 import assert from "node:assert/strict";
-import { blank, fold, paragraphs, parseComposer, type Answer } from "../ask.ts";
+import { blank, fold, keptLine, paragraphs, parseComposer, removalNotice, removalText, type Answer } from "../ask.ts";
 import { backoff, follow, MAX_MENTIONS, pump, runRequest } from "./run.ts";
 
 // ---------- a run as the server writes it: ids count from 1, a heartbeat is a comment ----------
@@ -98,6 +98,44 @@ assert.deepEqual(paragraphs([{ text: "a", cites: [], p: 0 }, { text: "b", cites:
   a = fold(a, { id: "2", event: "done", data: JSON.stringify({ status: "done", stats: { removed: 2 } }) });
   assert.equal(a.removed, 2);
   assert.deepEqual(a.sentences.map((s) => s.text), ["Kept."]);
+  // no kept count from an older server: the sentences on screen are the kept ones
+  assert.equal(keptLine(a), "1 of 3 kept");
+  // and no citation detail: the notice counts sentences
+  assert.equal(removalText(removalNotice(a)!), "2 sentences were removed. They cited nothing the index could check.");
+}
+
+// board G13: the "6 of 7 kept" step and the notice in the board's words, the label from the handle table
+{
+  let a: Answer = { ...fresh(), by: "llama3.1" };
+  a = fold(a, { id: "1", event: "done", data: JSON.stringify({ status: "done", stats: {
+    kept: 6, removed: 1, uncited: 0, handles,
+    dropped: [{ handle: "e1", why: "the sentence names voidInvoice, which no cited handle stands for" }],
+  } }) });
+  assert.equal(keptLine(a), "6 of 7 kept");
+  assert.equal(
+    removalText(removalNotice(a)!),
+    "1 citation was dropped. The model cited schema.ts, but the sentence names voidInvoice, which no cited handle stands for. The sentence that relied on it was removed.",
+  );
+  // the engine's own wording, a handle the table lacks, and a sentence that cited nothing
+  a = fold(fresh(), { id: "1", event: "done", data: JSON.stringify({ status: "done", stats: {
+    kept: 3, removed: 3, uncited: 1, handles,
+    dropped: [
+      { handle: "e9", why: "that citation is not in this turn's results" },
+      { handle: "e2", why: "that citation is not true on the date asked about" },
+    ],
+  } }) });
+  assert.equal(keptLine(a), "3 of 6 kept");
+  assert.equal(
+    removalText(removalNotice(a)!),
+    "2 citations were dropped. The answer cited e9, but that citation is not in this turn's results. It also cited checkout.ts imports schema.ts, but that citation is not true on the date asked about. The 2 sentences that relied on them were removed. 1 more sentence cited nothing the index could check and was removed.",
+  );
+  // nothing removed: the row still says what the check kept, and there is no notice
+  a = fold(fresh(), { id: "1", event: "done", data: JSON.stringify({ status: "done", stats: { kept: 4, removed: 0, dropped: [] } }) });
+  assert.equal(keptLine(a), "4 of 4 kept");
+  assert.equal(removalNotice(a), null);
+  // malformed entries are skipped
+  a = fold(fresh(), { id: "1", event: "done", data: JSON.stringify({ status: "done", stats: { removed: 1, dropped: [{ handle: 3 }, "x"] } }) });
+  assert.deepEqual(a.dropped, []);
 }
 
 // ---------- a dropped connection, and reattach with ?after= ----------

@@ -274,7 +274,15 @@ fn an_unsupported_sentence_is_removed_and_counted_not_flagged() {
             .iter()
             .any(|e| e.0 != "tail" && e.1.contains("Everything breaks"))
     );
-    assert_eq!(events(&run, "done")[0]["stats"]["removed"], 1);
+    let stats = &events(&run, "done")[0]["stats"];
+    assert_eq!(stats["removed"], 1);
+    // Board G13's step row, "3 of 4 kept", and the notice's citation with why it fell.
+    assert_eq!(stats["kept"], 3);
+    assert_eq!(stats["uncited"], 0);
+    assert_eq!(
+        stats["dropped"],
+        json!([{"handle": "e90", "why": "that citation is not in this turn's results"}])
+    );
     assert_eq!(status(&run), "done");
 }
 

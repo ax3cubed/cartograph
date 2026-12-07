@@ -129,10 +129,7 @@ fn split(c: &Checked) -> (Vec<Sentence>, Vec<RemovedSentence>) {
                 cites: s.kept(),
             });
         } else {
-            removed.push(RemovedSentence {
-                text: s.text.clone(),
-                why: s.why.clone().unwrap_or_else(|| "no support".to_owned()),
-            });
+            removed.push(s.removed());
         }
     }
     (out, removed)
