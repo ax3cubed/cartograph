@@ -139,13 +139,15 @@ jobs:
           tool: cargo-nextest
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      # HD-15: site/cli.html is written from the binary's --help text. If a command, flag or description
-      # changed without the page, this diff fails and shows what to commit.
-      - name: CLI reference page is current (HD-15)
+      # HD-15: the reference pages are written from the binary: site/cli.html from --help, config.html
+      # from `cartograph schema`, mcp.html from the MCP server's tools/list, adapters.html from the
+      # bundled guide and the adapter schemas. If the code changed without the page, this diff fails
+      # and shows what to commit.
+      - name: Reference pages are current (HD-15)
         if: runner.os == 'Linux'
         run: |
           cargo run --locked -q -p xtask -- docs
-          git diff --exit-code -- site/cli.html
+          git diff --exit-code -- site/cli.html site/config.html site/mcp.html site/adapters.html
       # nextest builds what it tests, so there is no separate `cargo build`. Also checks the generated contract.
       # On Linux the binary's black-box suite runs in the next step instead, under the egress check.
       - run: cargo nextest run --workspace --locked --no-tests=warn ${{ runner.os == 'Linux' && '--exclude cartograph-cli' || '' }}
