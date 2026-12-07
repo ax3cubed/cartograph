@@ -262,7 +262,8 @@ fn nothing_to_do(conn: &Connection) -> rusqlite::Result<bool> {
             // An index made before the count existed: counted once.
             let n: i64 = conn.query_row(
                 "SELECT count(*) FROM fact fa JOIN extractor e ON e.id = fa.extractor AND e.name = ?1
-                 WHERE instr(fa.payload, CAST('\"event.' AS BLOB)) > 0",
+                 JOIN fact_payload pl ON pl.id = fa.payload_id
+                 WHERE instr(pl.payload, CAST('\"event.' AS BLOB)) > 0",
                 [ifaces::EXTRACTOR],
                 |r| r.get(0),
             )?;

@@ -12,22 +12,23 @@
 //! plus one marker row; then add the version to `GOLDENS`. Never regenerate a golden for a format
 //! that has been released: it is the frozen sample of what that release wrote.
 //!
-//! Covered: the current golden (format 5, unreleased, so it may be regenerated until release),
-//! older formats 4, 3 and 2 made from it with the `UNDO_V*` blocks that migrate.rs keeps for
-//! tests, an unknown older format (rebuild), newer-but-readable and newer-and-unreadable. Format 1
-//! can't be produced from the current code (its undo isn't kept), so only its migration step is
+//! Covered: the current golden (format 6, unreleased, so it may be regenerated until release), the
+//! frozen format 5 golden (migrated, with facts added to it in the old layout), older formats 5, 4,
+//! 3 and 2 made from the current golden with the `UNDO_V*` blocks that migrate.rs keeps for tests,
+//! an unknown older format (rebuild), newer-but-readable and newer-and-unreadable. Format 1 can't
+//! be produced from the current code (its undo isn't kept), so only its migration step is
 //! exercised, by the unit tests in `src/tests.rs`.
 
 use std::path::{Path, PathBuf};
 
 use cartograph_core::{ExitCode, Explain};
-use cartograph_store::migrate::{self, UNDO_V4, UNDO_V5};
+use cartograph_store::migrate::{self, UNDO_V4, UNDO_V5, UNDO_V6};
 use cartograph_store::writer::WriterLock;
 use cartograph_store::{FORMAT_VERSION, Index, State, StoreError};
 use rusqlite::Connection;
 
 /// Every golden, oldest first. The last must be `FORMAT_VERSION`.
-const GOLDENS: &[i64] = &[5];
+const GOLDENS: &[i64] = &[5, 6];
 const MARKER: &str = "golden-marker";
 
 fn golden_path(v: i64) -> PathBuf {
@@ -183,9 +184,10 @@ fn each_golden_opens_or_migrates_to_the_current_shape() {
 #[test]
 fn older_formats_migrate_and_keep_their_rows() {
     let want = fresh_shape();
-    let cases: [(i64, String); 3] = [
-        (4, UNDO_V5.to_string()),
-        (3, format!("{UNDO_V5} {UNDO_V4}")),
+    let cases: [(i64, String); 4] = [
+        (5, UNDO_V6.to_string()),
+        (4, format!("{UNDO_V6} {UNDO_V5}")),
+        (3, format!("{UNDO_V6} {UNDO_V5} {UNDO_V4}")),
         (2, migrate::undo_to_v2()),
     ];
     for (v, undo) in cases {
@@ -268,4 +270,75 @@ fn a_newer_unreadable_golden_gives_the_upgrade_error_and_exit_1() {
         assert_eq!(e.exit_code(), ExitCode::Error);
         assert_eq!(i32::from(e.exit_code()), 1);
     }
+}
+
+/// The format 5 golden with facts in its layout (a payload per row, two blobs sharing one, as two
+/// versions of a package.json with the same resolution fields do) migrates to format 6: each
+/// payload once, every fact pointing at its own, the facts' hash unchanged, and a format 5 binary
+/// told to upgrade.
+#[test]
+fn a_format_5_golden_with_facts_migrates_to_shared_payloads() {
+    let (d, p) = copy_of(5);
+    exec(
+        &p,
+        "INSERT INTO extractor (id, name, version) VALUES (1, 'manifest-js/package', '1.0.0'),
+           (2, 'ts-imports/ts', '1.0.0');
+         INSERT INTO fact (blob, extractor, payload) VALUES
+           (x'a1', 1, x'0102'), (x'a2', 1, x'0102'), (x'b1', 2, x'0304'), (x'b2', 2, x'');",
+    );
+    let before = cartograph_store::fact_hash(&Index::open_read(&p).unwrap().conn).unwrap();
+    assert!(migrate_in_place(d.path(), &p));
+    let c = Connection::open(&p).unwrap();
+    let rows: Vec<(String, String)> = c
+        .prepare(
+            "SELECT hex(f.blob), hex(pl.payload) FROM fact f
+             JOIN fact_payload pl ON pl.id = f.payload_id ORDER BY f.blob",
+        )
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    let want = [("A1", "0102"), ("A2", "0102"), ("B1", "0304"), ("B2", "")];
+    assert_eq!(
+        rows,
+        want.map(|(a, b)| (a.to_string(), b.to_string())).to_vec()
+    );
+    let payloads: i64 = c
+        .query_row("SELECT count(*) FROM fact_payload", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(payloads, 3, "the shared payload is stored once");
+    let min_reader: i64 = c
+        .query_row(
+            "SELECT value FROM meta WHERE key = 'min_reader_version'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(min_reader, 6);
+    drop(c);
+    let ix = Index::open_read(&p).unwrap();
+    assert_eq!(ix.state, State::Current);
+    assert_eq!(cartograph_store::fact_hash(&ix.conn).unwrap(), before);
+    assert_eq!(shape(&p), fresh_shape());
+}
+
+/// What a format 5 binary does with a format 6 file: its open rules, run against the meta a
+/// format 6 file carries, refuse it with the upgrade error (exit 1).
+#[test]
+fn a_format_6_file_is_too_new_for_a_format_5_reader() {
+    let (_d, p) = copy_of(6);
+    let c = Connection::open(&p).unwrap();
+    let (format, min_reader): (i64, i64) = c
+        .query_row(
+            "SELECT (SELECT value FROM meta WHERE key = 'format_version'),
+                    (SELECT value FROM meta WHERE key = 'min_reader_version')",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((format, min_reader), (6, 6));
+    // Format 5's rule (lib.rs at format 5): newer and min_reader above 5 means TooNew.
+    let reader = 5;
+    assert!(format > reader && min_reader > reader);
 }

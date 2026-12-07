@@ -6,8 +6,9 @@
 //!
 //! - `extractors`: extractor names and versions, sorted.
 //! - `config`: `meta.config_hash`, or nothing.
-//! - `facts`: (blob id, extractor name, encoded payload), sorted by blob and extractor. Facts belong
-//!   to blobs, which repos share, so they are one section rather than one per repo.
+//! - `facts`: (blob id, extractor name, extractor version, SHA-256 of the encoded payload), sorted
+//!   by blob, extractor name and version. Facts belong to blobs, which repos share, so they are one
+//!   section rather than one per repo.
 //! - per repo, sorted by root commit (then name, for two repos with one root):
 //!   - `repo N commit`: the indexed commit;
 //!   - `repo N lineages`: each file's paths and versions with the shas that opened and closed them;
@@ -19,8 +20,19 @@
 //! the header and every (label, section digest) pair. Keeping the section digests lets `verify`
 //! name the first section that differs.
 //!
-//! Interval origin (IDX-21) joins the interval record when the index stores one, with the header
-//! moving to v2.
+//! Versions of the definition, named by the header:
+//!
+//! - v1 (index formats 1 to 5): a fact record carried the payload itself.
+//! - v2 (index format 6): a fact record carries the payload's SHA-256, which format 6 stores beside
+//!   each distinct payload (`fact_payload.hash`), so the hash reads 32 bytes per fact instead of
+//!   every payload. A digest identifies its payload as well as the bytes do, so two indexes still
+//!   hash equal exactly when their facts are equal. An index in an older format is hashed by the
+//!   same v2 rules, its payloads digested as they are read: `verify` compares a format 5 index with
+//!   a format 6 one. A v1 hash stored by an older binary never equals a v2 one; a migration
+//!   recomputes `meta.fact_hash`.
+//!
+//! Interval origin (IDX-21) will join the interval record when the index stores one, with the
+//! header moving to v3.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -31,7 +43,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{Index, StoreError};
 
-pub const HEADER: &[u8] = b"cartograph-fact-hash v1\n";
+pub const HEADER: &[u8] = b"cartograph-fact-hash v2\n";
 
 /// One section of the canonical input.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,10 +143,29 @@ pub fn fact_hash(conn: &Connection) -> rusqlite::Result<FactHash> {
         digest(config.into_iter().map(|c| record(&[&c])).collect()),
     ));
 
-    let mut st = conn.prepare(
-        "SELECT f.blob, e.name, e.version, f.payload FROM fact f JOIN extractor e ON e.id = f.extractor
-         ORDER BY f.blob, e.name, e.version",
+    // Format 6 stores each distinct payload once: each is digested once, from its bytes (the stored
+    // `hash` column is the dedup key, not trusted here, so a payload changed in place still changes
+    // the hash). An older file's payloads are digested row by row as they stream.
+    let shared: bool = conn.query_row(
+        "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'fact_payload'",
+        [],
+        |r| r.get(0),
     )?;
+    let mut digests: HashMap<i64, [u8; 32]> = HashMap::new();
+    if shared {
+        let mut st = conn.prepare("SELECT id, payload FROM fact_payload")?;
+        let mut rows = st.query([])?;
+        while let Some(r) = rows.next()? {
+            digests.insert(r.get(0)?, crate::facts::digest(r.get_ref(1)?.as_bytes()?));
+        }
+    }
+    let mut st = conn.prepare(if shared {
+        "SELECT f.blob, e.name, e.version, f.payload_id FROM fact f
+         JOIN extractor e ON e.id = f.extractor ORDER BY f.blob, e.name, e.version"
+    } else {
+        "SELECT f.blob, e.name, e.version, f.payload FROM fact f JOIN extractor e ON e.id = f.extractor
+         ORDER BY f.blob, e.name, e.version"
+    })?;
     std::thread::scope(|scope| {
         // Fact records stream to another thread in chunks (a bounded queue: the facts are the
         // bulk of an index) and are hashed there in order, while the rest is read.
@@ -149,11 +180,21 @@ pub fn fact_hash(conn: &Connection) -> rusqlite::Result<FactHash> {
         let mut chunk = Vec::with_capacity(FACT_CHUNK);
         let mut rows = st.query([])?;
         while let Some(r) = rows.next()? {
+            let hash = if shared {
+                // A fact pointing at no payload is a damaged file: it hashes as an empty digest,
+                // which no real payload has, so it differs from any sound index.
+                digests
+                    .get(&r.get::<_, i64>(3)?)
+                    .copied()
+                    .unwrap_or_default()
+            } else {
+                crate::facts::digest(r.get_ref(3)?.as_bytes()?)
+            };
             chunk.push(record(&[
                 r.get_ref(0)?.as_bytes()?,
                 r.get_ref(1)?.as_bytes()?,
                 r.get_ref(2)?.as_bytes()?,
-                r.get_ref(3)?.as_bytes()?,
+                &hash,
             ]));
             if chunk.len() == FACT_CHUNK {
                 let full = std::mem::replace(&mut chunk, Vec::with_capacity(FACT_CHUNK));

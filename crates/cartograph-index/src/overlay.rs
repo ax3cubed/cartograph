@@ -786,8 +786,8 @@ fn undo_changes(
     ))?;
     let mut rows = st.query([base_seq])?;
     let mut fact_of = conn.prepare(
-        "SELECT f.payload FROM fact f JOIN extractor e ON e.id = f.extractor
-         WHERE f.blob = ?1 AND e.name = ?2",
+        "SELECT pl.payload FROM fact f JOIN extractor e ON e.id = f.extractor
+         JOIN fact_payload pl ON pl.id = f.payload_id WHERE f.blob = ?1 AND e.name = ?2",
     )?;
     while let Some(r) = rows.next()? {
         let path: String = r.get(0)?;

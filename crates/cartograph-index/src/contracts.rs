@@ -98,8 +98,9 @@ fn versions(
 ) -> rusqlite::Result<Vec<Version>> {
     let mut st = conn.prepare_cached(
         "SELECT f.repo, fp.file, n.service, fp.path, fp.from_seq, fp.to_seq, fv.blob,
-                fv.from_seq, fv.to_seq, fa.payload
+                fv.from_seq, fv.to_seq, pl.payload
          FROM fact fa JOIN extractor e ON e.id = fa.extractor AND e.name IN (?1, ?2)
+           JOIN fact_payload pl ON pl.id = fa.payload_id
            JOIN file_version fv ON fv.blob = fa.blob
            JOIN file_path fp ON fp.file = fv.file
            JOIN file f ON f.id = fp.file

@@ -69,10 +69,11 @@ struct Version {
 fn versions(conn: &Connection, payload: bool) -> rusqlite::Result<Vec<Version>> {
     let mut st = conn.prepare_cached(
         "SELECT fp.path, fp.from_seq, fp.to_seq, fv.blob, fv.from_seq, fv.to_seq,
-                CASE WHEN ?1 THEN fa.payload ELSE e.version END
+                CASE WHEN ?1 THEN pl.payload ELSE e.version END
          FROM file_path fp JOIN file_version fv ON fv.file = fp.file
            JOIN fact fa ON fa.blob = fv.blob
            JOIN extractor e ON e.id = fa.extractor
+           JOIN fact_payload pl ON pl.id = fa.payload_id
          WHERE e.name LIKE 'manifest-deploy/%'
          ORDER BY fp.path, fp.from_seq, fv.from_seq, fv.blob",
     )?;

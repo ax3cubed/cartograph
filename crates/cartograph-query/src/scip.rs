@@ -30,7 +30,8 @@ fn live(col: &str) -> String {
 /// The SCIP facts a blob carries from every imported tool, as one set.
 fn scip_facts(c: &rusqlite::Connection, blob: &[u8]) -> rusqlite::Result<DocFacts> {
     let mut st = c.prepare_cached(
-        "SELECT f.payload FROM fact f JOIN extractor e ON e.id = f.extractor
+        "SELECT pl.payload FROM fact f JOIN extractor e ON e.id = f.extractor
+         JOIN fact_payload pl ON pl.id = f.payload_id
          WHERE f.blob = ?1 AND e.name LIKE 'scip:%' ORDER BY e.name",
     )?;
     let mut all = DocFacts::default();
