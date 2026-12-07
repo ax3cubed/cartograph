@@ -60,6 +60,9 @@ pub struct ToolUse {
     pub id: String,
     pub name: String,
     pub args: Value,
+    /// An opaque token the provider asked to have sent back with this call (Gemini's
+    /// `thoughtSignature`). It is never shown, stored or logged; `None` for the other protocols.
+    pub signature: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -69,6 +72,8 @@ pub enum ModelEvent {
         id: String,
         name: String,
         args: Value,
+        /// See `ToolUse::signature`.
+        signature: Option<String>,
     },
     Usage {
         prompt: u32,

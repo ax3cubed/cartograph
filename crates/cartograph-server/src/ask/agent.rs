@@ -7,7 +7,7 @@
 //! Nothing the model says is run, opened or used as a path: a tool name is matched against the
 //! five-name allow list (G6), its arguments go through the tool's closed schema, and its text is
 //! only ever shown after the checker has passed it: a sentence it cannot support is removed. The loop never touches the network itself;
-//! `ModelClient` is the only door, and no real provider sits behind it yet.
+//! `ModelClient` is the only door; the real providers sit behind it in `ai::provider`.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -174,8 +174,18 @@ async fn round(
                 run.push(&RunEvent::Tail { text: t.clone() });
                 r.text.push_str(&t);
             }
-            Some(Ok(ModelEvent::ToolCall { id, name, args })) => {
-                r.calls.push(ToolUse { id, name, args });
+            Some(Ok(ModelEvent::ToolCall {
+                id,
+                name,
+                args,
+                signature,
+            })) => {
+                r.calls.push(ToolUse {
+                    id,
+                    name,
+                    args,
+                    signature,
+                });
             }
             Some(Ok(ModelEvent::Usage {
                 prompt,

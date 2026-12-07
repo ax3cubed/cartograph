@@ -1,4 +1,4 @@
-//! The two wire protocols: what a `ModelRequest` becomes on the way out, and what each server-sent
+//! The three wire protocols: what a `ModelRequest` becomes on the way out, and what each server-sent
 //! event becomes on the way back. No I/O here.
 
 use std::collections::BTreeMap;
@@ -18,20 +18,54 @@ pub enum Protocol {
     /// OpenRouter, xAI). `native` is OpenAI itself, which takes `reasoning_effort` and
     /// `max_completion_tokens`.
     OpenAi { native: bool },
+    /// The Gemini API's own `streamGenerateContent` (v1beta), with the key in `x-goog-api-key`.
+    Google,
+}
+
+/// What a Gemini call id starts with when the server sent none: such an id is ours, so it is not
+/// sent back. Ids are unique in the process, so two rounds of a run never share one.
+const MINTED: &str = "gemini-call-";
+
+fn mint() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(1);
+    format!("{MINTED}{}", N.fetch_add(1, Ordering::Relaxed))
+}
+
+/// A model name as it may appear in a path segment: `models/` taken off, and only letters, digits,
+/// `.`, `-` and `_`, so a name can never add a segment, a query or a host.
+fn model_segment(model: &str) -> Option<&str> {
+    let m = model.strip_prefix("models/").unwrap_or(model);
+    (!m.is_empty()
+        && m.len() <= 128
+        && m.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_')))
+    .then_some(m)
 }
 
 impl Protocol {
-    /// The request path under the base URL's own path. A base with no path gets `/v1/…`; one with
-    /// a path (`…/api/v1`, `…/v1`) is taken to include the version already.
-    pub fn path(self, base: &str) -> String {
+    /// The request path under the base URL's own path. A base with no path gets `/v1/…` (Gemini:
+    /// `/v1beta/…`); one with a path (`…/api/v1`, `…/v1beta`) is taken to include the version
+    /// already. Gemini names the model in the path, so a model name that isn't a plain name is
+    /// refused.
+    pub fn path(self, base: &str, model: &str) -> Result<String, ModelError> {
         let base = base.trim_end_matches('/');
-        match self {
+        Ok(match self {
+            Self::Google => {
+                let m = model_segment(model).ok_or_else(|| {
+                    ModelError(
+                        "the model name can't be sent: use letters, digits, `.`, `-` or `_`".into(),
+                    )
+                })?;
+                let base = if base.is_empty() { "/v1beta" } else { base };
+                format!("{base}/models/{m}:streamGenerateContent?alt=sse")
+            }
             Self::Anthropic if base.is_empty() => "/v1/messages".into(),
             Self::Anthropic if base.ends_with("/v1") => format!("{base}/messages"),
             Self::Anthropic => format!("{base}/v1/messages"),
             Self::OpenAi { .. } if base.is_empty() => "/v1/chat/completions".into(),
             Self::OpenAi { .. } => format!("{base}/chat/completions"),
-        }
+        })
     }
 
     /// The headers beyond `host`, `content-type` and `accept`. `key` is the secret, if any.
@@ -44,6 +78,9 @@ impl Protocol {
             }
             (Self::OpenAi { .. }, Some(k)) => vec![("authorization", format!("Bearer {k}"))],
             (Self::OpenAi { .. }, None) => vec![],
+            // The header, never the `key=` query parameter: a URL ends up in logs.
+            (Self::Google, Some(k)) => vec![("x-goog-api-key", k.to_owned())],
+            (Self::Google, None) => vec![],
         }
     }
 
@@ -51,6 +88,7 @@ impl Protocol {
         match self {
             Self::Anthropic => anthropic_body(req),
             Self::OpenAi { native } => openai_body(req, native),
+            Self::Google => google_body(req),
         }
     }
 
@@ -208,6 +246,103 @@ fn openai_body(req: &ModelRequest, native: bool) -> Value {
     b
 }
 
+/// Appends a Gemini turn, merging it into the one before when the role repeats (`contents`
+/// alternates `user` and `model`).
+fn push_parts(out: &mut Vec<Value>, role: &str, mut parts: Vec<Value>) {
+    if parts.is_empty() {
+        return;
+    }
+    if let Some(last) = out.last_mut()
+        && last["role"] == role
+        && let Some(p) = last["parts"].as_array_mut()
+    {
+        p.append(&mut parts);
+        return;
+    }
+    out.push(json!({"role": role, "parts": parts}));
+}
+
+fn google_body(req: &ModelRequest) -> Value {
+    let mut contents: Vec<Value> = Vec::new();
+    for m in &req.messages {
+        let role = if m.role == Role::Assistant {
+            "model"
+        } else {
+            "user"
+        };
+        if !m.content.is_empty() {
+            push_parts(&mut contents, role, vec![json!({"text": m.content})]);
+        }
+    }
+    for s in &req.steps {
+        let mut a = Vec::new();
+        if !s.text.is_empty() {
+            a.push(json!({"text": s.text}));
+        }
+        for c in &s.calls {
+            let mut fc = json!({"name": c.name, "args": c.args});
+            if !c.id.starts_with(MINTED) {
+                fc["id"] = json!(c.id);
+            }
+            let mut part = json!({"functionCall": fc});
+            // The thought signature goes back on the part it came on, unchanged.
+            if let Some(sig) = &c.signature {
+                part["thoughtSignature"] = json!(sig);
+            }
+            a.push(part);
+        }
+        push_parts(&mut contents, "model", a);
+        let mut u: Vec<Value> = s
+            .results
+            .iter()
+            .map(|(id, text)| {
+                let name = s
+                    .calls
+                    .iter()
+                    .find(|c| &c.id == id)
+                    .map_or("", |c| c.name.as_str());
+                let mut fr = json!({"name": name, "response": {"result": text}});
+                if !id.starts_with(MINTED) {
+                    fr["id"] = json!(id);
+                }
+                json!({"functionResponse": fr})
+            })
+            .collect();
+        if let Some(t) = s.then.as_deref().filter(|t| !t.is_empty()) {
+            u.push(json!({"text": t}));
+        }
+        push_parts(&mut contents, "user", u);
+    }
+    let mut generation = json!({"maxOutputTokens": req.max_output_tokens});
+    if let Some(e) = &req.effort {
+        // Gemini 3 takes a level; an older model refuses it with a 400 that names thinking, and
+        // the loop sends the call again without it.
+        generation["thinkingConfig"] = json!({"thinkingLevel": match e.as_str() {
+            "xhigh" | "max" => "high",
+            other => other,
+        }});
+    }
+    let mut b = json!({"contents": contents, "generationConfig": generation});
+    if !req.system.is_empty() {
+        b["systemInstruction"] = json!({"parts": [{"text": req.system}]});
+    }
+    if !req.tools.is_empty() {
+        let decls: Vec<Value> = req
+            .tools
+            .iter()
+            .map(|t| {
+                json!({
+                    "name": t.name,
+                    "description": t.description,
+                    "parametersJsonSchema": t.schema,
+                })
+            })
+            .collect();
+        b["tools"] = json!([{"functionDeclarations": decls}]);
+    }
+    b
+}
+
 // ---- responses -------------------------------------------------------------------------------
 
 #[derive(Default)]
@@ -268,6 +403,7 @@ impl Decoder {
         match self.proto {
             Protocol::Anthropic => self.anthropic(&v),
             Protocol::OpenAi { .. } => self.openai(&v),
+            Protocol::Google => self.google(&v),
         }
     }
 
@@ -367,6 +503,65 @@ impl Decoder {
         Ok(out)
     }
 
+    /// One `GenerateContentResponse`. Each event is a whole object and a function call arrives
+    /// whole in one part, so nothing is joined across events. Usage is cumulative, so the last one
+    /// wins. There is no end marker: the stream ends when the body does.
+    fn google(&mut self, v: &Value) -> Result<Vec<ModelEvent>, ModelError> {
+        let mut out = Vec::new();
+        if let Some(r) = v["promptFeedback"]["blockReason"].as_str() {
+            return Err(ModelError(format!(
+                "the provider blocked the question: {r}"
+            )));
+        }
+        if let Some(u) = v.get("usageMetadata").filter(|u| u.is_object()) {
+            self.prompt = u32_at(u, "promptTokenCount") + u32_at(u, "toolUsePromptTokenCount");
+            self.completion = u32_at(u, "candidatesTokenCount") + u32_at(u, "thoughtsTokenCount");
+            self.cached = u32_at(u, "cachedContentTokenCount");
+            self.saw_usage = true;
+        }
+        let Some(c) = v["candidates"].get(0) else {
+            return Ok(out);
+        };
+        for p in c["content"]["parts"].as_array().into_iter().flatten() {
+            // A thought summary is the model's reasoning, not the answer.
+            if p["thought"] == true {
+                continue;
+            }
+            if let Some(t) = p["text"].as_str().filter(|t| !t.is_empty()) {
+                out.push(ModelEvent::Text(t.into()));
+            }
+            let fc = &p["functionCall"];
+            if fc.is_object() {
+                let id = fc["id"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .map_or_else(mint, str::to_owned);
+                let args = match &fc["args"] {
+                    Value::Null => json!({}),
+                    a @ Value::Object(_) => a.clone(),
+                    _ => {
+                        return Err(ModelError(
+                            "a tool call's arguments weren't an object".into(),
+                        ));
+                    }
+                };
+                out.push(ModelEvent::ToolCall {
+                    id,
+                    name: fc["name"].as_str().unwrap_or("").into(),
+                    args,
+                    signature: p["thoughtSignature"].as_str().map(str::to_owned),
+                });
+            }
+        }
+        match c["finishReason"].as_str() {
+            None | Some("STOP" | "MAX_TOKENS" | "FINISH_REASON_UNSPECIFIED") => {}
+            Some(r) => {
+                return Err(ModelError(format!("the provider stopped the answer: {r}")));
+            }
+        }
+        Ok(out)
+    }
+
     /// The end of the stream: calls the server never closed, then usage, then `Done`.
     pub fn finish(&mut self) -> Result<Vec<ModelEvent>, ModelError> {
         let mut out = Vec::new();
@@ -401,5 +596,6 @@ fn call(p: Partial) -> Result<ModelEvent, ModelError> {
         id: p.id,
         name: p.name,
         args,
+        signature: None,
     })
 }
