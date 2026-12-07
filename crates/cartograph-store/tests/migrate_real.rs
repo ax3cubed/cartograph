@@ -35,13 +35,22 @@ fn a_real_format_5_index_migrates() {
     assert_eq!(ix.state, State::Current);
     let t = std::time::Instant::now();
     let after = fact_hash(&ix.conn).unwrap();
-    println!("hash v2 of the format {FORMAT_VERSION} file: {after} in {:?}", t.elapsed());
+    println!(
+        "hash v2 of the format {FORMAT_VERSION} file: {after} in {:?}",
+        t.elapsed()
+    );
     assert_eq!(after, before);
     let stored: String = ix
         .conn
-        .query_row("SELECT value FROM meta WHERE key = 'fact_hash'", [], |r| r.get(0))
+        .query_row("SELECT value FROM meta WHERE key = 'fact_hash'", [], |r| {
+            r.get(0)
+        })
         .unwrap();
-    assert_eq!(stored, after.to_string(), "the migration stores the new hash");
+    assert_eq!(
+        stored,
+        after.to_string(),
+        "the migration stores the new hash"
+    );
     let (facts, payloads): (i64, i64) = ix
         .conn
         .query_row(
