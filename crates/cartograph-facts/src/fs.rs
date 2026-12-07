@@ -10,12 +10,12 @@
 //! can change the answer. Manifests are served as their resolution fields only, so the content
 //! comparison is on those fields by construction (the phase 0 amendment).
 
-use std::collections::HashMap;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use oxc_resolver::{FileMetadata, FileSystem, ResolveError};
+use rustc_hash::FxHashMap;
 
 /// Where the tree is mounted. Paths outside it never exist.
 pub const ROOT: &str = "/repo";
@@ -24,7 +24,7 @@ pub const ROOT: &str = "/repo";
 /// once is held once, and the logs, the reverse index and the memo all speak in ids (IDX-06).
 #[derive(Default)]
 pub struct Strs {
-    ids: rustc_hash::FxHashMap<Arc<str>, u32>,
+    ids: FxHashMap<Arc<str>, u32>,
     list: Vec<Arc<str>>,
 }
 
@@ -60,11 +60,11 @@ impl Strs {
 #[derive(Default)]
 pub struct FsState {
     /// Path -> what `read` serves: a manifest's resolution JSON, or nothing for a source file.
-    pub files: HashMap<String, Option<Arc<str>>>,
+    pub files: FxHashMap<String, Option<Arc<str>>>,
     /// Folder -> number of files and links below it. The root ("") always exists.
-    pub dirs: HashMap<String, u32>,
+    pub dirs: FxHashMap<String, u32>,
     /// `node_modules/<name>` -> the package's folder.
-    pub links: HashMap<String, String>,
+    pub links: FxHashMap<String, String>,
     /// The paths asked about since recording started, as ids in `strs`.
     pub log: Option<Vec<u32>>,
     pub strs: Strs,
@@ -78,21 +78,20 @@ impl FsState {
     }
 
     /// Follows a `node_modules/<name>` link at the start of the path, logging the link path.
-    fn real(&mut self, rel: &str) -> String {
+    /// `None`: the path is its own real path.
+    fn real(&mut self, rel: &str) -> Option<String> {
         if !rel.starts_with("node_modules/") {
-            return rel.to_owned();
+            return None;
         }
         let parts: Vec<&str> = rel.split('/').collect();
         let n = if parts[1].starts_with('@') { 3 } else { 2 };
         if parts.len() < n {
-            return rel.to_owned();
+            return None;
         }
         let link = parts[..n].join("/");
         self.note(&link);
-        match self.links.get(&link) {
-            Some(t) => join(t, &parts[n..].join("/")),
-            None => rel.to_owned(),
-        }
+        let t = self.links.get(&link)?;
+        Some(join(t, &parts[n..].join("/")))
     }
 
     pub(crate) fn is_dir(&self, rel: &str) -> bool {
@@ -127,6 +126,19 @@ fn join(dir: &str, rest: &str) -> String {
 
 /// `/repo/a/./b/../c` -> `a/c`; `None` outside the root.
 pub fn to_rel(path: &Path) -> Option<String> {
+    // Most paths the resolver asks about are already normal: no `.`, `..` or empty segment.
+    if let Some(rest) = path.to_str().and_then(|s| s.strip_prefix(ROOT)) {
+        if rest.is_empty() {
+            return Some(String::new());
+        }
+        if let Some(rest) = rest.strip_prefix('/')
+            && rest
+                .split('/')
+                .all(|p| !p.is_empty() && p != "." && p != "..")
+        {
+            return Some(rest.to_owned());
+        }
+    }
     let rest = path.strip_prefix(ROOT).ok()?;
     let mut parts: Vec<&str> = Vec::new();
     for c in rest.components() {
@@ -165,10 +177,13 @@ impl ReplayFs {
         let rel = to_rel(path)?;
         let mut s = self.state();
         s.note(&rel);
-        let real = s.real(&rel);
-        if real != rel {
-            s.note(&real);
-        }
+        let real = match s.real(&rel) {
+            Some(real) if real != rel => {
+                s.note(&real);
+                real
+            }
+            _ => rel,
+        };
         let meta = if s.files.contains_key(&real) {
             Some(FileMetadata::new(true, false, false))
         } else if s.is_dir(&real) {

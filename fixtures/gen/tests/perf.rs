@@ -119,6 +119,67 @@ fn perf_replay_of_new_commits_does_not_grow_with_the_tree() {
     );
 }
 
+/// The replay benchmark without a remotion clone (`support::tsconfig_monorepo_history`): the whole
+/// history, then its last 100 commits, with the replayed links checked against a from-scratch
+/// index at sampled steps. `cargo test --profile perf -p cartograph-fixtures --test perf --
+/// --ignored --nocapture replay_bench`; `CARTOGRAPH_BENCH_COMMITS` sets the history's length.
+#[test]
+#[ignore = "a benchmark, not a gate"]
+fn replay_bench_tsconfig_monorepo() {
+    let commits: usize = std::env::var("CARTOGRAPH_BENCH_COMMITS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1000);
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("repo");
+    import(&dir, &support::tsconfig_monorepo_history(commits));
+    let repo = Repo::open(&dir).unwrap();
+    let mut cache = FactCache::open(&d.path().join("facts.db")).unwrap();
+    let (steps, facts, ..) = walk_and_extract(&repo, repo.head().unwrap(), &mut cache, 4).unwrap();
+    let changes: Vec<_> = steps.iter().map(|s| changes_of(s, &facts)).collect();
+    let n = changes.len();
+    // `prep` stops here and `replay` skips the oracle, so `/usr/bin/time -l` on the two gives the
+    // replay's instructions on a loaded machine.
+    let phase = std::env::var("CARTOGRAPH_BENCH_PHASE").unwrap_or_default();
+    if phase == "prep" {
+        return;
+    }
+    let mut r = Replay::default();
+    let t = Instant::now();
+    for (seq, c) in changes[..n - 100].iter().enumerate() {
+        r.apply(c, seq as u64);
+    }
+    let base_ms = t.elapsed().as_secs_f64() * 1e3;
+    let before = r.stats.resolutions;
+    let t = Instant::now();
+    for (i, c) in changes[n - 100..].iter().enumerate() {
+        r.apply(c, (n - 100 + i) as u64);
+    }
+    let last_ms = t.elapsed().as_secs_f64() * 1e3;
+    println!(
+        "replay of {} steps: {base_ms:.0} ms; last 100: {last_ms:.1} ms, {} resolutions; {:?}",
+        n - 100,
+        r.stats.resolutions - before,
+        r.stats
+    );
+    if phase == "replay" {
+        return;
+    }
+    // The oracle, at sampled steps and at the end.
+    let mut check = Replay::default();
+    for (seq, c) in changes.iter().enumerate() {
+        check.apply(c, seq as u64);
+        if seq % (n / 6).max(1) == 0 || seq == n - 1 {
+            assert_eq!(
+                check.links(),
+                cartograph_facts::replay::from_scratch(check.tree()),
+                "replay differs from a from-scratch index at step {seq}"
+            );
+        }
+    }
+    assert_eq!(check.links(), r.links());
+}
+
 /// I1's fixture as an index (`cartograph_fixtures::scale`).
 fn scale_index(path: &Path) -> cartograph_store::Index {
     cartograph_fixtures::scale::index(path)

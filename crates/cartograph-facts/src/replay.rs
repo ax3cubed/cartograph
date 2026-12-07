@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex};
 
 use cartograph_parse::manifest::{is_package_json, resolution_json};
 use cartograph_parse::{BlobFacts, Fact, extractor_for};
-use oxc_resolver::{ResolveError, ResolveOptions, ResolverGeneric, TsconfigDiscovery};
+use oxc_resolver::{ResolveError, ResolveOptions, ResolverGeneric, TsConfig, TsconfigDiscovery};
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 
@@ -138,6 +138,14 @@ struct Memo {
     keys: Arc<[u32]>,
 }
 
+/// The tsconfig oxc_resolver picked for an importer (or why it could not), and the keys finding
+/// it read.
+#[derive(Clone)]
+struct TsLookup {
+    found: Result<Option<Arc<TsConfig>>, ResolveError>,
+    keys: Arc<[u32]>,
+}
+
 /// How a served tsconfig selects the files it applies to, beyond what a folder and an extension
 /// decide (oxc_resolver gates on both, and the memo key carries both).
 #[derive(Default)]
@@ -218,6 +226,8 @@ pub struct Replay {
     /// Folders and specifiers, interned for the memo.
     names: Strs,
     memo: FxHashMap<(u32, u32, u32), Memo>,
+    /// (folder, extension) -> the tsconfig its files get, and the step it was found at.
+    tsconfigs: FxHashMap<(u32, u32), (u64, TsLookup)>,
     /// The step (`tick`) at which each key id last changed.
     key_ver: Vec<u64>,
     tick: u64,
@@ -273,6 +283,7 @@ impl Replay {
             waiting: FxHashMap::default(),
             names: Strs::default(),
             memo: FxHashMap::default(),
+            tsconfigs: FxHashMap::default(),
             key_ver: Vec::new(),
             tick: 0,
             scoped: FxHashSet::default(),
@@ -840,6 +851,8 @@ impl Replay {
         let mut started = false;
         let mut seen: Vec<u32> = Vec::new();
         let mut seen_set: FxHashSet<u32> = FxHashSet::default();
+        // The importer's tsconfig, found once for the batch: (folder, extension) -> the tsconfig.
+        let mut tsconfig: Option<TsLookup> = None;
         for &id in ids {
             let r = self.refs[id].as_ref().expect("live");
             let kind = extractor_for(&r.from).map_or("", |(_, k)| k);
@@ -855,9 +868,7 @@ impl Replay {
                 && self.reverse
                 && let Some(m) = self.memo.get(&memo_key)
                 && m.shareable
-                && m.keys
-                    .iter()
-                    .all(|k| self.key_ver.get(*k as usize).is_none_or(|v| *v <= m.stamp))
+                && self.fresh(m.stamp, &m.keys)
             {
                 let (outcome, keys) = (m.outcome.for_importer(&r.from), Arc::clone(&m.keys));
                 self.stats.memo_hits += 1;
@@ -875,8 +886,31 @@ impl Replay {
             });
             let res = match lang {
                 Some(_) => None,
-                None => Some(self.resolver.resolve_file(to_abs(&r.from), &r.spec)),
+                None => {
+                    let ts = match &tsconfig {
+                        Some(t) => t,
+                        None => tsconfig.insert(self.find_tsconfig(id, named)),
+                    };
+                    for k in ts.keys.iter() {
+                        if seen_set.insert(*k) {
+                            seen.push(*k);
+                        }
+                    }
+                    let r = self.refs[id].as_ref().expect("live");
+                    let abs = to_abs(&r.from);
+                    // What `resolve_file` does once it has found the tsconfig.
+                    Some(match &ts.found {
+                        Ok(found) => self.resolver.resolve_with_context(
+                            abs.parent().expect("a file has a folder"),
+                            &r.spec,
+                            found.as_deref(),
+                            &mut oxc_resolver::ResolveContext::default(),
+                        ),
+                        Err(e) => Err(e.clone()),
+                    })
+                }
             };
+            let r = self.refs[id].as_ref().expect("live");
             let mut st = self.fs.lock().expect("not poisoned");
             for k in st.log.as_mut().expect("recording").drain(..) {
                 if seen_set.insert(k) {
@@ -916,6 +950,47 @@ impl Replay {
         if started {
             self.fs.lock().expect("not poisoned").log = None;
         }
+    }
+
+    /// Whether nothing in `keys` has changed since `stamp`.
+    fn fresh(&self, stamp: u64, keys: &[u32]) -> bool {
+        keys.iter()
+            .all(|k| self.key_ver.get(*k as usize).is_none_or(|v| *v <= stamp))
+    }
+
+    /// The tsconfig oxc_resolver picks for reference `id`'s importer, and the keys finding it read.
+    /// Found on the batch's cold resolver, as `resolve_file` would, or taken from the memo of
+    /// (folder, extension), which holds while none of its keys has changed: oxc picks a tsconfig by
+    /// folder, extension, and the `include`, `exclude`, `files` and `references` that `scoped` and
+    /// `named` already keep out of the resolution memo.
+    fn find_tsconfig(&mut self, id: usize, named: bool) -> TsLookup {
+        let r = self.refs[id].as_ref().expect("live");
+        let key = (r.dir, r.ext);
+        let share = !named && self.reverse;
+        if share
+            && let Some((stamp, t)) = self.tsconfigs.get(&key)
+            && self.fresh(*stamp, &t.keys)
+        {
+            return t.clone();
+        }
+        let found = self.resolver.find_tsconfig(to_abs(&r.from));
+        let mut st = self.fs.lock().expect("not poisoned");
+        let mut keys = std::mem::take(st.log.as_mut().expect("recording"));
+        keys.sort_unstable();
+        keys.dedup();
+        let t = TsLookup {
+            found,
+            keys: Arc::from(keys),
+        };
+        if share
+            && !t
+                .keys
+                .iter()
+                .any(|k| self.scoped.contains(st.strs.name(*k)))
+        {
+            self.tsconfigs.insert(key, (self.tick, t.clone()));
+        }
+        t
     }
 
     fn settle(&mut self, id: usize, outcome: Outcome, keys: &[u32]) {

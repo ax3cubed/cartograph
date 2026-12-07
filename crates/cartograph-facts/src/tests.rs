@@ -296,11 +296,13 @@ const SPECS: [&str; 14] = [
     "./index",
     "../src/b",
 ];
-const MANIFESTS: [&str; 4] = [
+const MANIFESTS: [&str; 5] = [
     "pkg/package.json",
     "pkg2/package.json",
     "tsconfig.json",
     "tsconfig.base.json",
+    // A nearer tsconfig that comes and goes, and whose `extends` may not be there.
+    "pkg/tsconfig.json",
 ];
 
 fn manifest(path: &str, v: u8) -> String {
@@ -321,7 +323,9 @@ fn manifest(path: &str, v: u8) -> String {
             r#"{"baseUrl":"."}"#,
             r#"{"baseUrl":".","paths":{"@/*":["src/*"]}}"#,
             r#"{"paths":{"@/*":["./src/b/*"]}}"#,
-        ][(v / 2) % 4];
+            r#"{"allowJs":true},"exclude":["src/b.ts"]"#,
+            r#"{"baseUrl":"."},"include":["src/*.ts","app"]"#,
+        ][(v / 2) % 6];
         format!(r#"{{{extends}"compilerOptions":{opts}}}"#)
     }
 }
