@@ -5,7 +5,7 @@
 // (services, modules, files), domain bundles and "+N" aggregates that open in place, hover cards, drag and pan,
 // links that open the inspector, a node menu, and the focus view. Node names and paths are text nodes only.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKey, type PointerEvent as ReactPointer } from "react";
-import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type Simulation, type SimulationNodeDatum } from "d3-force";
+import type { Simulation } from "d3-force";
 import { Maximize2, Minus, Plus } from "lucide-react";
 import { motionReduced } from "@/lib/theme";
 import type { GraphSlice } from "@/lib/api";
@@ -13,8 +13,9 @@ import { useRoving } from "../sidebar/useRoving";
 import { isMenuKey, longPress, onMenuEvent, type MenuTarget } from "./NodeMenu";
 import { tintCss, type DomainMap } from "./domains";
 import { bundle, descendants, fanIn, kindsText, levelOf, lift, nodeStates, RANK, shortName, smallDepth, viewAt, WORKSPACE, type Depth, type MEdge, type MNode, type Model } from "./graphModel";
-import { boxOf, seatOf, type Box, type Layout, type Pt } from "./graphLayout";
+import { adaptiveLinks, adaptiveSim, boxOf, centreOf, seatOf, type AdaptiveNode, type Box, type Layout, type Pt } from "./graphLayout";
 import type { DiffState } from "./levels";
+import { placeLabels, type Circle, type LabelIn } from "./labels";
 import "./map.css";
 import "./modeMap.css";
 
@@ -62,6 +63,8 @@ export interface ModeMapProps {
   group?: boolean;
   /** The 30-day highlight: for each link of the slice, added in the 30 days up to the date. */
   recent?: boolean[];
+  /** The highlight's other half: links live at the window's start and gone at the date, over the slice's nodes. */
+  gone?: GraphSlice;
   onSelect: (id: string) => void;
   onOpen: (id: string) => void;
   onEdge: (e: MEdge) => void;
@@ -219,6 +222,14 @@ function useCamera(base: Box, shared?: SharedCam) {
 }
 type Camera = ReturnType<typeof useCamera>;
 
+/** The text size setting (Appearance: 90 to 130%), which map labels scale by (DESIGN.md `--ts`). */
+const sizeSubs = (f: () => void) => {
+  const mo = new MutationObserver(f);
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-size"] });
+  return () => mo.disconnect();
+};
+const useTextScale = () => useSyncExternalStore(sizeSubs, () => (Number(document.documentElement.dataset.size) || 100) / 100, () => 1);
+
 /** The width and height of an element, kept current. */
 function useSize(ref: React.RefObject<Element | null>) {
   const [s, set] = useState({ w: 0, h: 0 });
@@ -259,7 +270,7 @@ export default function ModeMap(p: ModeMapProps) {
 
 // ---------- network, adaptive and ontology ----------
 
-type SimNode = SimulationNodeDatum & { id: string };
+type SimNode = AdaptiveNode;
 const MORPH_MS = 420;
 const MAX_ANIMATED = 900; // past this many nodes a change snaps; a frame of the tween must stay cheap
 
@@ -291,6 +302,14 @@ function NetworkMap(p: ModeMapProps) {
   const grouped = p.group !== false;
   const edges = useMemo(() => (depth === 1 && grouped ? bundle(view.edges, dm) : view.edges), [view.edges, depth, dm, grouped]);
   const shownIds = useMemo(() => new Set(view.nodes), [view.nodes]);
+  // removed in the window (DESIGN.md: removed links ghost coral): rolled up as the live links are, and drawn only
+  // where no live line joins the same two nodes, so a line that lost some of its links but kept others stays one line
+  const ghosts = useMemo(() => {
+    if (!p.gone || !p.gone.links.id.length) return [];
+    const g = viewAt(m, p.gone, { depth, open, kind: p.kind, weak: p.weak, root: mode === "ontology" }).edges.filter((e) => shownIds.has(e.from) && shownIds.has(e.to));
+    const live = new Set([...view.edges, ...edges].map((e) => e.key));
+    return (depth === 1 && grouped ? bundle(g, dm) : g).filter((e) => !live.has(e.key));
+  }, [p.gone, m, depth, open, p.kind, p.weak, mode, shownIds, view.edges, edges, grouped, dm]);
   const fan = useMemo(() => fanIn(view.edges), [view.edges]);
   const states = useMemo(() => (p.diff ? nodeStates(m, p.diff.node) : null), [m, p.diff]);
 
@@ -336,38 +355,39 @@ function NetworkMap(p: ModeMapProps) {
   }, [target, live]);
 
   const nodeKey = view.nodes.join("|");
-  const edgeKey = edges.map((e) => e.key).join("|");
+  const edgeKey = view.edges.map((e) => e.key).join("|");
   useEffect(() => {
     if (!live) { simNodes.current.clear(); return; }
     cancelAnimationFrame(raf.current);
-    const anchor = (id: string): Pt => { const n = m.byId.get(id)!; return layouts.network.pos.get(n.service || id) ?? { x: 0, y: 0 }; };
     const known = simNodes.current.size > 0;
     const nodes = view.nodes.map((id): SimNode => {
       const prev = simNodes.current.get(id);
       if (prev) return prev;
       const from = seed(id) ?? target.get(id) ?? { x: 0, y: 0 };
       const h = hash(id);
-      return { id, x: from.x + (h % 17) - 8, y: from.y + ((h >> 5) % 17) - 8 };
+      return { id, kind: m.byId.get(id)!.kind, x: from.x + (h % 17) - 8, y: from.y + ((h >> 5) % 17) - 8 };
     });
     simNodes.current = new Map(nodes.map((n) => [n.id, n]));
-    type L = { source: string; target: string; dist: number; s: number };
-    const tree: L[] = view.nodes.filter((id) => { const n = m.byId.get(id)!; return n.parent && shownIds.has(n.parent); })
-      .map((id) => { const n = m.byId.get(id)!; return { source: id, target: n.parent!, dist: n.kind === "file" ? 30 : n.kind === "module" ? 90 : 200, s: 0.7 }; });
-    const deps: L[] = edges.map((e) => ({ source: e.from, target: e.to, dist: 180, s: 0.05 + Math.min(e.count, 5) * 0.02 }));
-    const kindOf = (d: SimNode) => m.byId.get(d.id)!.kind;
-    const rad = (d: SimNode) => (kindOf(d) === "service" ? 26 : kindOf(d) === "module" ? 13 : kindOf(d) === "workspace" ? 30 : 6);
-    const sm = forceSimulation(nodes)
-      .force("charge", forceManyBody<SimNode>().strength((d) => (kindOf(d) === "service" ? -500 : kindOf(d) === "module" ? -160 : -60)))
-      .force("link", forceLink<SimNode, L & SimulationNodeDatum>([...tree, ...deps] as never).id((d) => d.id).distance((l) => (l as unknown as L).dist).strength((l) => (l as unknown as L).s))
-      .force("collide", forceCollide<SimNode>((d) => rad(d) + (kindOf(d) === "file" ? 6 : 18)))
-      .force("x", forceX<SimNode>((d) => anchor(d.id).x).strength(0.05))
-      .force("y", forceY<SimNode>((d) => anchor(d.id).y).strength(0.05))
+    // links as springs, pulled to the middle of the Network fit: no node is held at its Network seat (graphLayout.ts)
+    const { tree, deps } = adaptiveLinks(m, shownIds, view.edges); // the lines themselves, not domain bundles
+    const sm = adaptiveSim(nodes, tree, deps, centreOf([...layouts.network.pos.values()]))
       .alpha(known ? 0.6 : 1)
       .on("tick", () => {
         cur.current = new Map(nodes.map((n) => [n.id, { x: n.x!, y: n.y! }]));
         redraw((v) => v + 1);
       });
-    if (motionReduced()) { sm.stop(); for (let i = 0; i < 160; i++) sm.tick(); cur.current = new Map(nodes.map((n) => [n.id, { x: n.x!, y: n.y! }])); redraw((v) => v + 1); }
+    // the springs make their own shape: when it outgrows the view on entering Adaptive, the camera steps back to hold
+    // it (never in, which would change the level of detail under the person's feet)
+    let fitted = known; // once: a drag that wakes the simulation must not move the camera
+    const fit = () => {
+      if (fitted) return;
+      fitted = true;
+      const c = camRef.current.cam, pad = 40 * (c.w / 1000);
+      const inner = [{ x: c.x + pad, y: c.y + pad }, { x: c.x + c.w - pad, y: c.y + c.h - pad }];
+      if (nodes.some((n) => n.x! < inner[0].x || n.x! > inner[1].x || n.y! < inner[0].y || n.y! > inner[1].y)) camRef.current.fitTo([...nodes.map((n) => ({ x: n.x!, y: n.y! })), ...inner]);
+    };
+    if (motionReduced()) { for (let i = 0; i < 300; i++) sm.tick(); cur.current = new Map(nodes.map((n) => [n.id, { x: n.x!, y: n.y! }])); redraw((v) => v + 1); fit(); }
+    else sm.on("end", fit).restart();
     sim.current = sm;
     return () => void sm.stop();
     // seed and target read what is current
@@ -451,7 +471,40 @@ function NetworkMap(p: ModeMapProps) {
   const atDepth = view.nodes.map((id) => m.byId.get(id)!).filter((n) => RANK[n.kind] === depth);
   const topFan = useMemo(() => new Set([...atDepth].sort((a, b) => (fan.get(b.id) ?? 0) - (fan.get(a.id) ?? 0) || (a.id < b.id ? -1 : 1)).slice(0, 12).map((n) => n.id)), [atDepth, fan]);
   const everyFile = mode === "ontology" && atDepth.length <= 60;
-  const labelled = atDepth.filter((n) => depth !== 1 || topFan.has(n.id)).length;
+
+  // labels: the ones that want a place, then placed so none covers another or a dot at its own level (labels.ts)
+  const ts = useTextScale();
+  const labels = (() => {
+    const items: LabelIn[] = [], dots: Circle[] = [];
+    for (const id of view.nodes) {
+      const n = m.byId.get(id)!;
+      const { x, y } = pos(id);
+      const r = radius(n);
+      const hub = n.kind === "service" || n.kind === "workspace";
+      if (n.kind !== "file") dots.push({ id, x, y, r, rank: RANK[n.kind] });
+      // a module's "+N" count sits under its ring and is always shown: it goes first, and the names go round it
+      if (n.kind === "module" && depth === 2 && n.files > 0 && !open.has(id)) {
+        items.push({ id: `+n:${id}`, x, y, r: r + 7 * ku, lines: [`+${n.files}`], size: 10.5 * ku, lh: 13 * ku, prio: 20, force: true, sides: ["below"], rank: 2 });
+      }
+      const forced = hover === id || (hoverSet?.has(id) ?? false) || p.selId === id;
+      const wants = forced || n.kind === "workspace" || (n.kind === "service" && (depth > 1 || topFan.has(id))) || n.kind === "module"
+        || (n.kind === "file" && (everyFile || topFan.has(id) || (hl?.has(id) ?? false)));
+      if (!wants) continue;
+      const two = hub && mode !== "ontology";
+      const size = (hub ? 13 : 10.5) * ku * ts;
+      const agg = n.kind === "module" && depth === 2 && !open.has(id); // the "+N" ring round it, its count below
+      items.push({
+        id, x, y, r: r + (agg ? 7 * ku : 0), under: agg ? 15 * ku : 0, size, lh: 13 * ku * ts, em: n.kind === "file" ? 0.6 : hub ? 0.66 : 0.62,
+        lines: two ? hubLabel(shortName(n)) : [shortName(n)],
+        prio: (forced ? 10 : 0) + (hub ? 3 : n.kind === "module" ? 2 : 1) + Math.min(0.99, (fan.get(id) ?? 0) / (maxFan + 1)),
+        force: forced, rank: RANK[n.kind],
+        // the ontology's files read outward from the rings
+        sides: n.kind === "file" && mode === "ontology" ? (x >= 0 ? ["right", "left", "below", "above"] : ["left", "right", "below", "above"]) : undefined,
+      });
+    }
+    return placeLabels(items, dots, 4 * ku);
+  })();
+  const labelled = atDepth.filter((n) => labels.has(n.id)).length;
   const info = `${Math.round(pct)}% · ${DEPTH_WORD[depth]} · ${labelled} of ${atDepth.length} labelled`;
 
   const linkW = (e: MEdge) => Math.min(10, (e.cross ? 2.25 : 1.25) * Math.sqrt(Math.max(e.count, 1)));
@@ -509,6 +562,15 @@ function NetworkMap(p: ModeMapProps) {
         </g>
 
         <g className="links">
+          {ghosts.map((e) => {
+            const title = e.bundle ? `${e.bundle.fromDomain} → ${e.bundle.toDomain}` : `${nameOf(e.from)} → ${nameOf(e.to)}`;
+            return (
+              <path key={`gone:${e.key}`} d={curve(pos(e.from), pos(e.to), bend)} className={`link is-gone${lit(e.from) && lit(e.to) ? "" : " is-dim"}`} data-edge={e.key}
+                style={{ strokeWidth: `calc(${linkW(e)}px * var(--link-w))` } as CSSProperties}>
+                <title>{`${title}: ${e.count} link${e.count === 1 ? "" : "s"} removed in the last 30 days`}</title>
+              </path>
+            );
+          })}
           {edges.map((e) => {
             const pa = pos(e.from), pb = pos(e.to);
             const d = curve(pa, pb, bend);
@@ -549,9 +611,6 @@ function NetworkMap(p: ModeMapProps) {
           const r = radius(n);
           const hub = n.kind === "service" || n.kind === "workspace";
           const isSel = p.selId === id;
-          const showLabel = n.kind === "workspace" || (n.kind === "service" && (depth > 1 || topFan.has(id))) || n.kind === "module" || hover === id || (hoverSet?.has(id) ?? false) || isSel
-            || (n.kind === "file" && (everyFile || topFan.has(id) || (hl?.has(id) ?? false)));
-          const right = mode === "ontology" ? x >= 0 : true;
           const agg = n.kind === "module" && depth === 2 ? n.files : 0;
           const isOpen = open.has(id);
           const st = states?.get(id);
@@ -582,23 +641,12 @@ function NetworkMap(p: ModeMapProps) {
               onFocus={() => { setHover(id); setSaid(label); }}
               onBlur={() => setHover(null)}
             >
-              <circle className="hit" r={n.kind === "file" ? r + ku : Math.max(r + 6 * ku, 12 * ku)} />
+              <circle className="hit" r={n.kind === "file" ? r + ku : Math.max(r + 6 * ku, 16.5 * ku)} /* 33 px: the name no longer pads the target (WCAG 2.5.8) */ />
               <circle className={n.kind === "file" ? "ring" : "dot"} r={r} />
               {isPinned && <>
                 <circle className="map-pin-ring" r={r + 3.5 * ku} />
                 <path className="map-pin-star" d={star((r + 2 * ku) * 0.71, -(r + 2 * ku) * 0.71, 7 * ku)} />
               </>}
-              {showLabel && (
-                hub && mode !== "ontology" ? (
-                  <text className="lbl lbl-hub" y={r + 16 * ku} textAnchor="middle">
-                    {hubLabel(shortName(n)).map((t, i) => <tspan key={i} x="0" dy={i ? 13 * ku : 0}>{t}</tspan>)}
-                  </text>
-                ) : n.kind === "file" && mode === "ontology" ? (
-                  <text className="lbl lbl-file" x={right ? r + 6 * ku : -r - 6 * ku} y={3.5 * ku} textAnchor={right ? "start" : "end"}>{shortName(n)}</text>
-                ) : (
-                  <text className={`lbl ${hub ? "lbl-hub" : n.kind === "module" ? "lbl-mod" : "lbl-file"}`} y={r + (agg && !isOpen ? 26 : 12) * ku} textAnchor="middle">{shortName(n)}</text>
-                )
-              )}
             </g>
             {agg > 0 && (
               <g className={`node-agg ${lit(id) ? "" : "is-dim"}`} style={{ transform: `translate(${x}px, ${y}px)` }}>
@@ -608,13 +656,32 @@ function NetworkMap(p: ModeMapProps) {
                   {/* S07: at least a 32 px target at any zoom */}
                   <circle className="map-agg-hit" r={Math.max(r + 7 * ku, 16.5 * ku)} />
                   <circle className="map-agg" r={r + 7 * ku} />
-                  {!isOpen && <text className="map-agg-n" y={r + 7 * ku + 12 * ku} textAnchor="middle" style={{ fontSize: 10.5 * ku } as CSSProperties}>{`+${agg}`}</text>}
+                  {!isOpen && <text className="map-agg-n" y={labels.get(`+n:${id}`)?.dy ?? r + 19 * ku} textAnchor="middle" style={{ fontSize: 10.5 * ku } as CSSProperties}>{`+${agg}`}</text>}
                 </g>
               </g>
             )}
             </Fragment>
           );
         })}
+
+        {/* names over every dot, so a hub's name is never under a module drawn after it; the nodes carry the
+            accessible names, so this layer is hidden from assistive tech and lets the pointer through */}
+        <g className="mm-labels" aria-hidden="true">
+          {view.nodes.map((id) => {
+            const lab = labels.get(id);
+            if (!lab) return null;
+            const n = m.byId.get(id)!, { x, y } = pos(id), hub = n.kind === "service" || n.kind === "workspace";
+            return (
+              <g key={id} data-id={id} data-kind={n.kind} className={`mm-lbl ${lit(id) ? "" : "is-dim"}`} style={{ transform: `translate(${x}px, ${y}px)` }}>
+                <text className={`lbl ${hub ? "lbl-hub" : n.kind === "module" ? "lbl-mod" : "lbl-file"}`} x={lab.dx} y={lab.dy} textAnchor={lab.anchor} data-side={lab.side}>
+                  {hub && mode !== "ontology"
+                    ? hubLabel(shortName(n)).map((t, i) => <tspan key={i} x={lab.dx} dy={i ? 13 * ku * ts : 0}>{t}</tspan>)
+                    : shortName(n)}
+                </text>
+              </g>
+            );
+          })}
+        </g>
         </>}
       </svg>
       {card && <HoverCard card={card} model={m} dm={dm} edges={view.edges} fan={fan} nameOf={nameOf} bounds={size} />}

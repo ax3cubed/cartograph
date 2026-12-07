@@ -71,9 +71,13 @@ export const MAX_SIM_MODULES = 1200;
 const TICKS = 120;
 
 /**
- * Adaptive: a force simulation over services and modules, started from the plane's own places so the morph from
- * Network is short. Modules are pulled to their service, discs do not overlap, and dependencies pull services (and
- * modules) together. `parentOf` gives a module's service; `svc` and `mod` are the rolled-up levels (links by id).
+ * Adaptive (README: "links act like springs"): a force simulation over services and modules whose shape comes from
+ * the dependencies, started from the plane's own places so the morph from Network is continuous. Modules are pulled
+ * to their service, discs do not overlap, dependencies pull services (and modules) together, and a weak pull to the
+ * box's middle keeps the map in one piece. No node is held at its Network place: with that anchor a dense
+ * workspace, where every node already sits near its place, came out looking like Network. `parentOf` gives a
+ * module's service; `svc` and `mod` are the rolled-up levels (links by id). The SVG map's Adaptive is the same idea
+ * (graphLayout.ts `adaptiveSim`) in its own units.
  */
 export function adaptiveAlt(L: Layout, parentOf: (module: string) => string | undefined, svc: GraphSlice, mod: GraphSlice): Alt {
   const nodes: SimNode[] = [];
@@ -92,21 +96,21 @@ export function adaptiveAlt(L: Layout, parentOf: (module: string) => string | un
     for (let j = 0; j < s.links.id.length; j++) {
       const a = s.nodes.id[s.links.from[j]], b = s.nodes.id[s.links.to[j]];
       const na = by.get(a), nb = by.get(b);
-      if (na && nb) links.push({ source: a, target: b, dist: (na.r + nb.r) * 1.6, s: 0.02 + Math.min(s.links.weight[j], 5) * 0.01 });
+      // a busier line is a stiffer, shorter spring
+      if (na && nb) links.push({ source: a, target: b, dist: (na.r + nb.r) * 1.2, s: Math.min(0.6, 0.15 + 0.08 * Math.log2(1 + s.links.weight[j])) });
     }
   };
   dep(svc);
   dep(mod);
-  const home = new Map(nodes.map((n) => [n.id, { x: n.x!, y: n.y! }]));
+  const [x0, x1, y0, y1] = [L.box.x[0], L.box.x[1], L.box.y[0], L.box.y[1]];
   const sim = forceSimulation(nodes)
     .force("charge", forceManyBody<SimNode>().strength((d) => -(d.svc ? 3 : 0.5) * d.r))
     .force("link", forceLink<SimNode, Lk & SimulationNodeDatum>(links as never).id((d) => d.id).distance((l) => (l as unknown as Lk).dist).strength((l) => (l as unknown as Lk).s))
     .force("collide", forceCollide<SimNode>((d) => d.r * (d.svc ? 1.02 : 1.15) + 2))
-    .force("x", forceX<SimNode>((d) => home.get(d.id)!.x).strength(0.06))
-    .force("y", forceY<SimNode>((d) => home.get(d.id)!.y).strength(0.06))
+    .force("x", forceX<SimNode>((x0 + x1) / 2).strength(0.03))
+    .force("y", forceY<SimNode>((y0 + y1) / 2).strength(0.03))
     .alpha(1).alphaDecay(1 - Math.pow(0.001, 1 / TICKS)).stop();
-  // the camera's box is fixed, so nodes are held inside it: the simulation relaxes the packing, it does not grow it
-  const [x0, x1, y0, y1] = [L.box.x[0], L.box.x[1], L.box.y[0], L.box.y[1]];
+  // the camera's box is fixed, so nodes are held inside it: the simulation rearranges the packing, it does not grow it
   const hold = (n: SimNode) => {
     const r = Math.min(n.r, (x1 - x0) / 2, (y1 - y0) / 2);
     n.x = Math.min(x1 - r, Math.max(x0 + r, n.x!));

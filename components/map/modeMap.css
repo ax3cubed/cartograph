@@ -3,6 +3,9 @@
 .mm > .graph { height: 100%; }
 /* the layouts' morph is a tween in ModeMap, so a CSS transition on a node's position would only lag behind it */
 .graph.mm-graph:not(.focus) .node { transition: opacity 0.4s; }
+/* names sit in their own layer over every dot (labels.ts), and follow their node's dimming */
+.mm-labels, .mm-lbl { pointer-events: none; }
+.mm-lbl { transition: opacity 0.4s; }
 .graph.mm-graph .tree-edges path { transition: opacity 0.3s; }
 .graph.mm-graph .node.is-sel .dot, .graph.mm-graph .node.is-sel .ring { stroke: var(--text); stroke-width: 2.5; }
 .graph.mm-graph .node.is-removed { opacity: 0.45; }
