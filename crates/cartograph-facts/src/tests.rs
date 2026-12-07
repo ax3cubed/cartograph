@@ -512,3 +512,57 @@ fn memo_is_not_shared_with_files_a_tsconfig_selects() {
     assert!(!links.iter().any(|l| l.1 == "app/b.ts" || l.1 == "app/d.js"));
     assert!(r.stats.memo_hits >= 1, "c.ts takes a.ts's answer");
 }
+
+/// A tsconfig edit that leaves its folder's options alone re-resolves nothing, except a file the
+/// edit singles out, and an edit to the options re-resolves the folder.
+#[test]
+fn a_tsconfig_edit_re_resolves_only_what_it_changes() {
+    let config = |extra: &str| {
+        format!(r#"{{"compilerOptions":{{"baseUrl":".","paths":{{"@/*":["src/*"]}}}}{extra}}}"#)
+    };
+    let mut r = Replay::default();
+    r.apply(
+        &[
+            put("tsconfig.json", &config("")),
+            put("other/tsconfig.json", r#"{"include":["*.ts"]}"#),
+            put("src/util.ts", ""),
+            put("src/a.ts", "import '@/util';"),
+            put("src/b.ts", "import '@/util';"),
+        ],
+        0,
+    );
+    assert!(r.links().contains(&imp("src/b.ts", "src/util.ts")));
+    let before = r.stats.resolutions;
+    // `references` and `include` don't change what src/a.ts and src/b.ts resolve.
+    r.apply(
+        &[put(
+            "tsconfig.json",
+            &config(r#","include":["src"],"references":[{"path":"./other"}]"#),
+        )],
+        1,
+    );
+    assert_eq!(r.links(), from_scratch(r.tree()));
+    assert_eq!(r.stats.resolutions, before, "nothing re-resolves");
+    // Excluding src/b.ts takes it out of the project: its alias no longer resolves.
+    r.apply(
+        &[put("tsconfig.json", &config(r#","exclude":["src/b.ts"]"#))],
+        2,
+    );
+    assert_eq!(r.links(), from_scratch(r.tree()));
+    assert!(!r.links().contains(&imp("src/b.ts", "src/util.ts")));
+    assert!(r.links().contains(&imp("src/a.ts", "src/util.ts")));
+    // A new alias target moves both.
+    r.apply(
+        &[
+            put("lib/util.ts", ""),
+            put(
+                "tsconfig.json",
+                r#"{"compilerOptions":{"baseUrl":".","paths":{"@/*":["lib/*"]}}}"#,
+            ),
+        ],
+        3,
+    );
+    assert_eq!(r.links(), from_scratch(r.tree()));
+    assert!(r.links().contains(&imp("src/a.ts", "lib/util.ts")));
+    assert!(r.links().contains(&imp("src/b.ts", "lib/util.ts")));
+}

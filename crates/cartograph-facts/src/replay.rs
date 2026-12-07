@@ -92,6 +92,9 @@ struct Ref {
     outcome: Outcome,
     /// The ids in `FsState::strs` of the keys this reference waits on, sorted.
     keys: Vec<u32>,
+    /// What the shared tsconfig of its folder and extension meant to its resolution
+    /// ([`TsLookup::proj`]); `None` when it didn't take one, so a tsconfig edit re-resolves it.
+    ts: Option<Arc<str>>,
 }
 
 /// What a resolution answered, without its importer: shared by every file of a folder.
@@ -136,6 +139,7 @@ struct Memo {
     shareable: bool,
     outcome: MemoOutcome,
     keys: Arc<[u32]>,
+    ts: Option<Arc<str>>,
 }
 
 /// The tsconfig oxc_resolver picked for an importer (or why it could not), and the keys finding
@@ -144,6 +148,31 @@ struct Memo {
 struct TsLookup {
     found: Result<Option<Arc<TsConfig>>, ResolveError>,
     keys: Arc<[u32]>,
+    /// The part of `found` a resolution reads, as text: two lookups with the same `proj` resolve
+    /// every specifier alike.
+    proj: Arc<str>,
+    /// Good for every file of its folder and extension that no tsconfig names.
+    shared: bool,
+}
+
+/// What a resolution reads of the tsconfig it is given. With `TsconfigDiscovery::Auto`,
+/// oxc_resolver 11.24 (pinned) reads only `compilerOptions` after discovery: `paths` and `baseUrl`
+/// (with the base they were declared against) and `rootDirs`. `allowJs`, `outDir` and
+/// `declarationDir`, the other options the replay serves, only decide which tsconfig owns a file,
+/// which discovery has already settled, so they are left out. Which file it came from, `files`,
+/// `include`, `exclude` and `references` are left out for the same reason.
+fn projection(found: &Result<Option<Arc<TsConfig>>, ResolveError>) -> Arc<str> {
+    match found {
+        Ok(Some(t)) => {
+            let mut c = t.compiler_options.clone();
+            c.allow_js = None;
+            c.out_dir = None;
+            c.declaration_dir = None;
+            Arc::from(format!("{c:?}"))
+        }
+        Ok(None) => Arc::from("none"),
+        Err(e) => Arc::from(format!("{e:?}")),
+    }
 }
 
 /// How a served tsconfig selects the files it applies to, beyond what a folder and an extension
@@ -385,6 +414,8 @@ impl Replay {
     /// [`Replay::stage`], with the references in no particular order.
     fn stage_unordered(&mut self, changes: &[Change]) -> Vec<usize> {
         let mut dirty: Vec<String> = Vec::new();
+        // Tsconfigs whose served content changed, not their existence: only discovery reads it.
+        let mut ts_dirty: Vec<String> = Vec::new();
         let mut pending: Vec<usize> = Vec::new();
         self.tick += 1;
         for (path, new) in changes {
@@ -416,7 +447,11 @@ impl Replay {
                     st.count_dirs(path, if new.is_some() { 1 } else { -1 }, &mut dirty);
                     true
                 } else if manifest && st.files.get(path) != Some(&served) {
-                    dirty.push(path.clone());
+                    if self.reverse && !package && kind.starts_with("manifest-js") {
+                        ts_dirty.push(path.clone());
+                    } else {
+                        dirty.push(path.clone());
+                    }
                     true
                 } else {
                     false
@@ -494,6 +529,8 @@ impl Replay {
                         pending.extend(w.iter().map(|r| *r as usize));
                     }
                 }
+                drop(st);
+                self.retsconfig(&ts_dirty, &mut pending);
             }
         } else if !dirty.is_empty() {
             pending.extend((0..self.refs.len()).filter(|i| self.refs[*i].is_some()));
@@ -502,6 +539,60 @@ impl Replay {
         pending.dedup();
         pending.retain(|id| self.refs[*id].is_some());
         pending
+    }
+
+    /// The references waiting on a tsconfig in `changed` (served content only, not existence) that
+    /// must resolve again. A resolution reads a tsconfig only through discovery, which the memo of
+    /// (folder, extension) holds: a reference that took that shared tsconfig, whose file no
+    /// tsconfig names, and whose folder's tsconfig still reads the same ([`TsLookup::proj`]) keeps
+    /// its answer and also waits on what discovery reads now. The rest go to `pending`.
+    fn retsconfig(&mut self, changed: &[String], pending: &mut Vec<usize>) {
+        let mut waiters: Vec<u32> = Vec::new();
+        {
+            let st = self.fs.lock().expect("not poisoned");
+            for k in changed {
+                let Some(id) = st.strs.get(k) else { continue };
+                if self.key_ver.len() <= id as usize {
+                    self.key_ver.resize(st.strs.len(), 0);
+                }
+                self.key_ver[id as usize] = self.tick;
+                if let Some(w) = self.waiting.get(&id) {
+                    waiters.extend(w);
+                }
+            }
+        }
+        // In id order, so discovery interns new keys in the same order on every run.
+        waiters.sort_unstable();
+        waiters.dedup();
+        for w in waiters {
+            let id = w as usize;
+            let Some(r) = self.refs[id].as_ref() else {
+                continue;
+            };
+            let named = self
+                .named
+                .contains_key(r.from.rsplit('/').next().unwrap_or(&r.from));
+            let Some(old) = r.ts.clone().filter(|_| !named) else {
+                pending.push(id);
+                continue;
+            };
+            let (dir, ext, from) = (r.dir, r.ext, r.from.clone());
+            let t = self.find_tsconfig(dir, ext, &from, false);
+            if !t.shared || t.proj != old {
+                pending.push(id);
+                continue;
+            }
+            let r = self.refs[id].as_ref().expect("live");
+            let mut keys = r.keys.clone();
+            keys.extend(t.keys.iter());
+            keys.sort_unstable();
+            keys.dedup();
+            if keys != r.keys {
+                let before = std::mem::take(&mut self.refs[id].as_mut().expect("live").keys);
+                self.rewait(id, &before, &keys);
+                self.refs[id].as_mut().expect("live").keys = keys;
+            }
+        }
     }
 
     /// Opens and closes intervals for the net effect of the step only.
@@ -795,6 +886,7 @@ impl Replay {
             spec_id: self.names.intern(spec),
             outcome: Outcome::Unresolved,
             keys: Vec::new(),
+            ts: None,
         };
         let id = match self.free.pop() {
             Some(i) => {
@@ -827,6 +919,26 @@ impl Replay {
             self.bump(l, -1);
         }
         self.free.push(id);
+    }
+
+    /// Moves reference `id` in the reverse index from the sorted keys `old` to the sorted `new`,
+    /// touching only the keys that differ.
+    fn rewait(&mut self, id: usize, old: &[u32], new: &[u32]) {
+        let (mut i, mut j) = (0, 0);
+        while i < old.len() || j < new.len() {
+            match (old.get(i), new.get(j)) {
+                (Some(a), Some(b)) if a == b => (i, j) = (i + 1, j + 1),
+                (_, Some(b)) if old.get(i).is_none_or(|a| a > b) => {
+                    self.waiting.entry(*b).or_default().insert(id as u32);
+                    j += 1;
+                }
+                (Some(a), _) => {
+                    self.unwait(id, std::slice::from_ref(a));
+                    i += 1;
+                }
+                (None, _) => unreachable!("the loop runs while either has keys"),
+            }
+        }
     }
 
     fn unwait(&mut self, id: usize, keys: &[u32]) {
@@ -870,9 +982,13 @@ impl Replay {
                 && m.shareable
                 && self.fresh(m.stamp, &m.keys)
             {
-                let (outcome, keys) = (m.outcome.for_importer(&r.from), Arc::clone(&m.keys));
+                let (outcome, keys, ts) = (
+                    m.outcome.for_importer(&r.from),
+                    Arc::clone(&m.keys),
+                    m.ts.clone(),
+                );
                 self.stats.memo_hits += 1;
-                self.settle(id, outcome, &keys);
+                self.settle(id, outcome, &keys, ts);
                 continue;
             }
             if !started {
@@ -889,7 +1005,10 @@ impl Replay {
                 None => {
                     let ts = match &tsconfig {
                         Some(t) => t,
-                        None => tsconfig.insert(self.find_tsconfig(id, named)),
+                        None => {
+                            let (dir, ext, from) = (r.dir, r.ext, r.from.clone());
+                            tsconfig.insert(self.find_tsconfig(dir, ext, &from, named))
+                        }
                     };
                     for k in ts.keys.iter() {
                         if seen_set.insert(*k) {
@@ -910,6 +1029,10 @@ impl Replay {
                     })
                 }
             };
+            let ts_proj = tsconfig
+                .as_ref()
+                .filter(|t| lang.is_none() && t.shared)
+                .map(|t| Arc::clone(&t.proj));
             let r = self.refs[id].as_ref().expect("live");
             let mut st = self.fs.lock().expect("not poisoned");
             for k in st.log.as_mut().expect("recording").drain(..) {
@@ -940,12 +1063,13 @@ impl Replay {
                         shareable,
                         outcome: MemoOutcome::of(&outcome),
                         keys: Arc::from(keys.as_slice()),
+                        ts: ts_proj.clone(),
                     },
                 );
             }
             drop(st);
             self.stats.resolutions += 1;
-            self.settle(id, outcome, &keys);
+            self.settle(id, outcome, &keys, ts_proj);
         }
         if started {
             self.fs.lock().expect("not poisoned").log = None;
@@ -958,14 +1082,14 @@ impl Replay {
             .all(|k| self.key_ver.get(*k as usize).is_none_or(|v| *v <= stamp))
     }
 
-    /// The tsconfig oxc_resolver picks for reference `id`'s importer, and the keys finding it read.
-    /// Found on the batch's cold resolver, as `resolve_file` would, or taken from the memo of
-    /// (folder, extension), which holds while none of its keys has changed: oxc picks a tsconfig by
-    /// folder, extension, and the `include`, `exclude`, `files` and `references` that `scoped` and
-    /// `named` already keep out of the resolution memo.
-    fn find_tsconfig(&mut self, id: usize, named: bool) -> TsLookup {
-        let r = self.refs[id].as_ref().expect("live");
-        let key = (r.dir, r.ext);
+    /// The tsconfig oxc_resolver picks for a file of folder `dir` with extension `ext` (`from`, or
+    /// any other such file that no tsconfig names), and the keys finding it read. Found on a cold
+    /// resolver, as `resolve_file` would, or taken from the memo of (folder, extension), which
+    /// holds while none of its keys has changed: oxc picks a tsconfig by folder, extension, and the
+    /// `include`, `exclude`, `files` and `references` that `scoped` and `named` already keep out
+    /// of the resolution memo.
+    fn find_tsconfig(&mut self, dir: u32, ext: u32, from: &str, named: bool) -> TsLookup {
+        let key = (dir, ext);
         let share = !named && self.reverse;
         if share
             && let Some((stamp, t)) = self.tsconfigs.get(&key)
@@ -973,34 +1097,37 @@ impl Replay {
         {
             return t.clone();
         }
-        let found = self.resolver.find_tsconfig(to_abs(&r.from));
+        self.resolver.clear_cache();
+        let before = self
+            .fs
+            .lock()
+            .expect("not poisoned")
+            .log
+            .replace(Vec::new());
+        let found = self.resolver.find_tsconfig(to_abs(from));
         let mut st = self.fs.lock().expect("not poisoned");
-        let mut keys = std::mem::take(st.log.as_mut().expect("recording"));
+        let mut keys = std::mem::replace(&mut st.log, before).expect("recording");
         keys.sort_unstable();
         keys.dedup();
+        let shared = share && !keys.iter().any(|k| self.scoped.contains(st.strs.name(*k)));
         let t = TsLookup {
+            proj: projection(&found),
             found,
             keys: Arc::from(keys),
+            shared,
         };
-        if share
-            && !t
-                .keys
-                .iter()
-                .any(|k| self.scoped.contains(st.strs.name(*k)))
-        {
+        if shared {
             self.tsconfigs.insert(key, (self.tick, t.clone()));
         }
         t
     }
 
-    fn settle(&mut self, id: usize, outcome: Outcome, keys: &[u32]) {
+    fn settle(&mut self, id: usize, outcome: Outcome, keys: &[u32], ts: Option<Arc<str>>) {
         let mut r = self.refs[id].take().expect("live");
+        r.ts = ts;
         if self.reverse && r.keys != keys {
-            self.unwait(id, &r.keys);
+            self.rewait(id, &r.keys, keys);
             r.keys = keys.to_vec();
-            for k in &r.keys {
-                self.waiting.entry(*k).or_default().insert(id as u32);
-            }
         }
         if outcome != r.outcome {
             self.touch_ref(&r.from, &r.spec, r.outcome == Outcome::Unresolved);
