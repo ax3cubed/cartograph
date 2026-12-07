@@ -200,6 +200,36 @@ jobs:
           path: perf.csv
           if-no-files-found: ignore
 
+  # SRV-31: criterion micro-benchmarks (extractor per language, resolver, interval writer, route
+  # matcher) against the ceilings in bench/micro/budgets.toml, 10% tolerance as HD-09. They live in
+  # the bench/ workspace, so criterion never reaches the product lockfile. Runs when Rust or bench/
+  # changes; the gate fails a mean past its ceiling or a budgeted benchmark that produced nothing.
+  micro:
+    name: Micro-benchmark gates (SRV-31)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.bench == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: micro
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          workspaces: bench -> target
+      - name: Benchmarks
+        run: cargo bench --manifest-path bench/Cargo.toml --locked -p micro --bench micro
+      - name: Gate
+        run: cargo run --manifest-path bench/Cargo.toml --locked --release -q -p micro -- gate bench/micro/budgets.toml bench/target/criterion
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: micro-criterion
+          path: bench/target/criterion/
+          if-no-files-found: ignore
+
   # HD-07: every fuzz target for 60 s on a pull request that touches Rust (the nightly runs each for
   # 30 minutes). One job, one build: the targets run one after another against ASan builds, with the
   # limits in scripts/fuzz.sh (2 MB inputs, 1 s per input, 256 MB). A crash uploads its input; commit
@@ -363,7 +393,7 @@ jobs:
   ci-passed:
     name: CI passed
     if: always() && github.event.action != 'closed'
-    needs: [changes, conventions, lockfiles, rust, perf, fuzz, web, e2e, supply-chain]
+    needs: [changes, conventions, lockfiles, rust, perf, micro, fuzz, web, e2e, supply-chain]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
