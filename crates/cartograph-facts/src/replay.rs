@@ -12,12 +12,14 @@
 //! reference's key list hold `u32` ids, and a resolution is memoised per (folder, importer
 //! extension, specifier) while none of the keys it read has changed (IDX-06). A tsconfig that tells
 //! two files of one folder apart other than by a literal file name turns the memo off for what it
-//! covers, and a file it names is resolved on its own. Each importer gets one cold resolver.
+//! covers, and a file it names is resolved on its own. Each importer gets one cold resolver. The
+//! tsconfig discovery picks is memoised the same way per (folder, extension), and an edit to a
+//! tsconfig's content re-resolves only the references whose folder's tsconfig now reads
+//! differently to a resolution ([`projection`]).
 //!
 //! ponytail: link endpoints are still `String` paths, and the resolver itself (oxc_resolver over
-//! `ReplayFs`) is the floor: about 26 us a resolution once warm, so remotion's replay is seconds,
-//! not the research prototype's 385 ms, whose resolver was a candidate-list lookup. Resolutions
-//! that survive the memo are the ones a changed tsconfig or manifest really re-asks.
+//! `ReplayFs`) is the floor, not the research prototype's candidate-list lookup. Resolutions that
+//! survive the memos are the ones a changed manifest or a new folder really asks.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};

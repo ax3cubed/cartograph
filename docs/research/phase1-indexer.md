@@ -141,6 +141,61 @@ before replaying; only `build_single` (`cartograph index`, rebuild) streams. The
 the base commit too: it compares the index's `http` links, added in phase 4, with an import-only
 from-scratch index. It is `#[ignore]`d and was left as it is.
 
+## Second performance pass: tsconfig edits (IDX-06)
+
+Run on 7 Dec 2026 **without a remotion clone**, so the remotion figures above are not re-measured.
+The fixture is `support::tsconfig_monorepo_history` in `fixtures/gen`: 60 packages of 150 files in
+nested folders, a tsconfig per package extending the root's `paths`, seven references per file,
+then commits that rewrite sources, add and delete files, edit a package tsconfig's
+`compilerOptions` every 23rd commit and a package.json's `exports` every 41st. Re-run with
+`cargo test --profile perf -p cartograph-fixtures --test perf -- --ignored --nocapture replay_bench`
+(`CARTOGRAPH_BENCH_COMMITS`, `CARTOGRAPH_BENCH_PHASE`); it also checks the replay against a
+from-scratch index at about seven sampled steps.
+
+Profiling the replay on that fixture put 37% of `Replay::apply` in finding the importer's tsconfig
+(each importer starts a cold resolver, so each re-read and re-parsed its tsconfig and `extends`
+chain) and about 15% in the replay file system's path handling. Three changes in
+`crates/cartograph-facts/src/replay.rs` and `fs.rs`:
+
+1. **A tsconfig memo** per (folder, extension), with its own keys, under the same `scoped` and
+   `named` guards as the resolution memo. The resolution then runs with that tsconfig
+   (`resolve_with_context`), which is what `resolve_file` does after discovery.
+2. **A tsconfig edit re-resolves only what it changes.** oxc_resolver 11.24 (pinned) reads a
+   tsconfig only in discovery; after it, a resolution reads only `paths`, `baseUrl` and
+   `rootDirs`. A content edit (not a tsconfig appearing or going) re-runs discovery once per
+   folder waiting on it, and a reference keeps its answer when its folder's tsconfig reads the
+   same and its file isn't named by any tsconfig; it also waits on whatever discovery reads now.
+   remotion's edits to `packages/renderer/tsconfig.json` (from its GitHub history: `references`,
+   `include`, `exclude` of `vitest.config.*`) are of that kind; the `paths` edit in
+   `0d080276` is not.
+3. **Cheaper file system calls**: `FxHashMap`s, no normalisation for already-normal paths, and
+   the reverse index moves a reference by the keys that differ only.
+
+Same machine as above, base (`4b9c611`) and new interleaved, replay only (walk and extraction
+subtracted from `/usr/bin/time -l`), load average 18 to 45:
+
+| | Base | New |
+| --- | --- | --- |
+| 1,000 commits: replay of 901 steps | 675 to 776 ms, 11.0 billion instructions | 326 to 458 ms, 5.0 billion |
+| Same, last 100 commits | 32.5 to 34.6 ms, 3,593 resolutions | 7.3 to 10.1 ms, 1,190 resolutions |
+| 3,000 commits: replay of 2,901 steps | 1,265 to 1,441 ms, 20.3 billion instructions | 437 to 439 ms, 6.6 billion |
+| Same, last 100 commits | 16.8 to 18.1 ms, 2,404 resolutions | 1.4 ms, 18 resolutions |
+| Resolutions, 3,000 commits | 143,565 | 64,581 |
+
+What is left on that fixture is mostly the first tree (63,000 references): oxc_resolver's own
+work about 40% of the replay, staging 16%, the reverse index 16%. Not done, with the reason:
+
+- **Resolving relative specifiers against the tree without oxc_resolver.** Relative resolution is
+  about 11% of the replay here, and matching oxc exactly means re-implementing `extensionAlias`,
+  `rootDirs`, folder `package.json` entry points and link canonicalisation; the gain does not pay
+  for the risk to the oracle.
+- **Resolving a step's references on several threads.** The file system is one `Mutex` that every
+  oxc call takes, and its log and interner are shared, so threads would serialise on it; the
+  memo's answers also depend on the order references resolve in. It needs a read-only tree with
+  per-thread logs first. With resolution at 40% of the replay, the gain is at most about 1.6x.
+- **package.json `exports` edits** still re-resolve every reference that read that manifest,
+  including relative ones in the package; finer keys there are the next candidate.
+
 ## What this changes
 
 1. **Replay cost is the cost of a cold resolver.** Each importer's batch starts with an empty oxc cache so the logged paths are a complete key set; that costs about 85 µs a resolution, and replay is now 80% of a cold build and nearly all of a warm one. The 10 s warm mark needs one of: memoised resolutions across runs (keyed on the logged paths), or oxc reporting the manifests and tsconfigs it reads from its cache, which would let the cache stay warm. The memo and key interning in the performance pass above cut the replay by more than half; the 10 s warm mark is still out of reach.
