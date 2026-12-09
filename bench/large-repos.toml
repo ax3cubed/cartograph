@@ -16,9 +16,10 @@
 #                           silently); empty until a nightly run has measured it
 #
 # Not in the matrix, and why: the 43-repo research folder (no pinned list of it exists to use),
-# the LFS / submodule / partial-clone row (needs a server with filters and LFS, which a nightly
-# job can't stand up honestly), and acme-scale (it is an index written straight into tables, not
-# a repository the indexer can walk; HD-09 already gates it).
+# and acme-scale (it is an index written straight into tables, not a repository the indexer can
+# walk; HD-09 already gates it). The LFS / submodule / shallow / partial-clone row is generated
+# (lfs-submodule, below): the indexer never runs the LFS smudge filter, so pointer blobs in history
+# are the real input, and a local file:// remote serves partial clones without a server.
 
 tolerance_pct = 10
 
@@ -93,6 +94,22 @@ fact_hash = ""
 name = "odd-paths"
 kind = "generated"
 stresses = "non-UTF-8 paths, case-only renames, files over 2 MB"
+status = "proposed"
+max_seconds = 30
+max_rss_mb = 512
+max_index_mb_per_1000 = 2000
+min_parse_coverage_pct = 0
+fact_hash = ""
+
+# Built by the runner, no network: a superproject with LFS pointer files (in .gitattributes, under
+# a .bin and a .ts path) and a submodule, then cloned from it over file:// both shallow (--depth 40)
+# and partial (--filter=blob:none). The indexer reads that clone: missing blobs come from the local
+# promisor remote. Stresses C2 and B7's fallback to the git command. The five .ts LFS pointers are
+# skipped, not parsed (`blobs.skipped` is 5 in `cartograph --json index`; measured locally).
+[[row]]
+name = "lfs-submodule"
+kind = "generated"
+stresses = "LFS pointers, a submodule, a shallow and partial clone"
 status = "proposed"
 max_seconds = 30
 max_rss_mb = 512

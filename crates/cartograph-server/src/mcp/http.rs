@@ -36,6 +36,9 @@ const CONCURRENCY: usize = 64;
 /// A tool may wait up to 50 s (`sync`), so the limit sits above that.
 const TIMEOUT: Duration = Duration::from_secs(60);
 const BODY_LIMIT: usize = 1 << 20;
+/// What a refusal still reads of the body before it answers (see [`drain`]).
+const DRAIN_LIMIT: usize = 64 << 10;
+const DRAIN_TIME: Duration = Duration::from_secs(1);
 const TOKEN_FILE: &str = "mcp.token";
 const INFO_FILE: &str = "mcp.json";
 const LATEST: &str = "2025-06-18";
@@ -207,8 +210,47 @@ async fn handle(State(st): State<Arc<Shared>>, req: Request) -> Response {
     res
 }
 
+/// Reads what is left of a request's body, up to 64 KB and 1 s, before a refusal is sent.
+///
+/// A client may send its body after its headers in a second write. A refusal that answers on the
+/// headers alone would close the connection before the body arrives; the kernel then answers the
+/// late body with a reset, and the client can lose the 401 it was sent and see "connection reset"
+/// instead. Reading the body first lets the close be a clean one. Over the limits, the connection
+/// closes as before.
+async fn drain(body: Body) {
+    let _ = tokio::time::timeout(DRAIN_TIME, to_bytes(body, DRAIN_LIMIT)).await;
+}
+
 async fn checked(st: &Shared, req: Request) -> Response {
-    let headers = req.headers();
+    let (parts, body) = req.into_parts();
+    if let Some(refused) = refusal(st, &parts) {
+        drain(body).await;
+        return refused;
+    }
+    let Ok(_permit) = st.slots.clone().try_acquire_owned() else {
+        drain(body).await;
+        return refuse(
+            ErrorCode::TooManyRequests,
+            "too many requests at once",
+            "the server answers 64 requests at a time",
+            "retry in a moment",
+        );
+    };
+    let req = Request::from_parts(parts, body);
+    match tokio::time::timeout(TIMEOUT, route(st, req)).await {
+        Ok(res) => res,
+        Err(_) => refuse(
+            ErrorCode::Timeout,
+            "the request ran past 60 s",
+            "each request has a time limit",
+            "narrow the request and retry",
+        ),
+    }
+}
+
+/// The guard, on the head alone: Host, Origin, `Sec-Fetch-Site`, OPTIONS, the token, the path.
+fn refusal(st: &Shared, req: &axum::http::request::Parts) -> Option<Response> {
+    let headers = &req.headers;
     let port = st.port;
     // DNS rebinding: a page on evil.example that resolves to 127.0.0.1 still sends its own Host.
     let host_ok = headers
@@ -224,77 +266,61 @@ async fn checked(st: &Shared, req: Request) -> Response {
             .any(|a| a == h)
         });
     if !host_ok {
-        return refuse(
+        return Some(refuse(
             ErrorCode::ForbiddenHost,
             "this Host isn't served here",
             "the server answers only 127.0.0.1, localhost and [::1] on its own port",
             "use the url in mcp.json",
-        );
+        ));
     }
     let origin = format!("http://127.0.0.1:{port}");
     if headers
         .get(header::ORIGIN)
         .is_some_and(|o| o.as_bytes() != origin.as_bytes())
     {
-        return refuse(
+        return Some(refuse(
             ErrorCode::ForbiddenOrigin,
             "requests from other origins are refused",
             "a browser page on another origin may not call this server",
             "call it from an MCP client, which sends no Origin",
-        );
+        ));
     }
     if headers
         .get("sec-fetch-site")
         .is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"cross-site"))
     {
-        return refuse(
+        return Some(refuse(
             ErrorCode::ForbiddenOrigin,
             "cross-site requests are refused",
             "the browser marked this request as coming from another site",
             "call it from an MCP client",
-        );
+        ));
     }
-    if req.method() == Method::OPTIONS {
-        return refuse(
+    if req.method == Method::OPTIONS {
+        return Some(refuse(
             ErrorCode::MethodNotAllowed,
             "OPTIONS isn't served",
             "there is no CORS",
             "call it from an MCP client",
-        );
+        ));
     }
     if !authorized(headers, &st.data) {
-        return refuse(
+        return Some(refuse(
             ErrorCode::Unauthorized,
             "the token is missing or wrong",
             "every request needs Authorization: Bearer with the token in mcp.token",
             "run cartograph mcp token and send its output as the bearer token",
-        );
+        ));
     }
-    if req.uri().path() != "/mcp" {
-        return refuse(
+    if req.uri.path() != "/mcp" {
+        return Some(refuse(
             ErrorCode::NotFound,
             "no such path",
             "the one endpoint is /mcp",
             "post to /mcp",
-        );
+        ));
     }
-    let Ok(_permit) = st.slots.clone().try_acquire_owned() else {
-        return refuse(
-            ErrorCode::TooManyRequests,
-            "too many requests at once",
-            "the server answers 64 requests at a time",
-            "retry in a moment",
-        );
-    };
-    match tokio::time::timeout(TIMEOUT, route(st, req)).await {
-        Ok(res) => res,
-        Err(_) => refuse(
-            ErrorCode::Timeout,
-            "the request ran past 60 s",
-            "each request has a time limit",
-            "narrow the request and retry",
-        ),
-    }
+    None
 }
 
 /// The bearer token, compared in constant time with the one in `mcp.token` (read each time, so a
@@ -337,6 +363,7 @@ async fn route(st: &Shared, req: Request) -> Response {
     match *req.method() {
         Method::POST => {}
         Method::DELETE => {
+            drain(req.into_body()).await;
             let Some(id) = session else {
                 return bad("a DELETE names its session in Mcp-Session-Id");
             };
@@ -348,6 +375,7 @@ async fn route(st: &Shared, req: Request) -> Response {
             };
         }
         _ => {
+            drain(req.into_body()).await;
             let mut r = refuse(
                 ErrorCode::MethodNotAllowed,
                 "only POST and DELETE are served",
@@ -366,6 +394,7 @@ async fn route(st: &Shared, req: Request) -> Response {
         .and_then(|v| v.split(';').next())
         .is_some_and(|v| v.trim().eq_ignore_ascii_case("application/json"));
     if !json_body {
+        drain(req.into_body()).await;
         return refuse(
             ErrorCode::UnsupportedMediaType,
             "the body must be JSON",

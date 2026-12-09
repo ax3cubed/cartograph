@@ -1,4 +1,4 @@
-/* Shared by get-started.html and cli.html. The colours of research.html; system fonts only, so nothing loads from another host. */
+/* Shared by get-started.html and the generated reference pages (cli, config, mcp, adapters). The colours of research.html; system fonts only, so nothing loads from another host. */
 :root{
   --bg:#141821;--band:#191e29;--panel:#1f2533;--line:#2a3142;--line-2:#4b5672;
   --text:#e8ebf3;--muted:#9aa2b6;

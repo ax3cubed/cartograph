@@ -14,7 +14,7 @@
 <header>
   <div class="top">
     <a class="brand" href="index.html">Cartograph</a>
-    <nav aria-label="Pages"><a href="get-started.html" aria-current="page">Get started</a><a href="cli.html">Command reference</a><a href="research.html">Research</a></nav>
+    <nav aria-label="Pages"><a href="get-started.html" aria-current="page">Get started</a><a href="cli.html">Commands</a><a href="config.html">Configuration</a><a href="mcp.html">MCP tools</a><a href="adapters.html">Adapters</a><a href="research.html">Research</a></nav>
   </div>
   <h1>Get started</h1>
   <p class="lede">From nothing to a map of your repositories, in about ten minutes. Everything runs on your machine. Cartograph reads your repositories' git history, writes an index to a folder of its own, and serves the app on <code>127.0.0.1</code>.</p>
@@ -101,7 +101,7 @@ corrections:
   <p>Commit the file. Run <code>cartograph sync</code> to apply it, and <code>cartograph check</code> to confirm that every correction still matches a link:</p>
 <pre><code class="cmd">$ cartograph check
 no corrections</code></pre>
-  <p><code>check</code> exits with an error when a correction no longer matches anything, or when a link breaks an architecture rule. Run it in CI. A correction is data, never an instruction: Cartograph only stores and applies it.</p>
+  <p><code>check</code> exits with an error when a correction no longer matches anything, or when a link breaks an architecture rule. Run it in CI. A correction is data, never an instruction: Cartograph only stores and applies it. Every key of this file and of <code>cartograph.yaml</code> is in the <a href="config.html">configuration reference</a>.</p>
 </section>
 
 <section id="editor">
@@ -120,7 +120,7 @@ impact     What depends on the paths you will change, across services, as exact,
 sync       Brings the index up to date with the repos in the registry. Returns the result within wait_ms, else a job_id for status. Never fetches.
 correct    Adds a correction to cartograph.overrides.yaml and returns the diff; dry_run returns only the diff. Needs a reason. Writes only that file.</code></pre>
 <pre><code>cartograph tool status '{}'</code></pre>
-  <p>The server speaks over stdio by default. It listens on a port only if you pass <code>--http</code>, and then only on <code>127.0.0.1</code>, with a bearer token you print with <code>cartograph mcp token</code>.</p>
+  <p>The server speaks over stdio by default. It listens on a port only if you pass <code>--http</code>, and then only on <code>127.0.0.1</code>, with a bearer token you print with <code>cartograph mcp token</code>. The <a href="mcp.html">MCP tool reference</a> lists every tool with its arguments.</p>
 </section>
 
 <section id="trouble">

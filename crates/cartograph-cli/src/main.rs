@@ -102,6 +102,12 @@ enum SchemaFile {
     Manifest,
     /// cartograph.overrides.yaml.
     Overrides,
+    /// config.toml in the data folder.
+    Config,
+    /// providers.toml in the data folder.
+    Providers,
+    /// A subprocess adapter's adapter.toml.
+    Adapter,
 }
 
 #[derive(Subcommand)]
@@ -455,7 +461,7 @@ enum Command {
         #[arg(long, required = true)]
         check: bool,
     },
-    /// Print the JSON Schema of cartograph.yaml, or of cartograph.overrides.yaml (HD-14).
+    /// Print the JSON Schema of a file Cartograph reads: cartograph.yaml by default (HD-14, HD-15).
     // Hidden: help lists the spec's commands, and this one feeds the docs generator.
     #[command(hide = true)]
     Schema {
@@ -765,6 +771,12 @@ fn run(cli: Cli, out: &Out, name: &str) -> Result<(), Report> {
             let s = match file {
                 SchemaFile::Manifest => cartograph_discovery::manifest::schema_json(),
                 SchemaFile::Overrides => cartograph_discovery::overrides::schema_json(),
+                SchemaFile::Config => cartograph_discovery::config::schema_json(),
+                SchemaFile::Providers => {
+                    let v = cartograph_server::ai::registry::schema();
+                    serde_json::to_string_pretty(&v).expect("a schema serialises") + "\n"
+                }
+                SchemaFile::Adapter => cartograph_facts::adapters::subprocess::schema_json(),
             };
             // A closed pipe (`| head`) is the reader's choice, not a failure.
             let _ = std::io::stdout().write_all(s.as_bytes());

@@ -34,6 +34,54 @@ pub mod worktree;
 
 use std::path::Path;
 
+/// The interval writer, for the criterion benchmarks in `bench/micro` (SRV-31). Not an API: it
+/// exists so the benchmark drives the same `Rows` a build drives, without a git repository.
+#[doc(hidden)]
+pub mod bench {
+    use cartograph_git::CommitStep;
+    use cartograph_store::rusqlite::{self, Connection, params};
+    use cartograph_store::writer::Batches;
+
+    use crate::extract::Facts;
+    use crate::rows::Rows;
+
+    /// Writes `steps` into the empty index on `conn` as a build of one repository would: facts,
+    /// commits, file lineages and link intervals, in batches. Returns (links, intervals) written.
+    pub fn write_history(
+        conn: &Connection,
+        steps: &[CommitStep],
+        facts: &Facts,
+    ) -> rusqlite::Result<(i64, i64)> {
+        conn.execute(
+            "INSERT INTO repo (id, name, path, head, shallow) VALUES (1, 'bench', '/bench', NULL, 0)",
+            [],
+        )?;
+        let mut replay = cartograph_facts::Replay::default();
+        let mut batches = Batches::begin(conn)?;
+        let mut rows = Rows::load(conn, -1)?;
+        rows.facts(facts.iter())?;
+        let bare = |p: &str| p.to_owned();
+        let mut seq = -1i64;
+        for step in steps {
+            seq += 1;
+            rows.commit(seq, 1, step)?;
+            let changes = crate::build::changes_of(step, facts);
+            rows.step(seq, 1, step, &bare, &changes, &mut replay)?;
+            if batches.step() {
+                rows.flush(seq)?;
+                batches.commit(conn)?;
+            }
+        }
+        rows.flush(seq.max(0))?;
+        batches.finish(conn)?;
+        let count = |sql: &str| conn.query_row(sql, params![], |r| r.get::<_, i64>(0));
+        Ok((
+            count("SELECT count(*) FROM link")?,
+            count("SELECT count(*) FROM interval")?,
+        ))
+    }
+}
+
 pub use build::{BuildError, Summary, build_single, default_workers};
 use cartograph_discovery as _;
 use cartograph_facts::FactCache;

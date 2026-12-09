@@ -1,0 +1,28 @@
+[package]
+name = "micro"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "SRV-31: criterion micro-benchmarks of the extractors, the resolver, the interval writer and the route matcher, and the budget gate CI runs over them. Never shipped."
+
+# The gate (src/main.rs).
+[dependencies]
+serde_json = "1"
+toml = "1"
+serde = { version = "1", features = ["derive"] }
+
+# The benchmarks. The product crates by path: they resolve their `workspace = true` fields from the
+# product workspace, while criterion stays in this workspace's lockfile only.
+[dev-dependencies]
+cartograph-parse = { path = "../../crates/cartograph-parse" }
+cartograph-facts = { path = "../../crates/cartograph-facts" }
+cartograph-git = { path = "../../crates/cartograph-git" }
+cartograph-store = { path = "../../crates/cartograph-store" }
+cartograph-index = { path = "../../crates/cartograph-index" }
+criterion = { version = "0.7", default-features = false, features = ["cargo_bench_support"] }
+tempfile = "3"
+
+[[bench]]
+name = "micro"
+harness = false

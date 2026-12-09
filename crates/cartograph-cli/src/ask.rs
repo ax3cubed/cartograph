@@ -154,6 +154,12 @@ pub struct Render {
     notices: Vec<String>,
     /// Sentences the checker took out of the answer.
     removed: u64,
+    /// Sentences it kept, when the server says.
+    kept: Option<u64>,
+    /// `(handle, why)` of each citation that fell with a removed sentence.
+    dropped: Vec<(String, String)>,
+    /// Removed sentences that cited nothing; `None` from a server that doesn't say.
+    uncited: Option<u64>,
     thread: String,
     turn: String,
     model: Option<String>,
@@ -223,6 +229,14 @@ impl Render {
             "done" => {
                 self.status = text(&v, "status");
                 self.removed = v["stats"]["removed"].as_u64().unwrap_or(0);
+                self.kept = v["stats"]["kept"].as_u64();
+                self.uncited = v["stats"]["uncited"].as_u64();
+                self.dropped = v["stats"]["dropped"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|d| Some((d["handle"].as_str()?.into(), d["why"].as_str()?.into())))
+                    .collect();
                 self.handles = v["stats"]["handles"]
                     .as_array()
                     .cloned()
@@ -250,20 +264,70 @@ impl Render {
         if !lines.is_empty() {
             lines.insert(0, String::new());
         }
-        if self.removed > 0 {
-            let n = self.removed;
-            lines.push(format!(
-                "{n} {} removed. No checked source stood behind {}.",
-                if n == 1 {
-                    "sentence was"
-                } else {
-                    "sentences were"
-                },
-                if n == 1 { "it" } else { "them" }
-            ));
+        if let Some(n) = self.removal() {
+            lines.push(n);
         }
         lines.push(format!("thread {}", sanitize(&self.thread)));
         lines
+    }
+
+    /// The removal notice in the Ask board's words (G13), as the app words it: the citations that
+    /// were dropped, why, and the sentences that relied on them. `None` when nothing was removed.
+    fn removal(&self) -> Option<String> {
+        let removed = self.removed;
+        if removed == 0 {
+            return None;
+        }
+        let pl = |n: u64, one: &'static str, many: &'static str| if n == 1 { one } else { many };
+        let n = self.dropped.len() as u64;
+        let uncited = self
+            .uncited
+            .unwrap_or(if n == 0 { removed } else { 0 })
+            .min(removed);
+        let relied = removed - uncited;
+        if n == 0 || relied == 0 {
+            return Some(format!(
+                "{removed} {} removed. {} cited nothing the index could check.",
+                pl(removed, "sentence was", "sentences were"),
+                pl(removed, "It", "They")
+            ));
+        }
+        let who = if self.model.is_some() {
+            "The model"
+        } else {
+            "The answer"
+        };
+        let mut out = format!("{n} {} dropped.", pl(n, "citation was", "citations were"));
+        for (i, (h, why)) in self.dropped.iter().enumerate() {
+            let label = self
+                .handle(h)
+                .and_then(|x| x["label"].as_str())
+                .unwrap_or(h.as_str());
+            let lead = if i == 0 { who } else { "It also" };
+            out.push_str(&format!(
+                " {lead} cited {}, but {}.",
+                sanitize(label),
+                sanitize(why)
+            ));
+        }
+        if relied == 1 {
+            out.push_str(&format!(
+                " The sentence that relied on {} was removed.",
+                pl(n, "it", "them")
+            ));
+        } else {
+            out.push_str(&format!(
+                " The {relied} sentences that relied on them were removed."
+            ));
+        }
+        if uncited > 0 {
+            out.push_str(&format!(
+                " {uncited} more {} cited nothing the index could check and {} removed.",
+                pl(uncited, "sentence", "sentences"),
+                pl(uncited, "was", "were")
+            ));
+        }
+        Some(out)
     }
 
     pub fn json(&self) -> Value {
@@ -285,6 +349,8 @@ impl Render {
             "citations": citations,
             "notices": self.notices,
             "removed": self.removed,
+            "kept": self.kept,
+            "dropped": self.dropped.iter().map(|(h, why)| json!({"handle": h, "why": why})).collect::<Vec<_>>(),
         })
     }
 }
@@ -311,7 +377,9 @@ mod tests {
             ),
             (
                 "done",
-                json!({"status":"done","stats":{"removed":1,"handles":[
+                json!({"status":"done","stats":{"kept":2,"removed":1,"uncited":0,"dropped":[
+                    {"handle":"e2","why":"that citation is not true on the date asked about"},
+                ],"handles":[
                     {"handle":"e1","kind":"node","id":"n1","label":label},
                     {"handle":"e2","kind":"node","id":"n2","label":"src/b.ts"},
                 ]}})
@@ -344,6 +412,40 @@ mod tests {
             .unwrap()
             .extend(r.json().as_object().cloned().unwrap());
         insta::assert_snapshot!(serde_json::to_string_pretty(&obj).unwrap());
+    }
+
+    #[test]
+    fn the_removal_line_follows_the_board_and_counts_sentences_that_cited_nothing() {
+        let mut r = Render::default();
+        r.event(
+            "run.started",
+            &json!({"model": "gemini-3.1-pro"}).to_string(),
+        );
+        r.event(
+            "done",
+            &json!({"status":"done","stats":{"kept":4,"removed":3,"uncited":1,"dropped":[
+                {"handle":"e1","why":"the sentence names voidInvoice, which no cited handle stands for"},
+                {"handle":"e7","why":"that citation is not in this turn's results"},
+            ],"handles":[{"handle":"e1","kind":"node","id":"n1","label":"refunds/voidInvoice.ts"}]}})
+            .to_string(),
+        );
+        assert_eq!(
+            r.removal().unwrap(),
+            "2 citations were dropped. The model cited refunds/voidInvoice.ts, but the sentence \
+             names voidInvoice, which no cited handle stands for. It also cited e7, but that \
+             citation is not in this turn's results. The 2 sentences that relied on them were \
+             removed. 1 more sentence cited nothing the index could check and was removed."
+        );
+        // A server that sends only the count.
+        let mut r = Render::default();
+        r.event(
+            "done",
+            &json!({"status":"done","stats":{"removed":1}}).to_string(),
+        );
+        assert_eq!(
+            r.removal().unwrap(),
+            "1 sentence was removed. It cited nothing the index could check."
+        );
     }
 
     proptest! {
