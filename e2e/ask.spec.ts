@@ -56,12 +56,19 @@ for (const theme of THEMES) {
     });
 
     test("sentences the checker removed are counted below the answer, never shown", async ({ page, go }) => {
+      let label = "";
       await page.route("**/ask/runs", async (route) => {
-        // The server says two sentences were removed: the stats of the done event carry the count.
+        // The server says two sentences were removed, one over a citation that fell and one that cited nothing:
+        // the stats of the done event carry the counts and the citation.
         const full = await route.fetch();
         const body = (await full.text()).replace(/^data: (\{"status":"done".*)$/m, (_, json) => {
           const done = JSON.parse(json);
-          done.stats.removed = 2;
+          const h = done.stats.handles[0];
+          label = h.label;
+          Object.assign(done.stats, {
+            kept: 5, removed: 2, uncited: 1,
+            dropped: [{ handle: h.handle, why: "that citation is not true on the date asked about" }],
+          });
           return `data: ${JSON.stringify(done)}`;
         });
         await route.fulfill({ response: full, body });
@@ -70,8 +77,18 @@ for (const theme of THEMES) {
       await ask(page, QUESTION);
       const a = answers(page).first();
       await expect(a).toHaveAttribute("data-status", "done");
+      // Board G13: the notice names the citation, struck through, and why it fell.
       const note = a.locator(".ask-dropped");
-      await expect(note).toHaveText("2 sentences were removed. No checked source stood behind them.");
+      await expect(note).toHaveText(
+        `1 citation was dropped. The answer cited ${label}, but that citation is not true on the date asked about. ` +
+        "The sentence that relied on it was removed. 1 more sentence cited nothing the index could check and was removed.",
+      );
+      await expect(note.locator("s")).toHaveText(label);
+      // and the steps end with the check, "5 of 7 kept"
+      await a.locator(".ask-steps-row").click();
+      const check = a.locator(".ask-steps-list li").last();
+      await expect(check.locator(".ask-step-text")).toHaveText("Checked citations against the index");
+      await expect(check.locator(".ask-step-meta")).toHaveText("5 of 7 kept");
       await expect(a.locator(".ask-unsupported, .ask-flag")).toHaveCount(0);
       expect(await violations(page, async (p) => { await go("/ask", p); })).toEqual([]);
     });

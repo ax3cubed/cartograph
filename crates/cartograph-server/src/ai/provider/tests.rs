@@ -164,6 +164,7 @@ data: {"type":"ping"}"#,
                     id: "tu_1".into(),
                     name: "find".into(),
                     args: json!({"q": "cart"}),
+                    signature: None,
                 },
                 ModelEvent::Usage {
                     prompt: 17,
@@ -216,6 +217,7 @@ fn openai_text_a_tool_call_in_fragments_and_usage() {
                     id: "call_1".into(),
                     name: "find".into(),
                     args: json!({"q": "ab"}),
+                    signature: None,
                 },
                 ModelEvent::Usage {
                     prompt: 30,
@@ -303,7 +305,11 @@ fn a_non_2xx_is_an_error_that_does_not_hold_the_key() {
             .await;
         })
         .await;
-        for proto in [Protocol::Anthropic, Protocol::OpenAi { native: true }] {
+        for proto in [
+            Protocol::Anthropic,
+            Protocol::OpenAi { native: true },
+            Protocol::Google,
+        ] {
             let c = client(proto, addr, Limits::default());
             let e = err(collect(&c).await);
             assert!(e.contains("401"), "{e}");
@@ -465,6 +471,7 @@ fn with_steps() -> ModelRequest {
             id: "c1".into(),
             name: "find".into(),
             args: json!({"q": "x"}),
+            signature: Some("sig-1".into()),
         }],
         results: vec![("c1".into(), "found".into())],
         then: Some("answer now".into()),
@@ -484,6 +491,47 @@ fn anthropic_steps_become_alternating_turns() {
     assert_eq!(m[2]["content"][1]["text"], "answer now");
     assert_eq!(b["output_config"]["effort"], "xhigh");
     assert_eq!(b["max_tokens"], 256);
+}
+
+#[test]
+fn gemini_steps_become_model_and_user_parts_with_the_signature_sent_back() {
+    let mut r = with_steps();
+    // A call Gemini gave no id: its id is ours and stays here.
+    r.steps[0].calls.push(ToolUse {
+        id: "gemini-call-7".into(),
+        name: "describe".into(),
+        args: json!({}),
+        signature: None,
+    });
+    r.steps[0]
+        .results
+        .push(("gemini-call-7".into(), "described".into()));
+    let b = Protocol::Google.body(&r);
+    let c = b["contents"].as_array().unwrap();
+    let roles: Vec<_> = c.iter().map(|x| x["role"].as_str().unwrap()).collect();
+    assert_eq!(roles, ["user", "model", "user"]);
+    assert_eq!(c[1]["parts"][0]["text"], "looking");
+    assert_eq!(
+        c[1]["parts"][1],
+        json!({"functionCall": {"id": "c1", "name": "find", "args": {"q": "x"}}, "thoughtSignature": "sig-1"})
+    );
+    assert_eq!(
+        c[1]["parts"][2],
+        json!({"functionCall": {"name": "describe", "args": {}}})
+    );
+    assert_eq!(
+        c[2]["parts"][0],
+        json!({"functionResponse": {"id": "c1", "name": "find", "response": {"result": "found"}}})
+    );
+    assert_eq!(
+        c[2]["parts"][1],
+        json!({"functionResponse": {"name": "describe", "response": {"result": "described"}}})
+    );
+    assert_eq!(c[2]["parts"][2]["text"], "answer now");
+    assert_eq!(
+        b["generationConfig"]["thinkingConfig"]["thinkingLevel"],
+        "high"
+    );
 }
 
 #[test]
@@ -511,10 +559,137 @@ fn openai_steps_become_tool_messages_and_effort_only_goes_to_openai() {
 fn paths_follow_the_base_url() {
     let a = Protocol::Anthropic;
     let o = Protocol::OpenAi { native: false };
-    assert_eq!(a.path(""), "/v1/messages");
-    assert_eq!(a.path("/v1/"), "/v1/messages");
-    assert_eq!(o.path(""), "/v1/chat/completions");
-    assert_eq!(o.path("/api/v1"), "/api/v1/chat/completions");
+    assert_eq!(a.path("", "m").unwrap(), "/v1/messages");
+    assert_eq!(a.path("/v1/", "m").unwrap(), "/v1/messages");
+    assert_eq!(o.path("", "m").unwrap(), "/v1/chat/completions");
+    assert_eq!(o.path("/api/v1", "m").unwrap(), "/api/v1/chat/completions");
+    let g = Protocol::Google;
+    assert_eq!(
+        g.path("", "gemini-3.1-pro").unwrap(),
+        "/v1beta/models/gemini-3.1-pro:streamGenerateContent?alt=sse"
+    );
+    assert_eq!(
+        g.path("/v1beta/", "models/gemini-3.1-pro").unwrap(),
+        "/v1beta/models/gemini-3.1-pro:streamGenerateContent?alt=sse"
+    );
+}
+
+#[test]
+fn a_gemini_model_name_can_never_change_the_path() {
+    for bad in [
+        "",
+        "../files",
+        "m/../../x",
+        "m?key=1",
+        "m:generateContent",
+        "m#x",
+        "m x",
+        "m%2F",
+        "models/",
+    ] {
+        assert!(Protocol::Google.path("", bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn gemini_text_parallel_tool_calls_a_signature_and_usage() {
+    run(async {
+        let body = [
+            r#"data: {"candidates":[{"content":{"role":"model","parts":[{"text":"thinking it over","thought":true},{"text":"Hel"}]}}],"usageMetadata":{"promptTokenCount":9}}"#,
+            r#"data: {"candidates":[{"content":{"role":"model","parts":[{"text":"lo"}]}}]}"#,
+            r#"data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"fc_1","name":"find","args":{"q":"cart"}},"thoughtSignature":"c2ln"},{"functionCall":{"name":"find","args":{"q":"pay"}}}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":40,"cachedContentTokenCount":30,"candidatesTokenCount":8,"thoughtsTokenCount":4,"totalTokenCount":52}}"#,
+        ]
+        .join("\r\n\r\n")
+            + "\r\n\r\n";
+        let page = format!("{}{body}", sse_head());
+        let (addr, seen) = serve(move |s| reply(s, page.clone())).await;
+        let c = client(Protocol::Google, addr, Limits::default());
+        let got = ok(collect(&c).await);
+        assert_eq!(got[0], ModelEvent::Text("Hel".into()));
+        assert_eq!(got[1], ModelEvent::Text("lo".into()));
+        assert_eq!(
+            got[2],
+            ModelEvent::ToolCall {
+                id: "fc_1".into(),
+                name: "find".into(),
+                args: json!({"q": "cart"}),
+                signature: Some("c2ln".into()),
+            }
+        );
+        // A call the server gave no id gets one of ours.
+        let ModelEvent::ToolCall {
+            id,
+            args,
+            signature,
+            ..
+        } = &got[3]
+        else {
+            panic!("{:?}", got[3]);
+        };
+        assert!(id.starts_with("gemini-call-"), "{id}");
+        assert_eq!((args, signature), (&json!({"q": "pay"}), &None));
+        assert_eq!(
+            got[4..],
+            [
+                ModelEvent::Usage {
+                    prompt: 40,
+                    completion: 12,
+                    cached: 30,
+                    cache_write: 0,
+                },
+                ModelEvent::Done,
+            ]
+        );
+        let sent = seen.lock().unwrap()[0].clone();
+        let lower = sent.to_lowercase();
+        assert!(
+            sent.starts_with("POST /v1beta/models/m-1:streamGenerateContent?alt=sse HTTP/1.1"),
+            "{sent}"
+        );
+        assert!(lower.contains(&format!("x-goog-api-key: {}", KEY.to_lowercase())));
+        assert!(!lower.contains("authorization"));
+        assert!(!lower.contains("key="), "the key went into the URL");
+        let json: Value = serde_json::from_str(sent.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(json["systemInstruction"]["parts"][0]["text"], "be brief");
+        assert_eq!(json["contents"][0]["role"], "user");
+        assert_eq!(json["contents"][0]["parts"][0]["text"], "hello");
+        assert_eq!(json["generationConfig"]["maxOutputTokens"], 256);
+        assert!(json["generationConfig"].get("thinkingConfig").is_none());
+        let decl = &json["tools"][0]["functionDeclarations"][0];
+        assert_eq!(decl["name"], "find");
+        assert_eq!(decl["parametersJsonSchema"], json!({"type": "object"}));
+    });
+}
+
+#[test]
+fn a_gemini_safety_stop_a_blocked_prompt_and_an_error_event_are_errors() {
+    for (data, want) in [
+        (
+            r#"{"candidates":[{"content":{"parts":[]},"finishReason":"SAFETY"}]}"#,
+            "SAFETY",
+        ),
+        (
+            r#"{"promptFeedback":{"blockReason":"PROHIBITED_CONTENT"}}"#,
+            "PROHIBITED_CONTENT",
+        ),
+        (
+            r#"{"error":{"code":429,"message":"Resource exhausted","status":"RESOURCE_EXHAUSTED"}}"#,
+            "Resource exhausted",
+        ),
+        (
+            r#"{"candidates":[{"content":{"parts":[{"functionCall":{"name":"find","args":"x"}}]}}]}"#,
+            "arguments",
+        ),
+    ] {
+        let mut d = Protocol::Google.decoder();
+        let e = d
+            .feed(&sse::SseEvent {
+                event: String::new(),
+                data: data.into(),
+            })
+            .unwrap_err();
+        assert!(e.0.contains(want), "{e:?}");
+    }
 }
 
 #[test]
@@ -561,7 +736,7 @@ fn the_selection_builds_a_model_only_when_it_is_usable() {
     assert!(m.local);
     assert_eq!((m.name.as_str(), m.tier), ("llama3", 2));
     assert_eq!(m.base_url, "http://127.0.0.1:11434");
-    // A keyed provider is ready once its key is saved; Gemini has no client yet.
+    // A keyed provider is ready once its key is saved.
     select(dir.path(), "anthropic", "claude-sonnet-5-5");
     let p = crate::ai::routes::providers(dir.path(), &k)
         .unwrap()
@@ -571,14 +746,32 @@ fn the_selection_builds_a_model_only_when_it_is_usable() {
     k.set(&p, &crate::ai::routes::origin(&p), KEY).unwrap();
     let m = selected_model(dir.path(), &k).expect("anthropic is ready");
     assert!(!m.local);
-    select(dir.path(), "google", "gemini");
-    assert!(selected_model(dir.path(), &k).is_none());
+    // Gemini too, on its own protocol, and only to its own host.
+    select(dir.path(), "google", "gemini-3.1-pro");
+    assert!(
+        selected_model(dir.path(), &k).is_none(),
+        "no Gemini key yet"
+    );
+    let g = crate::ai::routes::providers(dir.path(), &k)
+        .unwrap()
+        .into_iter()
+        .find(|p| p.id == "google")
+        .unwrap();
+    k.set(&g, &crate::ai::routes::origin(&g), KEY).unwrap();
+    let m = selected_model(dir.path(), &k).expect("gemini is ready");
+    assert!(!m.local);
+    assert_eq!(m.base_url, "https://generativelanguage.googleapis.com");
+    assert_eq!(protocol(Kind::Google), Some(Protocol::Google));
 }
 
 fn gated_client(url: &str, ack: &[&str], dns: Arc<Counting>) -> HttpClient {
+    gated(Protocol::Anthropic, url, ack, dns)
+}
+
+fn gated(proto: Protocol, url: &str, ack: &[&str], dns: Arc<Counting>) -> HttpClient {
     let ack: Vec<String> = ack.iter().map(|s| s.to_string()).collect();
     HttpClient::with(
-        Protocol::Anthropic,
+        proto,
         url,
         true,
         Some(SecretString::from(KEY.to_owned())),
@@ -616,5 +809,36 @@ fn a_loopback_provider_needs_no_acknowledgement() {
         let c = gated_client(&format!("http://{addr}"), &[], dns);
         ok(collect(&c).await);
         assert_eq!(seen.lock().unwrap().len(), 1);
+    });
+}
+
+#[test]
+fn gemini_is_held_to_the_same_outbound_policy() {
+    run(async {
+        let dns = Arc::new(Counting(AtomicUsize::new(0)));
+        let url = "https://generativelanguage.googleapis.com";
+        // Not acknowledged: refused before any lookup.
+        let c = gated(Protocol::Google, url, &[], dns.clone());
+        let e = err(collect(&c).await);
+        assert!(e.contains("acknowledged"), "{e}");
+        assert!(!e.contains(KEY));
+        // local_only: refused before any lookup.
+        let c = HttpClient::with(
+            Protocol::Google,
+            url,
+            false,
+            Some(SecretString::from(KEY.to_owned())),
+            Arc::new(|| OutboundPolicy {
+                own_port: None,
+                local_only: true,
+                ..Default::default()
+            }),
+            dns.clone(),
+            Arc::default(),
+            Limits::default(),
+        );
+        let e = err(collect(&c).await);
+        assert!(e.contains("local_only"), "{e}");
+        assert_eq!(dns.0.load(Ordering::SeqCst), 0, "a name was looked up");
     });
 }

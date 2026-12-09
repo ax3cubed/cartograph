@@ -1,10 +1,10 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { CalendarClock, Check, ChevronRight, Copy, MapPin, ScanSearch, X } from "lucide-react";
 import { AiMark } from "@/components/brand/AiMark";
-import { answerText, paragraphs, type Answer, type Handle } from "@/lib/ask";
+import { answerText, keptLine, moreText, paragraphs, removalNotice, type Answer, type Handle } from "@/lib/ask";
 import { dayMs } from "@/lib/workspace";
 import { fmtDay, isoDay } from "./format";
 
@@ -43,8 +43,12 @@ function StepMark({ running }: { running: boolean }) {
 function Steps({ a, working }: { a: Answer; working: boolean }) {
   const [open, setOpen] = useState(false);
   const id = useId();
-  const items = [...a.steps];
-  for (const t of a.tools) items.push(`${t.tool}: ${t.rows === undefined ? "running" : `${t.rows} row${t.rows === 1 ? "" : "s"}`}`);
+  const rows: { text: string; meta?: string }[] = a.steps.map((text) => ({ text }));
+  for (const t of a.tools) rows.push({ text: t.tool, meta: t.rows === undefined ? "running" : `${t.rows} row${t.rows === 1 ? "" : "s"}` });
+  // Board G13: the citation check is the last step, with how many sentences it kept.
+  const kept = working ? null : keptLine(a);
+  if (kept) rows.push({ text: "Checked citations against the index", meta: kept });
+  const items = rows.map((r) => (r.meta ? `${r.text}: ${r.meta}` : r.text));
   if (!items.length) return null;
   return (
     <div className="ask-steps">
@@ -58,7 +62,13 @@ function Steps({ a, working }: { a: Answer; working: boolean }) {
       </button>
       {open && (
         <ol id={id} className="ask-steps-list">
-          {items.map((s, i) => <li key={i}><StepMark running={working && i === items.length - 1} />{s}</li>)}
+          {rows.map((r, i) => (
+            <li key={i}>
+              <StepMark running={working && i === rows.length - 1} />
+              <span className="ask-step-text">{r.text}</span>
+              {r.meta && <span className="ask-step-meta">{r.meta}</span>}
+            </li>
+          ))}
         </ol>
       )}
     </div>
@@ -129,6 +139,7 @@ export function TurnView({ a, working, lit, t, nav, onShow, showHref, onInspect,
   const modelWorded = !!a.by;
   const byline = modelWorded ? `${a.by} · worded from the map's evidence` : working ? "Answering from the map" : "Answered from the map";
   const text = paragraphs(a.sentences);
+  const removal = removalNotice(a);
   return (
     <li className={`ask-turn-live${lit ? " is-lit" : ""}`}>
       <p className="ask-q">{a.q}</p>
@@ -154,10 +165,16 @@ export function TurnView({ a, working, lit, t, nav, onShow, showHref, onInspect,
           ))}
           {working && a.tail && <p className="ask-text">{a.tail}</p>}
         </div>
-        {!working && a.removed !== undefined && a.removed > 0 && (
+        {!working && removal && (
           <p className="ask-dropped" role="status">
             <X size={14} aria-hidden />
-            <span>{a.removed} {a.removed === 1 ? "sentence was" : "sentences were"} removed. No checked source stood behind {a.removed === 1 ? "it" : "them"}.</span>
+            <span>
+              {removal.head}
+              {removal.cites.map((c, i) => (
+                <Fragment key={i}> {c.lead} <s>{c.label}</s>, but {c.why}.</Fragment>
+              ))}
+              {removal.more > 0 && ` ${moreText(removal.more)}`} {removal.tail}
+            </span>
           </p>
         )}
         {a.leftOut !== undefined && a.leftOut > 0 && modelWorded && (

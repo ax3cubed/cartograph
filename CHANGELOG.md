@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
+- A native Gemini client for the built-in `google` provider: `streamGenerateContent` (v1beta) over the same hyper and rustls stack, outbound policy and keychain as the Anthropic and OpenAI clients. The key goes in the `x-goog-api-key` header, never the URL; tool calls, thought signatures and usage are read from the stream, and reasoning effort maps to `thinkingLevel`.
+- Ask answers end their steps with "Checked citations against the index · N of M kept" (board G13). A run's `done` stats carry `kept`, `dropped` (each citation that fell with a removed sentence, and why) and `uncited`; a removed sentence in the inspector carries its citations too.
 - `docs/research/bench.mjs`: experiments on the indexing method for one repository or a folder of repositories. It measures the full-history replay, times the baselines, and checks the result against a from-scratch index of sampled commits.
 - `site/get-started.html`, a get-started page, and `site/cli.html`, the command reference, written by `cargo xtask docs` from the program's `--help` text. CI fails if the reference differs, if a command shown on the get-started page prints something else, or if a site link is broken (`scripts/check-site.mjs`).
 - `site/research.html`: the research note as a page, with the model, ten measured results, prior work and limits.
@@ -17,6 +19,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
+- The removal notice under an Ask answer, and the CLI's line after it, now read as on board G13: "1 citation was dropped. The model cited `<label>`, but `<why>`. The sentence that relied on it was removed." A removed sentence that cited nothing is counted on its own. The rule-4 reason for two unjoined nodes reads "…, and no cited link, path or commit joins them".
 - The app builds as a static export to `out/` (FE-01), for the binary to embed and serve on loopback. `pnpm build` also writes `out/csp.json`, the SHA-256 hashes of each page's inline scripts. `pnpm check:export` checks the route list and the size budget (6 MB raw, 1.8 MB brotli) in CI.
 - Fonts are vendored under `app/fonts/` (SIL OFL 1.1) and loaded with `next/font/local`, so the build needs no network.
 - The app's types live in `lib/model.ts`; components no longer import types from `lib/workspace.ts` or `lib/demo/*` (FE-02).
