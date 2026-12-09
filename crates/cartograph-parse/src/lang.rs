@@ -85,8 +85,9 @@ fn go_visit(n: Node, src: &[u8], out: &mut Vec<Fact>) {
         return;
     };
     let t = text(p, src);
-    if t.len() >= 2 {
-        out.push(import(n, t[1..t.len() - 1].to_owned(), ImportStyle::Go));
+    // `get` because an unterminated path can end inside a multi-byte char (fuzz: extract_go).
+    if let Some(inner) = t.get(1..t.len().saturating_sub(1)).filter(|_| t.len() >= 2) {
+        out.push(import(n, inner.to_owned(), ImportStyle::Go));
     }
 }
 

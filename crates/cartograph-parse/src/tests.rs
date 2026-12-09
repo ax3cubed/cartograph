@@ -329,3 +329,9 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn an_unterminated_go_import_ending_in_a_multibyte_char_does_not_panic() {
+    // fuzz/artifacts/extract_go/crash-bcc784ab66927ee323829ceac9cfda13b4f368a6
+    let _ = specs("a.go", "\n\nimport\"\u{652}");
+}
