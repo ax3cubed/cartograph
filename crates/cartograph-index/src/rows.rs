@@ -532,12 +532,7 @@ impl<'c> Rows<'c> {
                     id
                 }
             };
-            self.conn
-                .prepare_cached(
-                    "INSERT INTO fact (blob, extractor, payload) VALUES (?1, ?2, ?3)
-                     ON CONFLICT DO NOTHING",
-                )?
-                .execute(params![oid.as_bytes(), ex, f.encode()])?;
+            cartograph_store::facts::put(self.conn, oid.as_bytes(), ex, &f.encode())?;
         }
         Ok(())
     }

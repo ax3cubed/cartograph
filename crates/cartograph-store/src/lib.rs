@@ -1,6 +1,7 @@
 //! The index file (IDX-03): the schema, the open rules (B3) and the connection pragmas; the single
 //! writer and its lock (IDX-13, [`writer`]); migrations and the atomic rename (IDX-16,
-//! [`migrate`]); the fact hash (IDX-17, [`hash`]); derived rows (IDX-21, [`derived`]); search
+//! [`migrate`]); fact rows and their shared payloads ([`facts`]); the fact hash (IDX-17,
+//! [`hash`]); derived rows (IDX-21, [`derived`]); search
 //! (AI-15, [`search`]).
 //!
 //! An index file is untrusted input (board G01): the application id is checked, `quick_check` runs
@@ -20,6 +21,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension};
 
 pub mod coverage;
 pub mod derived;
+pub mod facts;
 pub mod hash;
 pub mod migrate;
 pub mod search;
@@ -31,10 +33,11 @@ pub use rusqlite;
 /// `PRAGMA application_id`: "CART" (proposed value).
 pub const APPLICATION_ID: i32 = 0x4341_5254;
 /// The index format this binary writes and reads.
-pub const FORMAT_VERSION: i64 = 5;
-/// The oldest reader that can read what this binary writes: v2 to v5 only add tables and columns,
-/// and an older reader's queries mean the same on them.
-pub const MIN_READER_VERSION: i64 = 1;
+pub const FORMAT_VERSION: i64 = 6;
+/// The oldest reader that can read what this binary writes. v2 to v5 only added tables and columns,
+/// so any reader could read them; v6 moves fact payloads out of `fact` into `fact_payload`, and an
+/// older reader's `SELECT payload FROM fact` would fail, so a format 5 binary must refuse it.
+pub const MIN_READER_VERSION: i64 = 6;
 /// `PRAGMA user_version`, kept equal to the format version.
 pub const USER_VERSION: i64 = FORMAT_VERSION;
 pub const SCHEMA: &str = include_str!("schema.sql");

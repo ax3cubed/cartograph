@@ -19,6 +19,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
+- Index format 6: each distinct fact payload is stored once, in a new `fact_payload` table, and `fact` points at it. On openai-node the index is 8% smaller (11% after a migration, which also vacuums). A format 5 index is migrated in place on the next sync or serve; a format 5 binary refuses a format 6 index and asks for an upgrade.
+- The fact hash is v2: each fact enters it as the SHA-256 of its payload, not the payload, so it reads each distinct payload once (647 ms to 79 ms on openai-node). Hashes stored by earlier versions differ; a migration recomputes the stored one, and `cartograph verify` compares a format 5 index with a format 6 one by the same rules.
 - The removal notice under an Ask answer, and the CLI's line after it, now read as on board G13: "1 citation was dropped. The model cited `<label>`, but `<why>`. The sentence that relied on it was removed." A removed sentence that cited nothing is counted on its own. The rule-4 reason for two unjoined nodes reads "…, and no cited link, path or commit joins them".
 - The app builds as a static export to `out/` (FE-01), for the binary to embed and serve on loopback. `pnpm build` also writes `out/csp.json`, the SHA-256 hashes of each page's inline scripts. `pnpm check:export` checks the route list and the size budget (6 MB raw, 1.8 MB brotli) in CI.
 - Fonts are vendored under `app/fonts/` (SIL OFL 1.1) and loaded with `next/font/local`, so the build needs no network.

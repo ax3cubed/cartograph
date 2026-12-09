@@ -132,7 +132,8 @@ pub fn tree(conn: &Connection, repo: i64, seq: i64) -> rusqlite::Result<HashMap<
 /// The facts of every other SCIP extractor for a blob, as one set.
 fn known(conn: &Connection, blob: &[u8], not: &str) -> rusqlite::Result<DocFacts> {
     let mut st = conn.prepare_cached(
-        "SELECT f.payload FROM fact f JOIN extractor e ON e.id = f.extractor
+        "SELECT pl.payload FROM fact f JOIN extractor e ON e.id = f.extractor
+         JOIN fact_payload pl ON pl.id = f.payload_id
          WHERE f.blob = ?1 AND e.name LIKE 'scip:%' AND e.name != ?2",
     )?;
     let mut all = DocFacts::default();
@@ -162,8 +163,8 @@ fn reindex_defs(conn: &Connection, blob: &[u8]) -> rusqlite::Result<()> {
     conn.prepare_cached("DELETE FROM scip_def WHERE blob = ?1")?
         .execute([blob])?;
     let mut st = conn.prepare_cached(
-        "SELECT f.payload FROM fact f JOIN extractor e ON e.id = f.extractor
-         WHERE f.blob = ?1 AND e.name LIKE 'scip:%'",
+        "SELECT pl.payload FROM fact f JOIN extractor e ON e.id = f.extractor
+         JOIN fact_payload pl ON pl.id = f.payload_id WHERE f.blob = ?1 AND e.name LIKE 'scip:%'",
     )?;
     let payloads: Vec<Vec<u8>> = st
         .query_map([blob], |r| r.get(0))?
@@ -202,8 +203,8 @@ fn put(
     if again {
         let earlier: Option<Vec<u8>> = conn
             .prepare_cached(
-                "SELECT f.payload FROM fact f JOIN extractor e ON e.id = f.extractor
-                 WHERE f.blob = ?1 AND e.name = ?2",
+                "SELECT pl.payload FROM fact f JOIN extractor e ON e.id = f.extractor
+                 JOIN fact_payload pl ON pl.id = f.payload_id WHERE f.blob = ?1 AND e.name = ?2",
             )?
             .query_row(params![blob, name], |r| r.get(0))
             .optional()?;
@@ -226,11 +227,12 @@ fn put(
     let held = !mine.is_empty();
     if held {
         let ex = extractor_id(conn, name, version)?;
+        let payload = cartograph_store::facts::payload_id(conn, &mine.encode())?;
         conn.prepare_cached(
-            "INSERT INTO fact (blob, extractor, payload) VALUES (?1, ?2, ?3)
-             ON CONFLICT (blob, extractor) DO UPDATE SET payload = excluded.payload",
+            "INSERT INTO fact (blob, extractor, payload_id) VALUES (?1, ?2, ?3)
+             ON CONFLICT (blob, extractor) DO UPDATE SET payload_id = excluded.payload_id",
         )?
-        .execute(params![blob, ex, mine.encode()])?;
+        .execute(params![blob, ex, payload])?;
     }
     reindex_defs(conn, blob)?;
     Ok(held)
@@ -282,6 +284,8 @@ pub fn import(
         "DELETE FROM extractor WHERE name LIKE 'scip:%' AND id NOT IN (SELECT extractor FROM fact)",
         [],
     )?;
+    // The payloads the replaced rows pointed at, when nothing else shares them.
+    cartograph_store::facts::sweep(conn)?;
     rep.tool = meta.tool;
     rep.version = meta.version;
     rep.bad_paths = totals.bad_paths;

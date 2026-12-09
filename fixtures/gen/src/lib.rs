@@ -152,8 +152,9 @@ pub fn fact_list(index: &Path) -> Vec<String> {
     ));
     let mut st = c
         .prepare(
-            "SELECT substr(lower(hex(f.blob)), 1, 12), e.name, f.payload
+            "SELECT substr(lower(hex(f.blob)), 1, 12), e.name, pl.payload
              FROM fact f JOIN extractor e ON e.id = f.extractor
+             JOIN fact_payload pl ON pl.id = f.payload_id
              WHERE e.name != 'adapters'",
         )
         .expect("valid sql");

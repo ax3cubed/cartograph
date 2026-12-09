@@ -206,9 +206,14 @@ CREATE TABLE extractor (
 CREATE TABLE fact (
   blob BLOB NOT NULL,
   extractor INTEGER NOT NULL REFERENCES extractor (id),
-  payload BLOB NOT NULL,
+  payload_id INTEGER NOT NULL,
   PRIMARY KEY (blob, extractor)
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE fact_payload (
+  id INTEGER PRIMARY KEY,
+  hash BLOB NOT NULL UNIQUE,
+  payload BLOB NOT NULL
+) STRICT;
 CREATE TABLE file (
   id INTEGER PRIMARY KEY,
   repo INTEGER NOT NULL REFERENCES repo (id)

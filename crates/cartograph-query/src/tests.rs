@@ -800,8 +800,9 @@ fn coverage_runs_extractors_and_services_read_what_the_index_stored() {
            (1, x'b1', 1, NULL), (2, x'b2', 1, 2), (2, x'b3', 2, NULL);
          INSERT INTO extractor (id, name, version) VALUES
            (1, 'ts-imports', '0.9.0'), (2, 'ts-imports/ts', '1.0.0'), (3, 'go-imports/go', '1.0.0');
-         INSERT INTO fact (blob, extractor, payload) VALUES
-           (x'b1', 2, x''), (x'b2', 2, x''), (x'b3', 1, x'');
+         INSERT INTO fact_payload (id, hash, payload) VALUES (1, x'00', x'');
+         INSERT INTO fact (blob, extractor, payload_id) VALUES
+           (x'b1', 2, 1), (x'b2', 2, 1), (x'b3', 1, 1);
          INSERT INTO node (id, kind, file, key, name, detected_by) VALUES
            (10, 'service', NULL, 'service:r:', 'r', 'repo'),
            (11, 'library', NULL, 'service:r:packages/ui', '@r/ui', 'pnpm'),

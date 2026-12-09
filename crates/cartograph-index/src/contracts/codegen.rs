@@ -351,7 +351,8 @@ pub(crate) fn extract_refs<E: From<GitError> + From<rusqlite::Error>>(
         None => {
             let n: i64 = conn.query_row(
                 "SELECT count(*) FROM fact fa JOIN extractor e ON e.id = fa.extractor AND e.name = ?1
-                 WHERE instr(fa.payload, CAST('codegen.marker' AS BLOB)) > 0",
+                 JOIN fact_payload pl ON pl.id = fa.payload_id
+                 WHERE instr(pl.payload, CAST('codegen.marker' AS BLOB)) > 0",
                 [ifaces::EXTRACTOR],
                 |r| r.get(0),
             )?;
@@ -397,7 +398,8 @@ pub(crate) fn extract_refs<E: From<GitError> + From<rusqlite::Error>>(
                SELECT DISTINCT fv.file FROM fact fa
                  JOIN extractor e ON e.id = fa.extractor AND e.name = ?1
                  JOIN file_version fv ON fv.blob = fa.blob
-               WHERE instr(fa.payload, CAST('codegen.marker' AS BLOB)) > 0)
+                 JOIN fact_payload pl ON pl.id = fa.payload_id
+               WHERE instr(pl.payload, CAST('codegen.marker' AS BLOB)) > 0)
              , target AS (
                SELECT g.id FROM gen JOIN node g ON g.file = gen.file AND g.kind = 'file'
                UNION

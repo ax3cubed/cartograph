@@ -1,7 +1,7 @@
--- Index schema, format version 5 (IDX-03; v2 adds the repo's indexed commit, IDX-13; v3 adds lineage
+-- Index schema, format version 6 (IDX-03; v2 adds the repo's indexed commit, IDX-13; v3 adds lineage
 -- across renames, rewrites, structure nodes, derived rows, coverage, layout and search, phase 3; v4
 -- adds the cross-service tables, phase 4; v5 adds phase 5's tables: one block per item, each marked
--- XS-nn or IDX-nn).
+-- XS-nn or IDX-nn; v6 stores each distinct fact payload once, in fact_payload).
 -- Every table is STRICT. Everything that changes over time
 -- is an interval [from_seq, to_seq) on the first-parent timeline; to_seq NULL means still open.
 -- No triggers and no views: an index file is untrusted input (board G01).
@@ -87,13 +87,27 @@ CREATE TABLE file_version (
 ) STRICT;
 CREATE INDEX file_version_file ON file_version (file, from_seq);
 
--- Facts per blob and extractor, postcard-encoded and sorted. Specifier strings are untrusted text (F8).
+-- Facts per blob and extractor (format 6): which payload a blob's extractor produced. The
+-- payload itself is in fact_payload, once per distinct content: a package.json whose resolution
+-- fields didn't change, or a file edited below its imports, shares its payload with the versions
+-- before it. payload_id has no REFERENCES clause on purpose: enforcing it would need an index on
+-- fact (payload_id) for every delete, and the only deletes are the orphan sweeps of
+-- `cartograph_store::facts::sweep`.
 CREATE TABLE fact (
   blob BLOB NOT NULL,
   extractor INTEGER NOT NULL REFERENCES extractor (id),
-  payload BLOB NOT NULL,
+  payload_id INTEGER NOT NULL,
   PRIMARY KEY (blob, extractor)
 ) STRICT, WITHOUT ROWID;
+
+-- A fact payload, postcard-encoded and sorted (the parse extractors) or JSON (the adapters, tables
+-- and SCIP rows). hash is its SHA-256, the dedup key and what the fact hash reads (hash v2), so the
+-- hash never reads a payload's pages. Specifier strings are untrusted text (F8).
+CREATE TABLE fact_payload (
+  id INTEGER PRIMARY KEY,
+  hash BLOB NOT NULL UNIQUE,
+  payload BLOB NOT NULL
+) STRICT;
 
 -- kind: file, service, library or module (IDX-20). key names a structure node across runs and
 -- rebuilds (`service:<repo>:<root>`, `module:<path>`). parent is the node one level up (a file's
