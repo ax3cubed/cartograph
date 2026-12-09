@@ -2,7 +2,7 @@
 # dependencies (git2, genai, criterion) stay out of the product lockfile and cargo deny.
 [workspace]
 resolver = "3"
-members = ["idx-spike", "ai-spike"]
+members = ["idx-spike", "ai-spike", "micro"]
 
 [workspace.package]
 edition = "2024"

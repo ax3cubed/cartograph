@@ -172,7 +172,11 @@ fn try_run(args: Vec<String>) -> Result<bool, String> {
     let _ = std::fs::remove_dir_all(&repo);
     match row.kind.as_str() {
         "git" => checkout(&row, &mirrors, &repo)?,
-        "generated" => generate_odd_paths(&repo)?,
+        "generated" => match row.name.as_str() {
+            "odd-paths" => generate_odd_paths(&repo)?,
+            "lfs-submodule" => generate_lfs_submodule(&work, &repo)?,
+            n => return Err(format!("row {n}: no generator by that name")),
+        },
         k => return Err(format!("row {}: unknown kind {k}", row.name)),
     }
     // From here on: no network, no credentials.
@@ -322,6 +326,137 @@ fn generate_odd_paths(repo: &Path) -> Result<(), String> {
         if fs::write(repo.join(name), "export const x = 1;\n").is_ok() {
             commit("a file name that is not UTF-8")?;
         }
+    }
+    Ok(())
+}
+
+/// A superproject with LFS pointer files and a submodule, read through a clone that is both
+/// shallow and partial (C2, and B7's fallback to the git command for what gix can't read).
+///
+/// No LFS server is needed: a repository that uses LFS stores the pointer text as the blob, and the
+/// indexer reads blobs, never runs the smudge filter, and must skip a pointer as LFS. No filter
+/// server either: `file://` with `uploadpack.allowFilter` serves a `--filter=blob:none` clone, and
+/// the blobs it left out are fetched lazily from that local path, so the indexer still needs no
+/// network. The sources are built under `work`, beside the row's own folder.
+fn generate_lfs_submodule(work: &Path, repo: &Path) -> Result<(), String> {
+    use std::fs;
+    let src = work.join("lfs-submodule-src");
+    let lib = work.join("lfs-submodule-lib");
+    for d in [&src, &lib] {
+        let _ = fs::remove_dir_all(d);
+        fs::create_dir_all(d).map_err(|e| format!("{d:?}: {e}"))?;
+        git(Some(d), &["init", "--quiet", "--initial-branch=main"])?;
+    }
+    let commit = |dir: &Path, msg: &str| -> Result<(), String> {
+        git(Some(dir), &["add", "-A"])?;
+        git(
+            Some(dir),
+            &[
+                "-c",
+                "user.name=bench",
+                "-c",
+                "user.email=bench@example.invalid",
+                "commit",
+                "--quiet",
+                "--allow-empty",
+                "-m",
+                msg,
+            ],
+        )
+        .map(drop)
+    };
+    let write = |p: PathBuf, text: String| fs::write(&p, text).map_err(|e| format!("{p:?}: {e}"));
+    // The submodule: a small library with a history of its own.
+    for i in 0..10 {
+        write(
+            lib.join(format!("l{i}.ts")),
+            format!("export const l{i} = {i};\n"),
+        )?;
+        commit(&lib, &format!("lib {i}"))?;
+    }
+    // The superproject: code, then LFS, then the submodule, then more code over all of it.
+    fs::create_dir_all(src.join("assets")).map_err(|e| e.to_string())?;
+    for i in 0..30 {
+        write(
+            src.join(format!("m{i}.ts")),
+            format!(
+                "import {{ m{n} }} from './m{n}';\nexport const m{i} = {i};\n",
+                n = i + 1
+            ),
+        )?;
+        commit(&src, &format!("add m{i}"))?;
+    }
+    write(
+        src.join(".gitattributes"),
+        "*.bin filter=lfs diff=lfs merge=lfs -text\nassets/*.ts filter=lfs diff=lfs merge=lfs -text\n"
+            .into(),
+    )?;
+    for i in 0..5u64 {
+        // The pointer format of the LFS spec; the oid names content nobody has here.
+        let oid = format!("{:064x}", 0x00c0_ffee_u64 + i);
+        let pointer = format!(
+            "version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize {}\n",
+            1_000_000 + i
+        );
+        write(src.join(format!("assets/blob{i}.bin")), pointer.clone())?;
+        // A pointer at a path an extractor would otherwise read.
+        write(src.join(format!("assets/gen{i}.ts")), pointer)?;
+        commit(&src, &format!("lfs {i}"))?;
+    }
+    let lib_url = format!("file://{}", lib.to_string_lossy());
+    git(
+        Some(&src),
+        &[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "--quiet",
+            &lib_url,
+            "vendor/lib",
+        ],
+    )?;
+    commit(&src, "add the submodule")?;
+    for i in 30..60 {
+        write(
+            src.join(format!("m{i}.ts")),
+            format!(
+                "import {{ m{p} }} from './m{p}';\nexport const m{i} = {i};\n",
+                p = i - 1
+            ),
+        )?;
+        commit(&src, &format!("add m{i}"))?;
+    }
+    git(Some(&src), &["config", "uploadpack.allowFilter", "true"])?;
+    git(
+        Some(&src),
+        &["config", "uploadpack.allowAnySHA1InWant", "true"],
+    )?;
+    let src_url = format!("file://{}", src.to_string_lossy());
+    git(
+        None,
+        &[
+            "-c",
+            "protocol.file.allow=always",
+            "clone",
+            "--quiet",
+            "--depth",
+            "40",
+            "--filter=blob:none",
+            "--no-recurse-submodules",
+            &src_url,
+            &repo.to_string_lossy(),
+        ],
+    )?;
+    // The clone must be what the row says it is, or the row measures something else.
+    if git(Some(repo), &["rev-parse", "--is-shallow-repository"])? != "true" {
+        return Err("lfs-submodule: the clone is not shallow".into());
+    }
+    if git(Some(repo), &["config", "--get", "remote.origin.promisor"])? != "true" {
+        return Err("lfs-submodule: the clone is not partial".into());
+    }
+    if !git(Some(repo), &["ls-files", "--stage", "vendor/lib"])?.starts_with("160000") {
+        return Err("lfs-submodule: vendor/lib is not a submodule".into());
     }
     Ok(())
 }
@@ -659,6 +794,13 @@ mod tests {
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), m.row.len());
+        for r in m.row.iter().filter(|r| r.kind == "generated") {
+            assert!(
+                ["odd-paths", "lfs-submodule"].contains(&r.name.as_str()),
+                "{} has no generator",
+                r.name
+            );
+        }
         for r in m.row.iter().filter(|r| r.kind == "git") {
             assert!(
                 r.url.starts_with("https://") && r.sha.len() == 40,

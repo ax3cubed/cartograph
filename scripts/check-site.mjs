@@ -6,7 +6,7 @@ import { dirname, join, resolve } from "node:path";
 
 const site = resolve(import.meta.dirname, "..", "site");
 /** Pages that promise to load nothing from another host (HD-15). */
-const STRICT = new Set(["get-started.html", "cli.html"]);
+const STRICT = new Set(["get-started.html", "cli.html", "config.html", "mcp.html", "adapters.html"]);
 
 const pages = readdirSync(site).filter((f) => f.endsWith(".html"));
 const read = (f) => readFileSync(join(site, f), "utf8");

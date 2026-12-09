@@ -39,32 +39,47 @@ pub enum Auth {
 #[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FileEntry {
+    /// Up to 40 lowercase letters, digits and `-`. A built-in's id (anthropic, openai, google, xai,
+    /// ollama) changes that provider; any other adds one.
     pub id: String,
+    /// The API it speaks. Custom entries only, and required for them.
     pub kind: Option<Kind>,
+    /// The name shown in the app [default: the id].
     pub name: Option<String>,
-    /// Custom entries only; a built-in's address is fixed.
+    /// Custom entries only, and required for them; a built-in's address is fixed.
     pub base_url: Option<String>,
+    /// Custom entries only [default: api_key].
     pub auth: Option<Auth>,
     /// The environment variable that holds this provider's key. Ambient variables are never read
     /// unless named here.
     pub key_env: Option<String>,
-    /// `http://` to a non-loopback host is refused unless this is set (AI-09).
+    /// `http://` to a non-loopback host is refused unless this is set (AI-09). Custom entries only.
     #[serde(default)]
     pub allow_http: bool,
+    /// The model's context window, in tokens.
     pub context_window: Option<u32>,
-    /// US dollars per million tokens (AI-14). Shown only when `input_per_mtok` and
-    /// `output_per_mtok` are both set; never fetched.
+    /// US dollars per million input tokens (AI-14). Prices are shown only when `input_per_mtok` and
+    /// `output_per_mtok` are both set; they are never fetched.
     pub input_per_mtok: Option<f64>,
+    /// US dollars per million output tokens.
     pub output_per_mtok: Option<f64>,
+    /// US dollars per million cached input tokens.
     pub cached_per_mtok: Option<f64>,
+    /// Model ids to offer; on a built-in, replaces its list.
     #[serde(default)]
     pub models: Vec<String>,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(
+    title = "providers.toml",
+    description = "AI providers, in the data folder beside registry.toml. The built-in providers need no file; this one adds custom entries and changes a built-in's fields other than its address. Keys are never stored here: they go to the OS keychain, or come from the variable key_env names."
+)]
 pub struct File {
+    /// The file format: 1.
     pub version: u32,
+    /// One `[[provider]]` table per provider.
     #[serde(default, rename = "provider")]
     pub providers: Vec<FileEntry>,
 }

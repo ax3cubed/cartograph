@@ -1,0 +1,34 @@
+# SRV-31: ceilings for the criterion micro-benchmarks in benches/micro.rs. `micro gate` fails a
+# benchmark whose mean is more than `tolerance_pct` over its ceiling, or a budgeted benchmark with
+# no result. 10, from the HD-09 ruling (gates take its 10% wall-clock threshold).
+#
+# Every number is PROPOSED. Section 6 gives macro targets (HD-09's perf_ tests gate those); it gives
+# none at this level. The ceilings are twice the mean measured on an Apple M-series laptop with 10
+# cores under heavy load (load average about 140 during the run), so they carry headroom for a
+# 4-vCPU GitHub runner. The routes/* ceilings come from a quieter rerun (the first run measured
+# resolve_2000_routes_5000_calls at 830 ms, the rerun at 148 ms: that is how loud the load was).
+# Tighten them from the first runs on main: the criterion results are
+# uploaded as the `micro-criterion` artifact.
+#
+# Inputs (all generated in memory, see benches/micro.rs):
+#   extract/*       one realistic file per kind through extractor_for + Extractor::extract
+#   resolve/*       500 TypeScript files from scratch; 300 files over 50 commits through Replay::apply
+#   intervals/*     300 files, 200 commits, 5 rewritten per commit, written as a build writes them
+#   routes/*        1,000 call and route normalisations; one direct match; 2,000 routes x 5,000 calls
+
+tolerance_pct = 10
+
+[ceiling_us]
+"extract/ts" = 2200
+"extract/js" = 3200
+"extract/go" = 210
+"extract/python" = 150
+"extract/php" = 600
+"extract/proto" = 950
+"extract/openapi" = 3700
+"resolve/from_scratch_500_files" = 220000
+"resolve/replay_300_files_50_steps" = 300000
+"intervals/write_300_files_200_steps" = 1800000
+"routes/normalise_1000" = 9000
+"routes/match_segs" = 0.25
+"routes/resolve_2000_routes_5000_calls" = 300000
