@@ -1,6 +1,7 @@
 //! AI-01: the real `ModelClient`, over hyper's HTTP/1 client and, for `https`, tokio-rustls on the
-//! ring provider with the operating system's trust store. Two protocols (`wire`): the Anthropic
-//! Messages API, and OpenAI chat completions with everything that copies it.
+//! ring provider with the operating system's trust store. Three protocols (`wire`): the Anthropic
+//! Messages API, OpenAI chat completions with everything that copies it, and the Gemini API's own
+//! `streamGenerateContent`.
 //!
 //! What a call does, in order, and what it never does:
 //! 1. the outbound policy (AI-09) judges the base URL, with `local_only` read fresh from disk; a
@@ -242,7 +243,9 @@ impl Inner {
 
     fn request(&self, p: &Pinned, req: &ModelRequest) -> Result<Request<Full<Bytes>>, ModelError> {
         let bad = || ModelError("the request couldn't be built".into());
-        let path = self.protocol.path(p.url.path.trim_end_matches('/'));
+        let path = self
+            .protocol
+            .path(p.url.path.trim_end_matches('/'), &req.model)?;
         let body = serde_json::to_vec(&self.protocol.body(req)).map_err(|_| bad())?;
         let mut b = Request::builder()
             .method(Method::POST)
@@ -459,9 +462,7 @@ fn protocol(kind: Kind) -> Option<Protocol> {
         Kind::Anthropic => Some(Protocol::Anthropic),
         Kind::Openai => Some(Protocol::OpenAi { native: true }),
         Kind::Ollama | Kind::OpenaiCompatible => Some(Protocol::OpenAi { native: false }),
-        // Gemini's own API isn't spoken yet; its OpenAI-compatible endpoint can be added as a
-        // custom `openai_compatible` provider.
-        Kind::Google => None,
+        Kind::Google => Some(Protocol::Google),
         #[cfg(test)]
         Kind::Fake => None,
     }
@@ -470,7 +471,7 @@ fn protocol(kind: Kind) -> Option<Protocol> {
 /// The model the saved selection names, built on the real client: the provider from the registry
 /// (or the locked `env` one), its key from `keys` (none needed for `auth = "none"`), and the
 /// protocol from the provider's `kind`. `None` when there is nothing usable: no such provider, a
-/// key that isn't saved, or a `kind` with no client yet.
+/// key that isn't saved, or a `kind` with no client (the test-only fake).
 pub fn selected_model(data: &Path, keys: &KeyStore) -> Option<Model> {
     let sel: Selection = super::routes::read_selection(data);
     let p: Provider = super::routes::providers(data, keys)

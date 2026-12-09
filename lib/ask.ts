@@ -2,9 +2,9 @@
 // API, crates/cartograph-server/src/ask); the browser folds the run's events into an Answer and shows it. Every
 // string in an Answer came from the server and from repository text through it, so it is shown as text only: no
 // HTML, no markdown, no autolinking. Links to the map come from checked citations (decision G6), never from prose.
-import type { HandleOutcome as HandleOutcomeWire, McpToolName, RunStatus, Sentence, TurnContext } from "./api/types.gen.ts";
+import type { DroppedCitation, HandleOutcome as HandleOutcomeWire, McpToolName, RunStatus, Sentence, TurnContext } from "./api/types.gen.ts";
 
-export type { Sentence };
+export type { DroppedCitation, Sentence };
 
 /** One row a tool returned this turn. A sentence cites `handle`, never a raw id. */
 export interface Handle {
@@ -50,6 +50,12 @@ export interface Answer {
   leftOut?: number; // nodes the packer left out
   /** Sentences the citation checker took out of the answer; the answer holds none of them. */
   removed?: number;
+  /** Sentences it kept: with `removed`, the "6 of 7 kept" step (board G13). */
+  kept?: number;
+  /** The citations that fell with the removed sentences, each with why, worded to follow "but". */
+  dropped?: DroppedCitation[];
+  /** Removed sentences that cited nothing at all. */
+  uncited?: number;
   budget?: { used: number; limit: number }; // tokens: the estimate of what was sent, and the cap
   /** What the provider reported after the run; `costUsd` only when the registry has prices, `local` for a local provider. */
   usage?: { input: number; output: number; cachedRead: number; cacheWrite: number; costUsd?: number; local: boolean };
@@ -79,6 +85,11 @@ const sentences = (v: unknown): Sentence[] =>
 const isHandle = (h: unknown): h is Handle => {
   const o = obj(h);
   return typeof o.handle === "string" && (o.kind === "node" || o.kind === "link" || o.kind === "commit") && typeof o.id === "string" && typeof o.label === "string";
+};
+
+const isDropped = (d: unknown): d is DroppedCitation => {
+  const o = obj(d);
+  return typeof o.handle === "string" && typeof o.why === "string";
 };
 
 /** What a problem event says, as one line of text. */
@@ -133,12 +144,69 @@ function fold1(a: Answer, event: string, d: Record<string, unknown>): Answer {
         handles: Array.isArray(st.handles) ? st.handles.filter(isHandle) : a.handles,
         leftOut: num(st.left_out) ?? a.leftOut,
         removed: num(st.removed) ?? a.removed,
+        kept: num(st.kept) ?? a.kept,
+        dropped: Array.isArray(st.dropped) ? st.dropped.filter(isDropped) : a.dropped,
+        uncited: num(st.uncited) ?? a.uncited,
         ms: num(st.ms) ?? a.ms,
       };
     }
     default: return a; // anything newer
   }
 }
+
+// ---------- what the citation checker did, as the answer says it (board G13) ----------
+
+/** The step row's count, "6 of 7 kept", once the run's stats have it. */
+export function keptLine(a: Answer): string | null {
+  if (a.removed === undefined) return null;
+  const kept = a.kept ?? a.sentences.length;
+  const all = kept + a.removed;
+  return all > 0 ? `${kept} of ${all} kept` : null;
+}
+
+/** One dropped citation in the notice: "The model cited <label>, but <why>." */
+export interface DroppedLine { lead: string; label: string; why: string }
+
+/** The removal notice under the answer, in the board's words. */
+export interface RemovalNotice { head: string; cites: DroppedLine[]; more: number; tail: string }
+
+const DROPPED_SHOWN = 3;
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+/**
+ * Board G13: "1 citation was dropped. The model cited <s>refunds/voidInvoice.ts:20</s>, but that line doesn't call
+ * insert. The sentence that relied on it was removed." Null when nothing was removed. A removed sentence that cited
+ * nothing has no citation to name, so it is counted on its own.
+ */
+export function removalNotice(a: Answer): RemovalNotice | null {
+  const removed = a.removed ?? 0;
+  if (removed <= 0) return null;
+  const dropped = a.dropped ?? [];
+  const uncited = Math.min(a.uncited ?? (dropped.length ? 0 : removed), removed);
+  const relied = removed - uncited;
+  if (!dropped.length || relied <= 0) {
+    return {
+      head: `${removed} ${plural(removed, "sentence was", "sentences were")} removed.`, cites: [], more: 0,
+      tail: `${plural(removed, "It", "They")} cited nothing the index could check.`,
+    };
+  }
+  const who = a.by ? "The model" : "The answer";
+  const label = (h: string) => a.handles.find((x) => x.handle === h)?.label ?? h;
+  const cites = dropped.slice(0, DROPPED_SHOWN).map((d, i) => ({ lead: i === 0 ? `${who} cited` : "It also cited", label: label(d.handle), why: d.why }));
+  const n = dropped.length;
+  let tail = relied === 1
+    ? `The sentence that relied on ${plural(n, "it", "them")} was removed.`
+    : `The ${relied} sentences that relied on them were removed.`;
+  if (uncited > 0) tail += ` ${uncited} more ${plural(uncited, "sentence", "sentences")} cited nothing the index could check and ${plural(uncited, "was", "were")} removed.`;
+  return { head: `${n} ${plural(n, "citation was", "citations were")} dropped.`, cites, more: n - cites.length, tail };
+}
+
+/** "2 more are listed under Inspect retrieval." */
+export const moreText = (n: number) => `${n} more ${plural(n, "is", "are")} listed under Inspect retrieval.`;
+
+/** The notice as plain text, as it reads on screen. */
+export const removalText = (r: RemovalNotice) =>
+  [r.head, ...r.cites.map((c) => `${c.lead} ${c.label}, but ${c.why}.`), ...(r.more ? [moreText(r.more)] : []), r.tail].join(" ");
 
 /** Sentences grouped by paragraph, in order. */
 export function paragraphs(sentences: Sentence[]): Sentence[][] {

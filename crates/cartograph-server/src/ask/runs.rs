@@ -533,7 +533,12 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
             "tool_calls": ask.log.len(),
             "handles": table["handles"],
             "left_out": left_out,
+            // Board G13's "6 of 7 kept" row and its removal notice: the sentences kept, the
+            // ones removed, and every citation that fell with them.
+            "kept": final_sentences.len(),
             "removed": removed.len(),
+            "dropped": removed.iter().flat_map(|r| &r.cites).collect::<Vec<_>>(),
+            "uncited": removed.iter().filter(|r| r.cites.is_empty()).count(),
             "ms": started.elapsed().as_millis() as u64,
             "agent": extra,
         }),
@@ -567,10 +572,7 @@ fn check_answer(
                 cites: c.kept(),
             });
         } else {
-            removed.push(RemovedSentence {
-                text: s.text.clone(),
-                why: c.why.unwrap_or_else(|| "no support".to_owned()),
-            });
+            removed.push(c.removed());
         }
     }
     (kept, removed)

@@ -1766,6 +1766,24 @@
       ],
       "type": "object"
     },
+    "DroppedCitation": {
+      "description": "A citation dropped with the sentence that relied on it, for the answer's removal notice.",
+      "properties": {
+        "handle": {
+          "description": "The handle as the model wrote it (`e3`); it may name no row of the turn.",
+          "type": "string"
+        },
+        "why": {
+          "description": "Why it was dropped, worded to follow \"but\": \"that citation is not in this turn's results\",\n\"the sentence names X, which no cited handle stands for\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "handle",
+        "why"
+      ],
+      "type": "object"
+    },
     "Entrypoint": {
       "description": "What starts work in a service (XS-20). `id` is not a node.",
       "properties": {
@@ -4637,6 +4655,14 @@
     "RemovedSentence": {
       "description": "A sentence the citation checker took out of an answer (AI-12). The answer carries none of\nthese; the retrieval inspector keeps them so a removal can be debugged.",
       "properties": {
+        "cites": {
+          "default": [],
+          "description": "The citations it carried, each with the reason it was dropped. Empty for a sentence that\ncited nothing, and on a turn stored before this was kept.",
+          "items": {
+            "$ref": "#/definitions/DroppedCitation"
+          },
+          "type": "array"
+        },
         "text": {
           "type": "string"
         },

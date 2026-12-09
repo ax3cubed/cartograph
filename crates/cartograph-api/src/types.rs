@@ -2022,6 +2022,20 @@ pub struct RemovedSentence {
     pub text: String,
     /// The rule it failed, in words.
     pub why: String,
+    /// The citations it carried, each with the reason it was dropped. Empty for a sentence that
+    /// cited nothing, and on a turn stored before this was kept.
+    #[serde(default)]
+    pub cites: Vec<DroppedCitation>,
+}
+
+/// A citation dropped with the sentence that relied on it, for the answer's removal notice.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DroppedCitation {
+    /// The handle as the model wrote it (`e3`); it may name no row of the turn.
+    pub handle: String,
+    /// Why it was dropped, worded to follow "but": "that citation is not in this turn's results",
+    /// "the sentence names X, which no cited handle stands for".
+    pub why: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

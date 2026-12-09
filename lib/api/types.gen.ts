@@ -2911,9 +2911,31 @@ export interface ContextMessage {
  * via the `definition` "RemovedSentence".
  */
 export interface RemovedSentence {
+  /**
+   * The citations it carried, each with the reason it was dropped. Empty for a sentence that
+   * cited nothing, and on a turn stored before this was kept.
+   */
+  cites?: DroppedCitation[];
   text: string;
   /**
    * The rule it failed, in words.
+   */
+  why: string;
+}
+/**
+ * A citation dropped with the sentence that relied on it, for the answer's removal notice.
+ *
+ * This interface was referenced by `CartographApi`'s JSON-Schema
+ * via the `definition` "DroppedCitation".
+ */
+export interface DroppedCitation {
+  /**
+   * The handle as the model wrote it (`e3`); it may name no row of the turn.
+   */
+  handle: string;
+  /**
+   * Why it was dropped, worded to follow "but": "that citation is not in this turn's results",
+   * "the sentence names X, which no cited handle stands for".
    */
   why: string;
 }
