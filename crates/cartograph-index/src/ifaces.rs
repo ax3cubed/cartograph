@@ -211,15 +211,12 @@ pub(crate) fn write(
         ];
         for (extractor, payload) in payloads {
             let Some(payload) = payload else { continue };
-            conn.prepare_cached(
-                "INSERT INTO fact (blob, extractor, payload) VALUES (?1, ?2, ?3)
-                 ON CONFLICT DO NOTHING",
-            )?
-            .execute(cartograph_store::rusqlite::params![
+            cartograph_store::facts::put(
+                conn,
                 oid.as_bytes(),
                 extractor,
-                payload.expect("facts encode")
-            ])?;
+                &payload.expect("facts encode"),
+            )?;
         }
     }
     Ok(())

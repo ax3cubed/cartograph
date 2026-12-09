@@ -1186,8 +1186,8 @@ fn reextract(
             .prepare(
                 "SELECT f.blob, (SELECT r.name FROM file_version fv JOIN file fi ON fi.id = fv.file
                                  JOIN repo r ON r.id = fi.repo WHERE fv.blob = f.blob LIMIT 1),
-                        f.payload
-                 FROM fact f WHERE f.extractor = ?1",
+                        pl.payload
+                 FROM fact f JOIN fact_payload pl ON pl.id = f.payload_id WHERE f.extractor = ?1",
             )?
             .query_map([old_id], |r| {
                 Ok((
@@ -1216,10 +1216,7 @@ fn reextract(
                     continue;
                 };
                 let payload = f.encode();
-                conn.prepare_cached(
-                    "UPDATE fact SET extractor = ?3, payload = ?4 WHERE blob = ?1 AND extractor = ?2",
-                )?
-                .execute(params![blob, old_id, new_id, payload])?;
+                cartograph_store::facts::replace(conn, blob, old_id, new_id, &payload)?;
                 if &payload != old {
                     let at: Option<i64> = conn
                         .prepare_cached("SELECT min(from_seq) FROM file_version WHERE blob = ?1")?
@@ -1235,6 +1232,8 @@ fn reextract(
             "DELETE FROM extractor WHERE id = ?1 AND id NOT IN (SELECT extractor FROM fact)",
             [old_id],
         )?;
+        // The old payloads, when no other blob shares them.
+        cartograph_store::facts::sweep(conn)?;
     }
     Ok(first)
 }
@@ -1284,6 +1283,8 @@ fn reextract_ifaces(
         [ifaces::CODEGEN_BLOBS, ifaces::EVENT_BLOBS],
     )?;
     ifaces::write(conn, &found, subs)?;
+    // The old adapters' payloads that the new facts didn't make again.
+    cartograph_store::facts::sweep(conn)?;
     Ok(())
 }
 
@@ -1527,7 +1528,8 @@ fn removed_history(
                 && !facts.contains_key(&(blob, kind))
                 && let Some(f) = conn
                     .prepare_cached(
-                        "SELECT f.payload FROM fact f JOIN extractor e ON e.id = f.extractor
+                        "SELECT pl.payload FROM fact f JOIN extractor e ON e.id = f.extractor
+                         JOIN fact_payload pl ON pl.id = f.payload_id
                          WHERE f.blob = ?1 AND e.name = ?2",
                     )?
                     .query_row(params![blob.as_bytes(), kind], |r| r.get::<_, Vec<u8>>(0))
@@ -1630,7 +1632,8 @@ fn truncate(conn: &rusqlite::Connection, floor: i64) -> rusqlite::Result<()> {
     // Facts of blobs only the removed steps had, as a full build would never have seen them.
     conn.execute_batch(
         "DELETE FROM fact WHERE blob NOT IN (SELECT blob FROM file_version);
-         DELETE FROM extractor WHERE id NOT IN (SELECT extractor FROM fact);",
+         DELETE FROM extractor WHERE id NOT IN (SELECT extractor FROM fact);
+         DELETE FROM fact_payload WHERE id NOT IN (SELECT payload_id FROM fact);",
     )?;
     // head moves with indexed_commit, as Rows::flush writes them: freshness and the query layer
     // read head as the indexed commit, and a repo moved back gets no step to rewrite it.
@@ -1658,15 +1661,17 @@ pub(crate) fn rehydrate_at(
     at: Option<i64>,
 ) -> rusqlite::Result<Vec<Change>> {
     let mut st = conn.prepare(if at.is_none() {
-        "SELECT fp.path, fv.blob, e.name, f.payload FROM file_version fv
+        "SELECT fp.path, fv.blob, e.name, pl.payload FROM file_version fv
          JOIN file_path fp ON fp.file = fv.file AND fp.to_seq IS NULL
          JOIN fact f ON f.blob = fv.blob JOIN extractor e ON e.id = f.extractor
+         JOIN fact_payload pl ON pl.id = f.payload_id
          WHERE fv.to_seq IS NULL ORDER BY fp.path"
     } else {
-        "SELECT fp.path, fv.blob, e.name, f.payload FROM file_version fv
+        "SELECT fp.path, fv.blob, e.name, pl.payload FROM file_version fv
          JOIN file_path fp ON fp.file = fv.file AND fp.from_seq <= ?1
            AND (fp.to_seq IS NULL OR fp.to_seq > ?1)
          JOIN fact f ON f.blob = fv.blob JOIN extractor e ON e.id = f.extractor
+         JOIN fact_payload pl ON pl.id = f.payload_id
          WHERE fv.from_seq <= ?1 AND (fv.to_seq IS NULL OR fv.to_seq > ?1) ORDER BY fp.path"
     })?;
     let mut rows = match at {

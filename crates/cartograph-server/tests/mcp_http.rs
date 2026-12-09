@@ -121,6 +121,39 @@ fn a_request_without_the_token_or_with_a_wrong_one_is_401() {
     }
 }
 
+/// The flake in `cartograph-cli`'s `mcp_token_is_stable_rotates_and_http_serves_only_with_it`: its
+/// client wrote the head and the body in separate writes, the server answered 401 on the head and
+/// closed, and the body landing on the closed socket drew a reset that could reach the client
+/// before it read the 401. Here the body is held back until the server has shown it waits for it.
+#[test]
+fn a_refusal_waits_for_a_body_sent_after_the_head_so_the_client_reads_its_401() {
+    use std::io::{ErrorKind, Read, Write};
+    let m = start();
+    let p = m.port;
+    let body = json!({"jsonrpc":"2.0","id":1,"method":"ping"}).to_string();
+    let mut s = TcpStream::connect(("127.0.0.1", p)).unwrap();
+    write!(
+        s,
+        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+        body.len()
+    )
+    .unwrap();
+    s.flush().unwrap();
+    // No answer while the body is outstanding: an answer now would be followed by a close.
+    s.set_read_timeout(Some(Duration::from_millis(300)))
+        .unwrap();
+    let early = s.read(&mut [0u8; 1]);
+    assert!(
+        matches!(&early, Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)),
+        "the server answered before the body arrived: {early:?}"
+    );
+    s.write_all(body.as_bytes()).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).unwrap();
+    assert!(out.starts_with("HTTP/1.1 401"), "{out}");
+}
+
 #[test]
 fn a_foreign_host_or_origin_is_403_even_with_the_token() {
     let m = start();

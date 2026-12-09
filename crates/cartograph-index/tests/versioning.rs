@@ -61,16 +61,19 @@ fn a_ts_imports_bump_reparses_only_ts_and_leaves_go_alone() {
 
     // The index was written by a ts-imports 0.9.0 whose facts were different (none), and the cache
     // holds no ts-imports 1.0.0 rows: what a version bump looks like to this binary.
-    let go_facts = "SELECT hex(f.blob) || e.name || e.version || hex(f.payload) FROM fact f
-                    JOIN extractor e ON e.id = f.extractor WHERE e.name NOT LIKE 'ts-imports/%' ORDER BY 1";
+    let go_facts = "SELECT hex(f.blob) || e.name || e.version || hex(pl.payload) FROM fact f
+                    JOIN extractor e ON e.id = f.extractor JOIN fact_payload pl ON pl.id = f.payload_id
+                    WHERE e.name NOT LIKE 'ts-imports/%' ORDER BY 1";
     let go_cache = "SELECT hex(blob) || extractor || version || hex(payload) FROM fact
                     WHERE extractor NOT LIKE 'ts-imports/%' ORDER BY 1";
     let (index_before, cache_before) = {
         let ix = Connection::open(w.index_path()).unwrap();
+        let none =
+            cartograph_store::facts::payload_id(&ix, &BlobFacts::Facts(vec![]).encode()).unwrap();
         ix.execute(
-            "UPDATE fact SET payload = ?1 WHERE extractor IN
+            "UPDATE fact SET payload_id = ?1 WHERE extractor IN
                (SELECT id FROM extractor WHERE name LIKE 'ts-imports/%')",
-            [BlobFacts::Facts(vec![]).encode()],
+            [none],
         )
         .unwrap();
         ix.execute(

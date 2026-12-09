@@ -8,6 +8,9 @@ import { pathToFileURL } from "node:url";
 const PAGES = [
   { file: "get-started.html", heading: "Get started", sections: ["needs", "install", "map", "current", "correct", "editor", "trouble"] },
   { file: "cli.html", heading: "Command reference", sections: ["cartograph", "cartograph-sync", "cartograph-mcp-token"] },
+  { file: "config.html", heading: "Configuration reference", sections: ["manifest", "overrides", "config", "providers"] },
+  { file: "mcp.html", heading: "MCP tool reference", sections: ["tool-status", "tool-impact", "tool-correct", "instructions"] },
+  { file: "adapters.html", heading: "Adapter reference", sections: ["guide", "adapter-toml", "fact-line"] },
 ];
 
 test.use({ viewport: { width: 390, height: 844 } });

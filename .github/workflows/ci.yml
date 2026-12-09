@@ -139,13 +139,15 @@ jobs:
           tool: cargo-nextest
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      # HD-15: site/cli.html is written from the binary's --help text. If a command, flag or description
-      # changed without the page, this diff fails and shows what to commit.
-      - name: CLI reference page is current (HD-15)
+      # HD-15: the reference pages are written from the binary: site/cli.html from --help, config.html
+      # from `cartograph schema`, mcp.html from the MCP server's tools/list, adapters.html from the
+      # bundled guide and the adapter schemas. If the code changed without the page, this diff fails
+      # and shows what to commit.
+      - name: Reference pages are current (HD-15)
         if: runner.os == 'Linux'
         run: |
           cargo run --locked -q -p xtask -- docs
-          git diff --exit-code -- site/cli.html
+          git diff --exit-code -- site/cli.html site/config.html site/mcp.html site/adapters.html
       # nextest builds what it tests, so there is no separate `cargo build`. Also checks the generated contract.
       # On Linux the binary's black-box suite runs in the next step instead, under the egress check.
       - run: cargo nextest run --workspace --locked --no-tests=warn ${{ runner.os == 'Linux' && '--exclude cartograph-cli' || '' }}
@@ -198,6 +200,36 @@ jobs:
         with:
           name: perf
           path: perf.csv
+          if-no-files-found: ignore
+
+  # SRV-31: criterion micro-benchmarks (extractor per language, resolver, interval writer, route
+  # matcher) against the ceilings in bench/micro/budgets.toml, 10% tolerance as HD-09. They live in
+  # the bench/ workspace, so criterion never reaches the product lockfile. Runs when Rust or bench/
+  # changes; the gate fails a mean past its ceiling or a budgeted benchmark that produced nothing.
+  micro:
+    name: Micro-benchmark gates (SRV-31)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.bench == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: micro
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          workspaces: bench -> target
+      - name: Benchmarks
+        run: cargo bench --manifest-path bench/Cargo.toml --locked -p micro --bench micro
+      - name: Gate
+        run: cargo run --manifest-path bench/Cargo.toml --locked --release -q -p micro -- gate bench/micro/budgets.toml bench/target/criterion
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: micro-criterion
+          path: bench/target/criterion/
           if-no-files-found: ignore
 
   # HD-07: every fuzz target for 60 s on a pull request that touches Rust (the nightly runs each for
@@ -363,7 +395,7 @@ jobs:
   ci-passed:
     name: CI passed
     if: always() && github.event.action != 'closed'
-    needs: [changes, conventions, lockfiles, rust, perf, fuzz, web, e2e, supply-chain]
+    needs: [changes, conventions, lockfiles, rust, perf, micro, fuzz, web, e2e, supply-chain]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

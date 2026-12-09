@@ -53,15 +53,39 @@ const MAX_FOLDER: u64 = 16 << 20;
 /// Where a bare `command` is looked for, and the only `PATH` the adapter sees.
 const SAFE_PATH: &str = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(
+    title = "adapter.toml",
+    description = "A subprocess adapter, in its own folder inside the repository. Name the folder in cartograph.yaml under `adapters:`; it runs only after `cartograph adapters allow <name>` on each machine, and any change to the folder asks again. Unknown keys are refused."
+)]
 struct Toml {
+    /// 1 to 32 lowercase letters, digits and dashes. `cartograph adapters allow` and `deny` take it.
+    #[schemars(length(min = 1, max = 32), regex(pattern = r"^[a-z0-9-]+$"))]
     name: String,
+    /// Change it when the output changes: facts are cached per blob and version. Up to 32
+    /// characters.
+    #[schemars(length(min = 1, max = 32))]
     version: String,
+    /// A program on /opt/homebrew/bin, /usr/local/bin, /usr/bin or /bin, or `./file` inside the
+    /// adapter's folder. The resolved path is part of what the user approves.
     command: String,
+    /// Arguments to the command, up to 32.
     #[serde(default)]
+    #[schemars(length(max = 32))]
     args: Vec<String>,
+    /// Globs over repository paths, 1 to 16: the files the adapter is sent.
+    #[schemars(length(min = 1, max = 16))]
     files: Vec<String>,
+}
+
+/// The JSON Schema of a subprocess adapter's `adapter.toml`, for `cartograph schema adapter` and
+/// the docs.
+pub fn schema_json() -> String {
+    let mut s =
+        serde_json::to_string_pretty(&schemars::schema_for!(Toml)).expect("a schema serialises");
+    s.push('\n');
+    s
 }
 
 /// An adapter a manifest names, read and checked, not yet approved.

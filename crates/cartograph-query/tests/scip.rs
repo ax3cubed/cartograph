@@ -675,8 +675,8 @@ fn text_from_the_file_is_masked_and_capped_in_the_index() {
     let payload: Vec<u8> = ix
         .conn
         .query_row(
-            "SELECT f.payload FROM fact f JOIN extractor e ON e.id = f.extractor
-             WHERE e.name = 'scip:scip-typescript'",
+            "SELECT pl.payload FROM fact f JOIN extractor e ON e.id = f.extractor
+             JOIN fact_payload pl ON pl.id = f.payload_id WHERE e.name = 'scip:scip-typescript'",
             [],
             |r| r.get(0),
         )

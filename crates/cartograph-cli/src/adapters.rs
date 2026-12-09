@@ -45,9 +45,7 @@ and the adapter answers with any number of fact lines, then a done line:
      \"evidence\":{\"type\":\"literal\",\"text\":\"@get('/x')\"}}
     {\"type\":\"done\",\"id\":1}
 id, blob and path must echo the request; a line that names another file is rejected and the adapter
-stopped. Spans are 1-based lines and 0-based columns inside the file. Kinds: route, http.call,
-event.publish, event.subscribe, db.read, db.write, db.table.def, env.read, client.base, entrypoint,
-symbol.def, symbol.ref.
+stopped. Spans are 1-based lines and 0-based columns inside the file. Kinds: {KINDS}.
 
 The adapter runs with no network, no file writes and no reads outside its folder and the system's
 runtime, an empty environment, 10 s per file, 4 MiB of output and 10000 facts per file. Where there is
@@ -68,8 +66,15 @@ fn fail(what: impl Into<String>, why: impl Into<String>, action: impl Into<Strin
 
 pub fn run(out: &Out, dir: &Path, action: Action, name: Option<String>) -> Result<(), Report> {
     if matches!(action, Action::Guide) {
+        // The kinds from the fact registry, so the guide can't fall behind it.
+        let kinds = cartograph_facts::schema::FactKind::ALL
+            .iter()
+            .map(|k| k.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let guide = GUIDE.replace("{KINDS}", &kinds);
         out.print(
-            &format!("{GUIDE}\nRequest an adapter: {REQUEST_URL}"),
+            &format!("{guide}\nRequest an adapter: {REQUEST_URL}"),
             json!({ "request_url": REQUEST_URL }),
         );
         return Ok(());

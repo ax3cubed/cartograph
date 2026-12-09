@@ -40,5 +40,12 @@ expression: "serde_json::to_string_pretty(&obj).unwrap()"
     }
   ],
   "notices": [],
-  "removed": 1
+  "removed": 1,
+  "kept": 2,
+  "dropped": [
+    {
+      "handle": "e2",
+      "why": "that citation is not true on the date asked about"
+    }
+  ]
 }

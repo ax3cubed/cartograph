@@ -5,7 +5,7 @@ use super::super::runs::{Run, start};
 use super::*;
 use crate::ai::client::fake::Fake;
 use crate::ai::client::{ModelClient, ModelEvent};
-use cartograph_api::types::{RemovedSentence, RunRequest};
+use cartograph_api::types::{DroppedCitation, RemovedSentence, RunRequest};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
@@ -265,6 +265,10 @@ fn a_dropped_row_is_marked_and_a_forgotten_thread_takes_its_context() {
     let removed = [RemovedSentence {
         text: "It also calls nothing.".into(),
         why: "no citation stands".into(),
+        cites: vec![DroppedCitation {
+            handle: "e9".into(),
+            why: "that citation is not in this turn's results".into(),
+        }],
     }];
     save(
         &app.data_dir,

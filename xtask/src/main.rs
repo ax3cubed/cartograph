@@ -15,7 +15,8 @@
 //!
 //! Usage: `cargo xtask chaos [--kills N] [--seed N] [--profile NAME] [--faults-only | --kills-only]`
 //!
-//! `cargo xtask docs [--check]` (HD-15) writes the CLI reference page, `site/cli.html`.
+//! `cargo xtask docs [--check]` (HD-15) writes the reference pages: `site/cli.html`, `config.html`,
+//! `mcp.html` and `adapters.html`.
 
 mod docs;
 mod large_repos;

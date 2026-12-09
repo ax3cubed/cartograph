@@ -127,13 +127,53 @@ per-thread view of the virtual file system. Neither is in this pass. The 100-com
 same floor: its 9,612 resolutions come mostly from the tsconfig and manifest edits described under
 Resolutions.
 
-**Facts are still stored twice: not done.** The `fact` table is 60 MB of payload at v4.0.399
-(`manifest-js/package` 27 MB, `adapters` 26 MB, `ts-imports` 7 MB). Taking the extractor facts out
-of it means the index depends on the fact cache file to be read: `config.rs`, `aliases.rs`,
-`contracts.rs`, `http.rs`, `events.rs`, `overlay.rs`, `scip.rs` and the sync rehydrate join `fact`
-in SQL, the fact hash is defined over its rows, and the `adapters` and SCIP rows are not in the
-cache at all. That is a format change with a migration and a redefined fact hash, not a tuning
-change, so it is left for its own item.
+**Facts stored twice: index format 6.** The `fact` table was 60 MB of payload at v4.0.399
+(`manifest-js/package` 27 MB, `adapters` 26 MB, `ts-imports` 7 MB). There were two kinds of
+repetition. The parse extractors' payloads are in the fact cache (`<data>/cache/facts.db`, keyed by
+blob, kind and version, shared by every workspace and safe to delete) and again in the index's
+`fact` table, byte for byte; the interface facts (`adapters`, `tables`) are in the cache per adapter
+and in the index per blob. And inside the index, every (blob, extractor) row carried its own
+payload, although most versions of a file produce a payload an earlier version already did:
+`manifest-js` keeps only the fields resolution reads (`name`, `exports`, `main`, ...), so a version
+bump or a dependency change gives the same payload, and an edit below a file's imports or routes
+leaves its `ts-imports` or `adapters` payload as it was.
+
+Format 6 keeps the index self-contained and removes the second kind: `fact` holds (blob, extractor,
+payload_id), and `fact_payload` holds each distinct payload once with its SHA-256. The cache copy
+stays. Dropping the index's copy instead would make every reader of facts (`config.rs`,
+`aliases.rs`, `contracts.rs`, `codegen.rs`, `http.rs`, `events.rs`, `overlay.rs`, `scip.rs`, the sync
+rehydrate, and at query time `versions.rs` and `scip.rs` in cartograph-query) depend on a file that
+is documented as deletable, shared between workspaces and never pruned against any index; the
+`adapters` rows are an aggregate the cache doesn't hold, the `tables` and `entries` scans aren't
+cached at all and SCIP rows come from an imported file, not from the blob; and `verify` could no
+longer compare indexes from two machines. The fact hash moves to v2 (a fact record carries the
+payload's SHA-256, digested once per distinct payload), and the 5 to 6 migration folds the payloads
+in SQL, sets `min_reader_version` to 6 and recomputes the stored hash.
+
+Measured on the two TypeScript repositories available locally (remotion was not; full history,
+cold, `perf` profile, load average 13 to 70 from other jobs, so wall time is noise):
+
+| | Format 5 | Format 6, fresh build | Format 6, migrated from 5 |
+| --- | --- | --- | --- |
+| openai-node (2,531 commits): file | 124.6 MB | 114.4 MB (-8.2%) | 110.9 MB (-11.0%, vacuumed) |
+| Same: fact payload bytes | 21.7 MB in 10,285 rows | 14.0 MB in 3,008 payloads | same as fresh |
+| Same: fact hash v2, recomputed | 647 ms (digesting every row) | 79 ms | 79 ms |
+| Same: migration time | | | 11.3 s |
+| anthropic-sdk-typescript (1,498 commits): file | 50.5 MB | 46.5 MB (-7.9%) | 45.1 MB (-10.7%) |
+| Same: fact payload bytes | 1.9 MB in 5,505 rows | 0.56 MB in 1,849 payloads | same as fresh |
+| Instructions retired, openai-node cold build | 799 to 803 billion | 796 to 800 billion | |
+
+The fact hash of a fresh format 6 build equals that of the migrated format 5 file and the v2 hash
+of the format 5 file itself, on both repositories. The fixture goldens change only in their hash
+line.
+
+**The 79% figure is out of date.** It was measured before XS-25 added the symbol tables. On
+openai-node now, `symbol_blob`, `symbol_name` and its index are 89 of 125 MB (71%), and the `fact`
+table was 25 MB (20%); on anthropic-sdk-typescript, 41 of 50 MB and 5 MB. The symbol payloads do
+not fold the same way (6,232 distinct in 7,460 rows: they carry positions), so the next size win is
+there, not in facts. At remotion v4.0.399 the index was 304 MB with 60 MB of fact payload; format 6
+should take most of `manifest-js/package` and a good part of `ts-imports` and `adapters` out of it,
+but that is not measured.
 
 **Not covered here.** `cartograph sync`'s first build of a workspace still reads all its steps
 before replaying; only `build_single` (`cartograph index`, rebuild) streams. The
@@ -200,6 +240,6 @@ work about 40% of the replay, staging 16%, the reverse index 16%. Not done, with
 
 1. **Replay cost is the cost of a cold resolver.** Each importer's batch starts with an empty oxc cache so the logged paths are a complete key set; that costs about 85 µs a resolution, and replay is now 80% of a cold build and nearly all of a warm one. The 10 s warm mark needs one of: memoised resolutions across runs (keyed on the logged paths), or oxc reporting the manifests and tsconfigs it reads from its cache, which would let the cache stay warm. The memo and key interning in the performance pass above cut the replay by more than half; the 10 s warm mark is still out of reach.
 2. **The resolution mark should be restated** for a resolver that models tsconfig and `exports`: of the order of 400,000 on remotion, with tsconfig edits as the hot keys. Finer keys for tsconfig ownership (which project claims a file) would cut most of it.
-3. **The `fact` table dominates the index** (79 of 99 MB), mostly manifest facts repeated across 46,000 package.json versions. The index could hold facts for import blobs only and leave manifests in the shared cache. Not done: see the performance pass above.
+3. **The `fact` table dominated the index** (79 of 99 MB), mostly manifest facts repeated across 46,000 package.json versions. Done differently: index format 6 stores each distinct payload once and keeps the index self-contained (see the performance pass above). The symbol tables now dominate.
 4. **Peak memory** (1.3 GB) comes from holding every step and every blob's facts at once; the pipeline in IDX-07's efficiency note (bounded channel, extraction ahead of replay) is now needed, not optional. Done: see the performance pass above (806 to 907 MB).
 5. **serde_json's `preserve_order`** is switched on for the whole workspace by oxc_resolver. Anything that renders JSON for comparison or golden files must not rely on map order; the API contract now sorts its keys, and manifest facts keep file order on purpose because `exports` condition order is semantic.
