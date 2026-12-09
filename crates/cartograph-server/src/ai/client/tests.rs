@@ -34,6 +34,7 @@ fn the_fake_drives_a_tool_round_then_an_answer_with_no_network() {
                 id: "c1".into(),
                 name: "search".into(),
                 args: json!({"q": "x"}),
+                signature: None,
             },
             ModelEvent::Done,
         ],

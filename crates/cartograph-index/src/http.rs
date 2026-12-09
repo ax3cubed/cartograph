@@ -100,7 +100,8 @@ pub(crate) fn load_from(
     let mut st = conn.prepare_cached(
         "SELECT fp.file, n.id, coalesce(n.service, 0), fv.blob, fp.from_seq, fp.to_seq,
                 fv.from_seq, fv.to_seq, fa.payload, fp.path
-         FROM (SELECT fa.blob, fa.payload FROM fact fa JOIN extractor e ON e.id = fa.extractor
+         FROM (SELECT fa.blob, pl.payload FROM fact fa JOIN extractor e ON e.id = fa.extractor
+                 JOIN fact_payload pl ON pl.id = fa.payload_id
                  WHERE e.name = ?1 AND NOT ?2
                UNION ALL SELECT blob, payload FROM blob_ref WHERE ?2) fa
            JOIN file_version fv ON fv.blob = fa.blob

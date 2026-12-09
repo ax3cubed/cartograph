@@ -153,8 +153,9 @@ impl Snapshot<'_> {
         let payload: Vec<u8> = self
             .conn()
             .prepare_cached(
-                "SELECT fa.payload FROM fact fa
-                 JOIN extractor e ON e.id = fa.extractor AND e.name = ?1 WHERE fa.blob = ?2",
+                "SELECT pl.payload FROM fact fa
+                 JOIN extractor e ON e.id = fa.extractor AND e.name = ?1
+                 JOIN fact_payload pl ON pl.id = fa.payload_id WHERE fa.blob = ?2",
             )?
             .query_row(params![openapi::KIND, blob], |r| r.get(0))
             .optional()?

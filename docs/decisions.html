@@ -147,6 +147,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
     <div class="row"><span class="id">B4</span><div>
       <h3>Compare indexes by a hash of their facts, not their bytes</h3>
       <p>The same commits produce the same <b>fact hash</b>: SHA-256 over a sorted, canonical list of facts and intervals, with row ids and timestamps left out. It's stored in <code>meta</code>, and <code>cartograph verify</code> compares two indexes, or an index against a manifest. This answers X12.</p>
+      <p>Since index format 6 (hash v2), a fact enters the list as its blob, extractor name and version, and the SHA-256 of its payload, not the payload itself: format 6 stores each distinct payload once, and the hash digests each once. Two indexes still hash equal exactly when their facts are equal, and an index in format 5 hashes by the same rules, so <code>verify</code> compares across the two. A migration recomputes the stored hash.</p>
       <p class="why"><b>Why:</b> a SQLite file's bytes depend on page size, the SQLite version, the freelist and the insert order. SQLite's own <code>dbhash</code> tool uses the same idea.</p>
       <p class="meta"><b>Precedent:</b> <a href="https://www.sqlite.org/dbhash.html">sqlite.org/dbhash</a>. <b>Rejected:</b> byte-identical files.</p>
     </div></div>

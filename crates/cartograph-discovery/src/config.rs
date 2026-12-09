@@ -8,24 +8,41 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 use crate::DiscoveryError;
 
 /// Whether a read that finds the index behind starts a sync (D1). Explicit syncs (the CLI, the
 /// app's Sync button, the git hooks) run either way.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum AutoSync {
+    /// A read that finds the index behind starts a sync in the background.
     #[default]
     Background,
+    /// Only explicit syncs run.
     Never,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
+#[schemars(
+    title = "config.toml",
+    description = "This machine's settings, in the data folder (~/.cartograph/config.toml). Only the user writes it; nothing in a repository can set these. A missing file means the defaults; keys this build doesn't know are ignored."
+)]
 pub struct Config {
+    /// Whether a read that finds the index behind starts a sync. Explicit syncs (the CLI, the
+    /// app's Sync button, the git hooks) run either way.
     pub auto_sync: AutoSync,
+}
+
+/// The JSON Schema of `config.toml`, for `cartograph schema config` and the docs.
+pub fn schema_json() -> String {
+    let mut s =
+        serde_json::to_string_pretty(&schemars::schema_for!(Config)).expect("a schema serialises");
+    s.push('\n');
+    s
 }
 
 pub fn config_file(data: &Path) -> PathBuf {

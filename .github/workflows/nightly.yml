@@ -6,6 +6,7 @@ name: Nightly properties and fuzzing
 # HD-07: every fuzz target for 30 minutes, one job per target. A crash uploads its input: commit it
 # as a regression test in the crate that owns the code.
 # HD-10, IDX-28: the large-repository matrix, one job per row of bench/large-repos.toml.
+# SRV-31: the 30-minute soak of one server on the remotion index.
 on:
   schedule:
     - cron: "41 2 * * *"
@@ -137,7 +138,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        row: [remotion, kubernetes, linux, django, koel, odd-paths]
+        row: [remotion, kubernetes, linux, django, koel, odd-paths, lfs-submodule]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -157,7 +158,7 @@ jobs:
           ROW: ${{ matrix.row }}
       # Restore and save apart, so a row that fails its budget still keeps its mirror.
       - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        if: matrix.row != 'odd-paths'
+        if: matrix.row != 'odd-paths' && matrix.row != 'lfs-submodule'
         with:
           path: large-repos-mirrors
           key: mirror-${{ matrix.row }}-${{ steps.pin.outputs.hash }}
@@ -167,7 +168,7 @@ jobs:
         env:
           ROW: ${{ matrix.row }}
       - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        if: always() && matrix.row != 'odd-paths'
+        if: always() && matrix.row != 'odd-paths' && matrix.row != 'lfs-submodule'
         with:
           path: large-repos-mirrors
           key: mirror-${{ matrix.row }}-${{ steps.pin.outputs.hash }}
@@ -179,4 +180,54 @@ jobs:
         with:
           name: large-repos-${{ matrix.row }}
           path: target/large-repos/results/
+          if-no-files-found: ignore
+
+  # SRV-31: the soak. One `cartograph serve` on the remotion index for 30 minutes under 8 readers
+  # over every GET read route, 4 SSE streams and a commit-then-sync every 20 s; fails on a 5xx, a
+  # dropped stream, a failed sync, resident memory over 1 GB, or memory that keeps growing (the
+  # last fifth's peak more than 10% over the second fifth's). Pull requests never run it; run it
+  # on demand from the Actions tab, or locally with CARTOGRAPH_SOAK_MINUTES=2 (see the test).
+  soak:
+    name: Soak, 30 min on remotion (SRV-31)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: perf
+          save-if: false
+      # The remotion row's mirror, shared with the large-repos job by the same key.
+      - id: pin
+        run: echo "hash=$(grep -A6 'name = "remotion"' bench/large-repos.toml | grep -E '^(url|sha)' | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: large-repos-mirrors
+          key: mirror-remotion-${{ steps.pin.outputs.hash }}
+      - name: Remotion at the pinned commit
+        run: |
+          url=$(grep -A6 'name = "remotion"' bench/large-repos.toml | sed -n 's/^url = "\(.*\)"/\1/p')
+          sha=$(grep -A6 'name = "remotion"' bench/large-repos.toml | sed -n 's/^sha = "\([0-9a-f]*\)".*/\1/p')
+          [ -d large-repos-mirrors/remotion.git ] || git clone --mirror --quiet "$url" large-repos-mirrors/remotion.git
+          git -C large-repos-mirrors/remotion.git cat-file -e "$sha^{commit}" || git -C large-repos-mirrors/remotion.git remote update --prune
+          git clone --quiet --no-checkout large-repos-mirrors/remotion.git "$RUNNER_TEMP/remotion"
+          git -C "$RUNNER_TEMP/remotion" checkout --quiet -B soak "$sha"
+      - name: Soak
+        env:
+          CARTOGRAPH_SOAK_REPO: ${{ runner.temp }}/remotion
+          CARTOGRAPH_SOAK_MINUTES: "30"
+          CARTOGRAPH_SOAK_OUT: ${{ github.workspace }}/soak
+        run: cargo test --locked --profile perf -p cartograph-cli --test soak -- --ignored --nocapture
+      - name: Results
+        if: always()
+        run: cat soak/soak.md >> "$GITHUB_STEP_SUMMARY" || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: soak
+          path: soak/
           if-no-files-found: ignore

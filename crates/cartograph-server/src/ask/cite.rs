@@ -20,6 +20,7 @@
 use std::collections::{HashMap, HashSet};
 
 use aho_corasick::{AhoCorasick, MatchKind};
+use cartograph_api::types::{DroppedCitation, RemovedSentence};
 use cartograph_query::{At, Snapshot};
 use serde::Serialize;
 
@@ -87,6 +88,28 @@ impl CheckedSentence {
             .filter(|c| c.ok)
             .map(|c| c.handle.clone())
             .collect()
+    }
+
+    /// The sentence as the answer reports it once removed: its text, the rule it failed, and each
+    /// citation with why it was dropped. A citation that failed rules 1 to 3 carries its own
+    /// reason; one that stood falls with the sentence (rule 4).
+    pub fn removed(&self) -> RemovedSentence {
+        let why = self.why.clone().unwrap_or_else(|| "no support".to_owned());
+        RemovedSentence {
+            text: self.text.clone(),
+            cites: self
+                .cites
+                .iter()
+                .map(|c| DroppedCitation {
+                    handle: c.handle.clone(),
+                    why: match &c.why {
+                        Some(w) => format!("that citation is {w}"),
+                        None => format!("the sentence {why}"),
+                    },
+                })
+                .collect(),
+            why,
+        }
     }
 }
 
@@ -427,7 +450,7 @@ impl<'a> Checker<'a> {
         }
         if self.relations && nodes.len() >= 2 && !self.relates(&nodes, good) {
             return Some(format!(
-                "names {} and {}, but no cited link, path or commit joins them",
+                "names {} and {}, and no cited link, path or commit joins them",
                 self.rows[nodes[0]].label, self.rows[nodes[1]].label
             ));
         }

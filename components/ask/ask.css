@@ -226,6 +226,8 @@ button.ask-cite:hover { background: color-mix(in oklab, var(--up) 18%, transpare
 .ask-steps-list { list-style: none; margin: 4px 0 0; padding: 0 0 0 2px; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-xs); line-height: 1.5; color: var(--body); }
 .ask-steps-list li { display: flex; gap: 8px; align-items: flex-start; }
 .ask-steps-list .ask-step-mark { margin-top: 1px; }
+.ask-step-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ask-step-meta { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* evidence chips: what the answer lights on the map */
 .ask-ev { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

@@ -37,8 +37,9 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 # IDX-29: line diffs for the hunk rows.
 imara-diff = "=0.2.0"
 gix = { version = "=0.91.0", default-features = false, features = ["max-performance", "blob-diff", "revision", "sha1", "sha256"] }
-# hooks: the query layer's deadline runs in a progress handler (SRV-02).
-rusqlite = { version = "=0.43.0", features = ["bundled", "hooks"] }
+# hooks: the query layer's deadline runs in a progress handler (SRV-02). functions: the format 6
+# migration digests fact payloads with a sha256() it registers on its own connection.
+rusqlite = { version = "=0.43.0", features = ["bundled", "hooks", "functions"] }
 # Grammars compile from C in their own build.rs, at pinned versions; nothing is downloaded at run time.
 tree-sitter = "=0.27.2"
 tree-sitter-typescript = "=0.23.2"

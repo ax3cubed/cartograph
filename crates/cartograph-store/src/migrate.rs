@@ -44,7 +44,59 @@ pub const MIGRATIONS: &[Step] = &[
     (3, V4),
     // v5 adds phase 5's tables; each item's SQL is its own block in `V5`.
     (4, V5),
+    // v6 stores each distinct fact payload once.
+    (5, V6),
 ];
+
+/// Format 6: each distinct payload moves to `fact_payload`, keyed by its SHA-256 (the `sha256()`
+/// [`migrate_with`] registers), and `fact` keeps a pointer to it. Nothing is re-extracted: the facts
+/// are the same, so the fact hash is the same as a fresh format 6 build's. Older readers can't read
+/// `fact` any more, so `min_reader_version` moves to 6.
+const V6: &str = "CREATE TABLE fact_payload (id INTEGER PRIMARY KEY, hash BLOB NOT NULL UNIQUE,
+       payload BLOB NOT NULL) STRICT;
+     INSERT INTO fact_payload (hash, payload)
+       SELECT sha256(payload), payload FROM fact WHERE true ORDER BY blob, extractor
+       ON CONFLICT (hash) DO NOTHING;
+     CREATE TABLE fact_v6 (blob BLOB NOT NULL, extractor INTEGER NOT NULL REFERENCES extractor (id),
+       payload_id INTEGER NOT NULL, PRIMARY KEY (blob, extractor)) STRICT, WITHOUT ROWID;
+     INSERT INTO fact_v6 (blob, extractor, payload_id)
+       SELECT f.blob, f.extractor, p.id FROM fact f JOIN fact_payload p ON p.hash = sha256(f.payload);
+     DROP TABLE fact;
+     ALTER TABLE fact_v6 RENAME TO fact;
+     CREATE INDEX fact_extractor ON fact (extractor);
+     UPDATE meta SET value = 6 WHERE key = 'min_reader_version';";
+
+/// Takes a format 6 file back to format 5 (test support): the payloads go back into `fact`.
+#[doc(hidden)]
+pub const UNDO_V6: &str = "CREATE TABLE fact_v5 (blob BLOB NOT NULL,
+       extractor INTEGER NOT NULL REFERENCES extractor (id), payload BLOB NOT NULL,
+       PRIMARY KEY (blob, extractor)) STRICT, WITHOUT ROWID;
+     INSERT INTO fact_v5 (blob, extractor, payload)
+       SELECT f.blob, f.extractor, p.payload FROM fact f JOIN fact_payload p ON p.id = f.payload_id;
+     DROP TABLE fact; DROP TABLE fact_payload;
+     ALTER TABLE fact_v5 RENAME TO fact;
+     CREATE INDEX fact_extractor ON fact (extractor);
+     UPDATE meta SET value = 1 WHERE key = 'min_reader_version';\n";
+
+/// `sha256(blob)`, for the format 6 step's SQL, on the migration's own connection only.
+fn register_sha256(conn: &Connection) -> rusqlite::Result<()> {
+    use rusqlite::functions::FunctionFlags;
+    conn.create_scalar_function(
+        "sha256",
+        1,
+        FunctionFlags::SQLITE_UTF8
+            | FunctionFlags::SQLITE_DETERMINISTIC
+            | FunctionFlags::SQLITE_INNOCUOUS,
+        |ctx| {
+            let v = ctx.get_raw(0);
+            let bytes = match v {
+                rusqlite::types::ValueRef::Blob(b) | rusqlite::types::ValueRef::Text(b) => b,
+                _ => &[][..],
+            };
+            Ok(crate::facts::digest(bytes).to_vec())
+        },
+    )
+}
 
 /// Takes a format 5 file back to format 4 (test support): each item's undo is its own block, in
 /// the reverse order of `V5`.
@@ -192,10 +244,11 @@ pub const UNDO_V4: &str = concat!(
     // ---- XS-23 owners: end ----
 );
 
-/// Takes a current file back to format 2: format 5's additions, then format 4's, then format 3's.
+/// Takes a current file back to format 2: format 6's change, then format 5's additions, then
+/// format 4's, then format 3's.
 #[doc(hidden)]
 pub fn undo_to_v2() -> String {
-    format!("{UNDO_V5} {UNDO_V4} {UNDO_V3}")
+    format!("{UNDO_V6} {UNDO_V5} {UNDO_V4} {UNDO_V3}")
 }
 
 /// The tables and columns format 4 adds, as `schema.sql` declares them; one delimited block per
@@ -611,10 +664,23 @@ pub fn migrate_with(
         }
         let conn = Connection::open(&tmp).map_err(sql_err(&tmp))?;
         harden(&conn, false).map_err(sql_err(&tmp))?;
+        register_sha256(&conn).map_err(sql_err(&tmp))?;
         let run = |sql: &str| conn.execute_batch(sql).map_err(sql_err(&tmp));
         run("BEGIN IMMEDIATE")?;
         for sql in &path {
             run(sql)?;
+        }
+        // The stored hash was computed by the binary that wrote the file, maybe by an older
+        // definition (v1 before format 6): it is recomputed by this one's, over the migrated rows.
+        let stored: bool = conn
+            .query_row(
+                "SELECT count(*) FROM meta WHERE key = 'fact_hash'",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(sql_err(&tmp))?;
+        if stored && to == FORMAT_VERSION {
+            crate::hash::store_fact_hash(&conn).map_err(sql_err(&tmp))?;
         }
         run(&format!(
             "UPDATE meta SET value = {to} WHERE key = 'format_version';
@@ -627,6 +693,9 @@ pub fn migrate_with(
                 to
             }
         ))?;
+        // A step that moves or drops rows (format 6 folds repeated payloads) leaves free pages
+        // behind; the copy was compacted before the steps, so compact it again after them.
+        run("VACUUM")?;
         crate::writer::checkpoint(&conn).map_err(sql_err(&tmp))?;
         let check: String = conn
             .query_row("PRAGMA quick_check", [], |r| r.get(0))

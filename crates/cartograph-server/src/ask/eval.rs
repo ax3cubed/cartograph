@@ -163,6 +163,7 @@ fn call(id: &str, name: &str, args: Value) -> ModelEvent {
         id: id.into(),
         name: name.into(),
         args,
+        signature: None,
     }
 }
 

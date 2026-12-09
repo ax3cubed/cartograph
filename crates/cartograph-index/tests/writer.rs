@@ -258,7 +258,10 @@ fn rewrite(src: &Path, out: &Path, page_size: u32, shift: i64, reverse: bool) {
            via, similarity FROM s.file_path ORDER BY rowid {order};
          INSERT INTO file_version SELECT file + {shift}, blob, from_seq + {shift}, to_seq + {shift}
            FROM s.file_version ORDER BY rowid {order};
-         INSERT INTO fact SELECT blob, extractor + {shift}, payload FROM s.fact ORDER BY blob {order};
+         INSERT INTO fact_payload SELECT id + {shift}, hash, payload FROM s.fact_payload
+           ORDER BY id {order};
+         INSERT INTO fact SELECT blob, extractor + {shift}, payload_id + {shift} FROM s.fact
+           ORDER BY blob {order};
          INSERT INTO node (id, kind, file, key) SELECT id + {shift}, kind, file + {shift}, key
            FROM s.node ORDER BY id {order};
          INSERT INTO link (id, kind, src, dst) SELECT id + {shift}, kind, src + {shift}, dst + {shift} FROM s.link
@@ -319,7 +322,8 @@ fn changing_one_row_changes_the_hash_and_names_the_section() {
             "repo 0 (northwind) links",
         ),
         (
-            "UPDATE fact SET payload = CAST(payload || x'00' AS BLOB) WHERE blob = (SELECT min(blob) FROM fact)",
+            "UPDATE fact_payload SET payload = CAST(payload || x'00' AS BLOB)
+               WHERE id = (SELECT payload_id FROM fact WHERE blob = (SELECT min(blob) FROM fact))",
             "facts",
         ),
         (
