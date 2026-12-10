@@ -7,6 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
+homepage = "https://github.com/ax3cubed/cartograph"
+readme = "../../README.md"
+keywords = ["code-map", "dependency-graph", "mcp", "cli", "git"]
+categories = ["command-line-utilities", "development-tools"]
 
 [[bin]]
 name = "cartograph"
@@ -46,3 +50,5 @@ workspace = true
 # SRV-27: the only package cargo-dist ships (dist-workspace.toml turns it off for the rest).
 [package.metadata.dist]
 dist = true
+# The formula is named for the command (ruling N1), not the crate: `brew install <tap>/cartograph`.
+formula = "cartograph"
