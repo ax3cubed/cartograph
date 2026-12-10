@@ -484,8 +484,15 @@ jobs:
               echo "$c $version is already published"
               continue
             fi
+            # cargo counts the git-ignored ui-dist/ as uncommitted, so the server crate alone needs
+            # --allow-dirty, after `git diff --exit-code` shows no tracked file changed.
+            dirty=()
+            if [ "$c" = cartograph-server ]; then
+              git diff --exit-code
+              dirty=(--allow-dirty)
+            fi
             for attempt in 1 2 3 4 5 6 7 8; do
-              if cargo publish --locked -p "$c" 2> "$RUNNER_TEMP/err"; then break; fi
+              if cargo publish --locked "${dirty[@]}" -p "$c" 2> "$RUNNER_TEMP/err"; then break; fi
               cat "$RUNNER_TEMP/err" >&2
               if grep -q "429\|too many" "$RUNNER_TEMP/err" && [ "$attempt" -lt 8 ]; then
                 echo "rate limited; waiting 11 minutes"
