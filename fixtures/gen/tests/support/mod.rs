@@ -127,3 +127,80 @@ pub fn monorepo_history(commits: usize) -> Vec<Commit> {
     }
     out
 }
+
+/// A replay benchmark shaped like remotion's hot spots, without a remotion clone: 60 packages of
+/// 150 TypeScript files in nested folders, each package with a tsconfig that extends the root's
+/// `paths`, and seven references per file (relative, parent folder, `.js` to `.ts`, a folder
+/// index, a workspace package, a `paths` alias, npm). Then `commits` commits: most rewrite a few
+/// files, every 7th adds or deletes one, every 23rd edits a package tsconfig's `compilerOptions`
+/// and every 41st a package.json's `exports`, which is what re-resolves whole packages.
+pub fn tsconfig_monorepo_history(commits: usize) -> Vec<Commit> {
+    const PACKAGES: usize = 60;
+    const PER_PACKAGE: usize = 150;
+    let dir = |i: usize| ["src", "src/a", "src/b", "src/a/c", "src/d"][i % 5];
+    let body = |p: usize, i: usize, rev: usize| {
+        let q = (p * 7 + rev + 1) % PACKAGES;
+        let j = (i * 7 + rev) % PER_PACKAGE;
+        format!(
+            "import {{ a }} from './f{}';\nimport {{ b }} from '../f{}';\n\
+             import {{ c }} from './f{}.js';\nimport {{ e }} from './';\n\
+             import {{ c2 }} from '@r/p{q}';\nimport {{ d }} from '~/p{q}/{}/f{j}';\n\
+             import React from 'react';\nexport const v{i} = {rev};\n",
+            (i + 5 * (rev % 3 + 1)) % PER_PACKAGE,
+            (i * 13 + rev + 1) % PER_PACKAGE,
+            (i + 5) % PER_PACKAGE,
+            dir(j),
+        )
+    };
+    let path = |p: usize, i: usize| format!("packages/p{p}/{}/f{i}.ts", dir(i));
+    let tsconfig = |out: usize| {
+        format!(
+            r#"{{"extends":"../../tsconfig.json","compilerOptions":{{"outDir":"dist{out}"}},"include":["src"]}}"#
+        )
+    };
+    let manifest = |p: usize, entry: usize| {
+        format!(r#"{{"name":"@r/p{p}","exports":{{".":"./src/f{entry}.ts"}}}}"#)
+    };
+    let mut first = Commit::new();
+    first.insert(
+        "tsconfig.json".into(),
+        Some(r#"{"compilerOptions":{"baseUrl":".","paths":{"~/*":["packages/*"]}}}"#.into()),
+    );
+    for p in 0..PACKAGES {
+        first.insert(format!("packages/p{p}/package.json"), Some(manifest(p, 0)));
+        first.insert(format!("packages/p{p}/tsconfig.json"), Some(tsconfig(0)));
+        for d in 0..5 {
+            first.insert(
+                format!("packages/p{p}/{}/index.ts", dir(d)),
+                Some("export const e = 1;\n".into()),
+            );
+        }
+        for i in 0..PER_PACKAGE {
+            first.insert(path(p, i), Some(body(p, i, 0)));
+        }
+    }
+    let mut out = vec![first];
+    for c in 1..=commits {
+        let mut commit = Commit::new();
+        let p = (c * 31) % PACKAGES;
+        if c % 23 == 0 {
+            commit.insert(format!("packages/p{p}/tsconfig.json"), Some(tsconfig(c)));
+        } else if c % 41 == 0 {
+            commit.insert(
+                format!("packages/p{p}/package.json"),
+                Some(manifest(p, c % 5)),
+            );
+        } else if c % 7 == 0 {
+            // A file toggled in and out of the tree: its folder's relative references change.
+            let i = PER_PACKAGE + (c / 7) % 10;
+            let gone = (c / 70) % 2 == 1;
+            commit.insert(path(p, i), (!gone).then(|| body(p, i, c)));
+        }
+        for k in 0..3 {
+            let (p, i) = ((c * 17 + k * 11) % PACKAGES, (c * 13 + k) % PER_PACKAGE);
+            commit.insert(path(p, i), Some(body(p, i, c)));
+        }
+        out.push(commit);
+    }
+    out
+}
