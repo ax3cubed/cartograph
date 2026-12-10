@@ -1,10 +1,10 @@
 // FE-06: the SVG map's model, its roll-ups, domain bundles and the two fixed layouts. Run with `pnpm check`.
 import assert from "node:assert/strict";
 import type { GraphSlice } from "../../lib/api/types.gen.ts";
-import type { Structure } from "./levels.ts";
+import { layout, type Structure } from "./levels.ts";
 import { assign } from "./domains.ts";
 import { bundle, buildModel, descendants, fanIn, kindsText, levelOf, lift, linkCounts, nodeStates, viewAt, smallDepth, WORKSPACE } from "./graphModel.ts";
-import { boxOf, networkLayout, ontologyLayout, seatOf } from "./graphLayout.ts";
+import { adaptiveLayout, boxOf, fromPlane, networkLayout, ontologyLayout, PLANE_SCALE, seatOf } from "./graphLayout.ts";
 
 const st: Structure = {
   services: [
@@ -136,4 +136,47 @@ const bare = { ...m, nodes: m.nodes.filter((x) => x.kind !== "module"), file: m.
 assert.equal(smallDepth(bare), 3);
 const many = { ...m, nodes: Array.from({ length: 41 }, (_, i) => ({ id: `s${i}`, kind: "service" as const, name: `s${i}`, path: "", parent: WORKSPACE, service: `s${i}`, files: 1, idx: -1 })) };
 assert.equal(smallDepth(many), 1);
+// Network from the index's plane (I2): every node where the index put it, scaled; domains round their services
+{
+  const plane = layout(s, st);
+  const fp = fromPlane(m, plane, dm);
+  for (const [id, d] of plane.services) assert.deepEqual(fp.pos.get(id), { x: Math.round(d.x * PLANE_SCALE * 10) / 10, y: Math.round(d.y * PLANE_SCALE * 10) / 10 }, `${id} at its stored place`);
+  for (const [id, d] of plane.modules) assert.deepEqual(fp.pos.get(id), { x: Math.round(d.x * PLANE_SCALE * 10) / 10, y: Math.round(d.y * PLANE_SCALE * 10) / 10 }, `${id} at its stored place`);
+  for (const f of m.file) assert.ok(fp.pos.has(f.id), `${f.id} placed`);
+  // stored positions win over the computed seat: a file the slice places is drawn there
+  const placedS = { ...s, nodes: { ...s.nodes, x: s.nodes.x.map((_, i) => (i === 1 ? 3 : 0)), y: s.nodes.y.map((_, i) => (i === 1 ? -2 : 0)) } } as GraphSlice;
+  assert.deepEqual(fromPlane(m, layout(placedS, st), dm).pos.get("f1"), { x: 3 * PLANE_SCALE, y: -2 * PLANE_SCALE });
+  const money = fp.domains.get("money")!, bi = fp.pos.get("bi")!, ca = fp.pos.get("ca")!;
+  assert.ok(Math.hypot(bi.x - money.x, bi.y - money.y) < money.r && Math.hypot(ca.x - money.x, ca.y - money.y) < money.r, "a domain's circle holds its services");
+}
+
+// Adaptive on a dense workspace is not Network: 48 services in 6 domains, each linked to one in another domain.
+// Springs pull each pair together; with the old anchors to the Network seat the pairs stayed apart.
+{
+  const n = 48;
+  const dst: Structure = { services: Array.from({ length: n }, (_, i) => ({ id: `s${i}`, kind: "service" as const, name: `s${i}`, path: `s${i}`, service: `s${i}` })), modules: [] };
+  const fn = Array.from({ length: n }, (_, i) => `s${i}/a.ts`);
+  const pairs = Array.from({ length: n / 2 }, (_, i) => [i, (i + 7 * 3) % n] as const).filter(([a, b]) => a !== b);
+  const dsl = {
+    lod: "file", at: undefined,
+    nodes: { id: fn.map((_, i) => `d${i}`), kind: fn.map(() => "file"), name: fn, parent: fn.map(() => -1), children: fn.map(() => 0), size: fn.map(() => 1), x: fn.map(() => 0), y: fn.map(() => 0) },
+    links: { id: pairs.map((_, j) => `p${j}`), from: pairs.map((p) => p[0]), to: pairs.map((p) => p[1]), kind: pairs.map(() => "http"), level: pairs.map(() => "exact"), score: pairs.map(() => 1), corrected: pairs.map(() => false), weight: pairs.map(() => 3), added_seq: pairs.map(() => 0), removed_seq: pairs.map(() => -1) },
+  } as unknown as GraphSlice;
+  const dmod = buildModel(dst, dsl);
+  const ddm = assign(dst.services.map((x, i) => ({ id: x.id, name: x.name, domain: `d${i % 6}` })));
+  const net = networkLayout(dmod, ddm);
+  const v = viewAt(dmod, dsl, { depth: 1 });
+  const start = new Map(v.nodes.map((id) => [id, net.pos.get(id)!]));
+  const ad = adaptiveLayout(dmod, start, v.edges);
+  assert.deepEqual([...adaptiveLayout(dmod, start, v.edges)], [...ad], "deterministic");
+  const spread = (P: Map<string, { x: number; y: number }>) => {
+    const ps = v.nodes.map((id) => P.get(id)!);
+    const cx = ps.reduce((a, p) => a + p.x, 0) / ps.length, cy = ps.reduce((a, p) => a + p.y, 0) / ps.length;
+    return Math.sqrt(ps.reduce((a, p) => a + (p.x - cx) ** 2 + (p.y - cy) ** 2, 0) / ps.length);
+  };
+  const linked = (P: Map<string, { x: number; y: number }>) => v.edges.reduce((a, e) => a + Math.hypot(P.get(e.from)!.x - P.get(e.to)!.x, P.get(e.from)!.y - P.get(e.to)!.y), 0) / v.edges.length / spread(P);
+  assert.ok(linked(ad) < 0.6 * linked(net.pos), `linked services come together: ${linked(ad).toFixed(2)} against Network's ${linked(net.pos).toFixed(2)}`);
+  const moved = v.nodes.reduce((a, id) => a + Math.hypot(ad.get(id)!.x - net.pos.get(id)!.x, ad.get(id)!.y - net.pos.get(id)!.y), 0) / v.nodes.length / spread(net.pos);
+  assert.ok(moved > 0.25, `services leave their Network seats: ${moved.toFixed(2)} of the spread`);
+}
 console.log("graphModel.check: ok");
