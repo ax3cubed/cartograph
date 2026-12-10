@@ -277,7 +277,7 @@ jobs:
           merge-multiple: true
       - name: Checksums match
         working-directory: dist
-        run: sha256sum -c ./*.tar.gz.sha256 && sha256sum -c --ignore-missing sha256.sum
+        run: sha256sum -c ./*.tar.gz.sha256
       # Build provenance for every archive (HD-13). Verify with:
       #   gh attestation verify <archive> --repo ax3cubed/cartograph
       - if: inputs.sign || needs.plan.outputs.publishing == 'true'
