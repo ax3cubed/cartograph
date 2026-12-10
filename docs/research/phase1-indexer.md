@@ -172,8 +172,7 @@ openai-node now, `symbol_blob`, `symbol_name` and its index are 89 of 125 MB (71
 table was 25 MB (20%); on anthropic-sdk-typescript, 41 of 50 MB and 5 MB. The symbol payloads do
 not fold the same way (6,232 distinct in 7,460 rows: they carry positions), so the next size win is
 there, not in facts. At remotion v4.0.399 the index was 304 MB with 60 MB of fact payload; format 6
-should take most of `manifest-js/package` and a good part of `ts-imports` and `adapters` out of it,
-but that is not measured.
+brings it to 200 MB (measured on 10 Dec 2026, see "Remotion after format 6" below).
 
 **Not covered here.** `cartograph sync`'s first build of a workspace still reads all its steps
 before replaying; only `build_single` (`cartograph index`, rebuild) streams. The
@@ -183,7 +182,7 @@ from-scratch index. It is `#[ignore]`d and was left as it is.
 
 ## Second performance pass: tsconfig edits (IDX-06)
 
-Run on 7 Dec 2026 **without a remotion clone**, so the remotion figures above are not re-measured.
+Run on 7 Dec 2026 **without a remotion clone**; remotion was measured afterwards, in the next section.
 The fixture is `support::tsconfig_monorepo_history` in `fixtures/gen`: 60 packages of 150 files in
 nested folders, a tsconfig per package extending the root's `paths`, seven references per file,
 then commits that rewrite sources, add and delete files, edit a package tsconfig's
@@ -236,10 +235,70 @@ work about 40% of the replay, staging 16%, the reverse index 16%. Not done, with
 - **package.json `exports` edits** still re-resolve every reference that read that manifest,
   including relative ones in the package; finer keys there are the next candidate.
 
+## Remotion after format 6 and the tsconfig pass (10 Dec 2026)
+
+The first measurement on remotion of index format 6 (#60) and the tsconfig pass above (#61), both
+on `main` at `b5f8874`, against the base before either (`4b9c611`, #54). Apple M4 (`Mac16,1`, 10
+cores, 24 GB). Base and new were built on the same machine (`perf` profile for the binary,
+`--release` for the test) and run interleaved, alternating which went first. Load average (1 minute)
+at the start of each run was 13 to 133 for the first three pairs, falling as other jobs ended, and
+8 to 18 after: **wall-clock figures carry that noise**; instructions retired do not. Memory and
+instructions are from `/usr/bin/time -l`. remotion is a full-history mirror of
+`github.com/remotion-dev/remotion`, cloned as `cargo xtask large-repos` expects.
+
+`remotion_replay_only` at `2b1b0c9`, three runs each:
+
+| | Base (`4b9c611`) | New (`b5f8874`) | Target |
+| --- | --- | --- | --- |
+| Replay of 9,398 steps, facts warm, in memory | 13.5, 13.7 and 15.5 s | 7.1, 8.2 and 8.9 s | 385 ms: **not reached** |
+| Resolutions, whole history | 235,997 (181,691 memo hits) | 96,485 (75,320 memo hits) | |
+| Last 100 commits on that replay | 721, 754 and 1,324 ms; 9,378 resolutions | 353, 459 and 562 ms; 1,179 resolutions | 105 ms: **not reached**; the CI gate (1 s): met |
+| Whole test (walk, cold facts, replay), instructions retired | 747 to 749 billion | 634 to 635 billion (-15%) | |
+
+Cold `cargo xtask large-repos --row remotion` (v4.0.399, `cb5cb30`, 6,647 commits), five runs each:
+
+| | Base (`4b9c611`) | New (`b5f8874`) | Target |
+| --- | --- | --- | --- |
+| Peak memory, maximum resident set (as the xtask reports, MiB) | 646, 674, 705, 774, 810 | 668, 717, 743, 753, 856 | 1,024 MB: met |
+| Same, peak memory footprint (macOS `phys_footprint`, MB) | 620 to 668 | 644 to 675 | |
+| Instructions retired | 1,564 to 1,573 billion | 1,471 to 1,497 billion (-6%) | |
+| Wall time of the process | 54.6 to 61.1 s | 49.4 to 58.3 s, and 89.7 s at load 77 | 60 s: noise-bound |
+| Index size | 304.4 MB (45.8 MB per 1,000 commits) | 200.2 MB (30.1 MB per 1,000 commits, -34%) | report only |
+| Fact hash | `sha256:3d6151b88` (v1) | `sha256:4a902b7cb` (v2), the same in every run | changes with the header, as #60 says |
+| Parse coverage | 100% | 100% | 90%: met |
+
+On remotion format 6 takes a third off the file, much more than the 8 to 11% on the two smaller
+repositories: remotion's 46,000 package.json versions mostly repeat the same `manifest-js` payload.
+
+**Peak memory did not regress.** #60 reported 1.02 to 1.10 GB on openai-node against 0.76 to 0.93 GB
+for the base, on a loaded machine. Re-run here, cold `cartograph --json index` on openai-node at
+`467a082` (1,992 first-parent commits), three runs each, interleaved, load average 8 to 10:
+
+| openai-node | Base (`4b9c611`) | New (`b5f8874`) |
+| --- | --- | --- |
+| Maximum resident set (MiB) | 978, 1,023, 1,037 | 945, 992, 1,015 |
+| Peak memory footprint (MB) | 905, 966, 978 | 954, 997, 1,003 |
+| Instructions retired | 780 to 781 billion | 778 billion |
+| Wall time | 20.2 to 21.8 s | 21.4 to 21.7 s |
+
+The base is over 1 GB on openai-node too, so #60's 0.76 to 0.93 GB was the machine, not the
+code. Run to run the maximum resident set moves by up to 190 MiB on one binary (base 646 to 810 on
+remotion), more than any difference between the two. The footprint is steadier and may be 2 to 4%
+higher with the new code, which is inside that spread; the only thing #60 adds to memory is the fact
+hash's map from payload id to digest, built once at the end of a build and holding 40 bytes or so
+per distinct payload (a few MB at most), so there was nothing to fix.
+That openai-node peaks higher than remotion, with a third of its commits, is not explained here.
+
+**What is still open.** The replay is about 2x faster and does 59% fewer resolutions, but it is
+still 18 to 23 times the 385 ms mark, and the last 100 commits are 3 to 5 times the 105 ms mark.
+The 100-commit figure is no longer about resolutions: 1,179 of them at about 26 us each are about
+30 ms of the 353 to 562 ms, so the rest is per-step work outside oxc_resolver, which is the next
+thing to profile.
+
 ## What this changes
 
-1. **Replay cost is the cost of a cold resolver.** Each importer's batch starts with an empty oxc cache so the logged paths are a complete key set; that costs about 85 µs a resolution, and replay is now 80% of a cold build and nearly all of a warm one. The 10 s warm mark needs one of: memoised resolutions across runs (keyed on the logged paths), or oxc reporting the manifests and tsconfigs it reads from its cache, which would let the cache stay warm. The memo and key interning in the performance pass above cut the replay by more than half; the 10 s warm mark is still out of reach.
+1. **Replay cost is the cost of a cold resolver.** Each importer's batch starts with an empty oxc cache so the logged paths are a complete key set; that costs about 85 µs a resolution, and replay is now 80% of a cold build and nearly all of a warm one. The 10 s warm mark needs one of: memoised resolutions across runs (keyed on the logged paths), or oxc reporting the manifests and tsconfigs it reads from its cache, which would let the cache stay warm. The memo and key interning in the performance pass above cut the replay by more than half, and the tsconfig pass halved it again (7.1 to 8.9 s on remotion); the 385 ms replay and the 105 ms for 100 commits are still out of reach.
 2. **The resolution mark should be restated** for a resolver that models tsconfig and `exports`: of the order of 400,000 on remotion, with tsconfig edits as the hot keys. Finer keys for tsconfig ownership (which project claims a file) would cut most of it.
 3. **The `fact` table dominated the index** (79 of 99 MB), mostly manifest facts repeated across 46,000 package.json versions. Done differently: index format 6 stores each distinct payload once and keeps the index self-contained (see the performance pass above). The symbol tables now dominate.
-4. **Peak memory** (1.3 GB) comes from holding every step and every blob's facts at once; the pipeline in IDX-07's efficiency note (bounded channel, extraction ahead of replay) is now needed, not optional. Done: see the performance pass above (806 to 907 MB).
+4. **Peak memory** (1.3 GB) comes from holding every step and every blob's facts at once; the pipeline in IDX-07's efficiency note (bounded channel, extraction ahead of replay) is now needed, not optional. Done: see the performance pass above (806 to 907 MB then; 668 to 856 MiB with format 6, the same as the base it replaced, on 10 Dec 2026).
 5. **serde_json's `preserve_order`** is switched on for the whole workspace by oxc_resolver. Anything that renders JSON for comparison or golden files must not rely on map order; the API contract now sorts its keys, and manifest facts keep file order on purpose because `exports` condition order is semantic.
