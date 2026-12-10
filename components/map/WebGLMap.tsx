@@ -26,6 +26,8 @@ export interface GLLevel {
   hide?: boolean[];
   /** The 30-day highlight: links added in the 30 days up to the date shown. */
   recent?: boolean[];
+  /** Its other half: links live at the window's start and gone at the date, over this level's nodes (recent.ts). */
+  gone?: GraphSlice;
 }
 
 export interface WebGLMapProps {
@@ -201,11 +203,11 @@ function build(GraphCtor: typeof Graph, lv: GLLevel, level: Level, L: Layout, cs
     }
   }
   const eid = (j: number) => s.links.id[j];
-  const addEdge = (key: string, a: string, b: string, o: { size: number; color: string; dotted: boolean; dashed?: boolean; lvl?: Level; recent?: boolean }) => {
+  const addEdge = (key: string, a: string, b: string, o: { size: number; color: string; dotted: boolean; dashed?: boolean; lvl?: Level; recent?: boolean; gone?: boolean }) => {
     if (!g.hasNode(a) || !g.hasNode(b) || g.hasEdge(a, b)) return;
     g.addDirectedEdgeWithKey(key, a, b, {
-      size: o.size, color: o.color, c0: o.color, lvl: o.lvl, recent: o.recent,
-      // DESIGN.md link encoding: exact solid, likely dotted, guessed fainter dotted; removed (compare) dashed
+      size: o.size, color: o.color, c0: o.color, lvl: o.lvl, recent: o.recent, gone: o.gone,
+      // DESIGN.md link encoding: exact solid, likely dotted, guessed fainter dotted; removed (compare, 30 days) dashed
       dash: o.dashed ? 6 : o.dotted ? 2 : 1e5, gap: o.dashed ? 4 : o.dotted ? 3 : 1, // solid: one dash longer than any line
     });
   };
@@ -238,6 +240,16 @@ function build(GraphCtor: typeof Graph, lv: GLLevel, level: Level, L: Layout, cs
     }
     const best = e.js.some((j) => s.links.level[j] === "exact") ? "exact" : "likely";
     addEdge(`bundle:${key}`, e.a, e.b, { size: bundleWidth(e.w, lineW), color: e.recent ? alpha(css("--up"), 0.9) : alpha(css("--edge"), 0.6), dotted: best !== "exact", recent: e.recent });
+  }
+  // removed in the window: a coral ghost, dashed, where no live line joins the two nodes (or their domains' hubs)
+  if (c.recentOn && lv.gone && !lv.diff) {
+    const gs = lv.gone;
+    for (let j = 0; j < gs.links.id.length; j++) {
+      const a = gs.nodes.id[gs.links.from[j]], b = gs.nodes.id[gs.links.to[j]];
+      const da = level === "service" && c.group && c.dm ? c.dm.domainOf(a) : undefined, db = level === "service" && c.group && c.dm ? c.dm.domainOf(b) : undefined;
+      if (da && db && da.id !== db.id && bundles.has(`${da.id}>${db.id}`)) continue;
+      addEdge(`gone:${gs.links.id[j]}`, a, b, { size: bundleWidth(gs.links.weight[j], lineW), color: alpha(css("--down"), 0.6), dotted: false, dashed: true, gone: true });
+    }
   }
   // "+N" on a module (board 03): its files, one press away, in place
   if (level === "module" && c.files) {
@@ -370,9 +382,11 @@ vec4 layer_ring(vec4 v_fillColor, float v_ring) {
       const page = (e: { x: number; y: number }) => { const r = box.current!.getBoundingClientRect(); return { x: r.left + e.x, y: r.top + e.y }; };
       sigma.on("enterNode", ({ node, event }) => { if (!isSat(node)) props.current.onHover?.({ kind: "node", id: node, level: lvOf(node), ...page(event) }); });
       sigma.on("leaveNode", () => props.current.onHover?.(null));
-      sigma.on("enterEdge", ({ edge, event }) => props.current.onHover?.({ kind: "edge", id: edge, level: S.current!.level, ...page(event) }));
+      // a ghost (removed in the last 30 days) is no link of this date: nothing to inspect
+      const ghost = (edge: string) => !!S.current!.sigma.getGraph().getEdgeAttribute(edge, "gone");
+      sigma.on("enterEdge", ({ edge, event }) => { if (!ghost(edge)) props.current.onHover?.({ kind: "edge", id: edge, level: S.current!.level, ...page(event) }); });
       sigma.on("leaveEdge", () => props.current.onHover?.(null));
-      sigma.on("clickEdge", ({ edge }) => props.current.onEdge?.(edge, (S.current!.sigma.getGraph().getEdgeAttribute(edge, "lvl") as Level | undefined) ?? S.current!.level));
+      sigma.on("clickEdge", ({ edge }) => { if (!ghost(edge)) props.current.onEdge?.(edge, (S.current!.sigma.getGraph().getEdgeAttribute(edge, "lvl") as Level | undefined) ?? S.current!.level); });
       sigma.on("rightClickNode", ({ node, event }) => { event.preventSigmaDefault?.(); event.original?.preventDefault?.(); if (!isSat(node)) props.current.onMenu?.(node, lvOf(node), page(event)); });
       sigma.on("doubleClickNode", ({ node, preventSigmaDefault }) => { preventSigmaDefault(); if (node.startsWith("ctx:")) props.current.onOpenGroup?.(node.slice(4)); });
       sigma.on("webglContextLost", () => props.current.onLost(true));

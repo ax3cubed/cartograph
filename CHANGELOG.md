@@ -30,7 +30,14 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - The WebGL map (above 2,000 drawn elements) has all three layouts. Network is the index's own plane; Adaptive and Ontology are laid out in it, at the level the board shows for big repositories: services and modules. Ontology fits the rings to the camera box; Adaptive relaxes services and modules with a force simulation held inside the box, and files follow their module. The graph morphs between layouts (no animation under reduced motion, or past 3,000 nodes). Service level shows domain names and bundles; each module has a "+N" button that opens its files in place. Adaptive is simulated once, on first use, from the workspace now; a very large workspace simulates at most 1,200 modules and the rest ride with their service.
 - A Group by control (Domain or None) and a Last 30 days switch on the map bar, on both maps. The switch lights links added in the 30 days up to the date shown (not in compare). Links for the layout: `mode=network|adaptive|ontology` is an optional key in share links; links written before it still open.
 - "Mark link as wrong" in the link menu opens the correction dialog directly when the line holds one link.
-- Not restored from the earlier map: the stored-plane positions in the SVG Network layout. The keyboard walk through links is now arrow keys across nodes and links. The removed-link half of the 30-day highlight is not drawn: a link removed before the date is not in the slice. A "+N" bundle opened on the WebGL map shows its files and their lines, but a line to a node outside the opened files draws to that node's module.
+- Not restored from the earlier map: the keyboard walk through links is now arrow keys across nodes and links. A "+N" bundle opened on the WebGL map shows its files and their lines, but a line to a node outside the opened files draws to that node's module.
+
+### Fixed
+
+- Map labels no longer cover each other. Service and module names (and the "+N" counts) are placed in order of importance, below, above, right or left of their dot, on a layer over every dot; a name with no free spot is left out, and the zoom line counts the names drawn.
+- Adaptive no longer looks like Network on a dense workspace. On both maps, nodes are pulled together by their links and towards the middle, not held at their Network place. On the SVG map the camera steps back when the result outgrows the view.
+- The 30-day highlight now shows the removed half: links live at the start of the window and gone at the date are drawn as coral dashed ghosts, on both maps, and the legend lists both colours. A link added and removed inside the window is not shown.
+- The SVG map's Network layout is the plane stored at index time (I2), the one the WebGL map draws, so nodes keep their places while scrubbing and both maps agree. An index with no stored layout yet still gets a layout computed in the browser.
 
 ### Removed
 

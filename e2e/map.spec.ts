@@ -64,7 +64,7 @@ test("a +N aggregate on a module opens its files in place", async ({ page, go })
 
 test("focus view: Enter on a service shows its links, Escape and Back return", async ({ page, go }) => {
   await go("/#lod=service");
-  const target = node(page, "service").filter({ hasText: "billing" }).first();
+  const target = svg(page).locator(`g.node.k-service[aria-label*="billing"]`).first();
   await expect(target).toBeVisible();
   await target.dblclick();
   await expect(page.getByRole("group", { name: /Links of / })).toBeVisible();
@@ -121,7 +121,7 @@ test("the right panel with nothing selected: the workspace's figures and its bus
 
 test("hover cards say what a node and a line are", async ({ page, go }) => {
   await go("/#lod=service");
-  const n = node(page, "service").filter({ hasText: "billing" }).first();
+  const n = svg(page).locator(`g.node.k-service[aria-label*="billing"]`).first();
   await expect(n).toBeVisible();
   await n.hover();
   const card = page.getByRole("tooltip");
@@ -156,7 +156,7 @@ test("a line opens its links, and a link opens the inspector", async ({ page, go
 
 test("the node menu: right-click a node to pin it, open its focus view or ask about it", async ({ page, go }) => {
   await go("/#lod=service");
-  const n = node(page, "service").filter({ hasText: "billing" }).first();
+  const n = svg(page).locator(`g.node.k-service[aria-label*="billing"]`).first();
   await expect(n).toBeVisible();
   await n.click({ button: "right" });
   const menu = page.getByRole("menu");
@@ -307,4 +307,121 @@ test("Mark link as wrong opens the correction dialog on a single link", async ({
   await page.getByRole("menuitem", { name: /^Mark link as wrong/ }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByRole("dialog")).toContainText(/link/i);
+});
+
+// ---------- labels, stored positions, Adaptive, removed links ----------
+
+/**
+ * The screen boxes of every drawn label's glyphs, by node. Across: the browser's box. Up and down: from the baseline,
+ * a size above and a third below, since Firefox's box for SVG text is the whole line (twice the size) and would
+ * report labels that don't touch. The node's dot gives the place and the scale, so no CSS transform is read.
+ */
+const labelBoxes = (p: import("@playwright/test").Page) => svg(p).locator("g.mm-lbl text.lbl, g.node-agg text.map-agg-n").evaluateAll((ts) => ts.map((t) => {
+  const r = t.getBoundingClientRect(), lg = t.closest("g.mm-lbl");
+  // a name sits in the labels layer, keyed by its node; a "+N" count sits in its module's ring
+  const id = lg ? lg.getAttribute("data-id")! : `+N of ${t.closest("g.node-agg")!.previousElementSibling!.getAttribute("data-id")}`;
+  // the text's own screen matrix: a dot's client box includes its stroke in Firefox, which skews the scale
+  const m = (t as SVGGraphicsElement).getScreenCTM()!;
+  const fs = parseFloat(getComputedStyle(t).fontSize), spans = t.querySelectorAll("tspan");
+  const y = Number(t.getAttribute("y")), more = spans.length > 1 ? Number(spans[1].getAttribute("dy")) * (spans.length - 1) : 0;
+  return { id, kind: lg ? lg.getAttribute("data-kind")! : "count", x0: r.left, x1: r.right, y0: m.f + (y - 0.95 * fs) * m.d, y1: m.f + (y + more + 0.3 * fs) * m.d };
+}));
+type LBox = Awaited<ReturnType<typeof labelBoxes>>[number];
+const crossing = (bs: LBox[]) => {
+  const out: string[] = [];
+  // 1 px of slack: the placement estimates glyph widths, the browser measures them
+  for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
+    const a = bs[i], b = bs[j];
+    if (a.x0 + 1 < b.x1 && b.x0 + 1 < a.x1 && a.y0 + 1 < b.y1 && b.y0 + 1 < a.y1) out.push(`${a.id} × ${b.id} ${JSON.stringify([a, b])}`);
+  }
+  return out;
+};
+/** Service centres in the map's own units, by id, once they stop moving. */
+const settled = async (p: import("@playwright/test").Page) => {
+  const read = () => svg(p).locator("g.node.k-service").evaluateAll((ns) => Object.fromEntries(ns.map((n) => {
+    const m = /translate\(([-\d.e]+)px, ([-\d.e]+)px\)/.exec((n as SVGElement).style.transform)!;
+    return [n.getAttribute("data-id")!, [Number(m[1]), Number(m[2])]];
+  })));
+  let last = "";
+  await expect.poll(async () => { const now = JSON.stringify(await read()); const same = now === last; last = now; return same; }, { intervals: [400], timeout: 20_000 }).toBe(true);
+  return JSON.parse(last) as Record<string, [number, number]>;
+};
+const api = async (s: { origin: string; token: string }, path: string) =>
+  (await (await fetch(`${s.origin}/api/v1/${path}`, { headers: { Authorization: `Bearer ${s.token}` } })).json()).data;
+
+test("service and module labels never cover each other, in every layout", async ({ page, go }) => {
+  await go("/");
+  await expect(node(page, "module").first()).toBeVisible();
+  const modes = page.getByRole("tablist", { name: "Map mode" });
+  for (const m of ["Network", "Adaptive", "Ontology"]) {
+    await modes.getByRole("tab", { name: m }).click();
+    await expect(svg(page)).toHaveAttribute("data-mode", m.toLowerCase());
+    await settled(page);
+    const boxes = await labelBoxes(page);
+    expect(boxes.some((b) => b.kind === "service"), `${m}: services are named`).toBe(true);
+    expect(boxes.some((b) => b.kind === "module"), `${m}: modules are named`).toBe(true);
+    expect(crossing(boxes), `${m}: labels that cross`).toEqual([]);
+  }
+  // the zoom line counts the labels actually drawn
+  await expect(page.locator(".mm-zoom-info")).toHaveText(/\d+ of \d+ labelled/);
+});
+
+test("Network is drawn from the positions stored at index time, and holds still while scrubbing", async ({ page, go, served }) => {
+  const lv = (await api(served, "w/northwind/graph?at=now&lod=service")) as { nodes: { id: string[]; x: number[]; y: number[] } };
+  expect(lv.nodes.x.some((x) => x !== 0), "the fixture has stored positions").toBe(true);
+  await go("/#lod=service");
+  await expect(node(page, "service").first()).toBeVisible();
+  const now = await settled(page);
+  // the map's units are the plane's times 7 (graphLayout.ts PLANE_SCALE)
+  for (let i = 0; i < lv.nodes.id.length; i++) {
+    const p = now[lv.nodes.id[i]];
+    expect(p, lv.nodes.id[i]).toBeTruthy();
+    expect(Math.abs(p[0] - lv.nodes.x[i] * 7), `${lv.nodes.id[i]} x`).toBeLessThan(0.2);
+    expect(Math.abs(p[1] - lv.nodes.y[i] * 7), `${lv.nodes.id[i]} y`).toBeLessThan(0.2);
+  }
+  // an earlier date draws the services there were then, each where it is now
+  const commits = (await api(served, "w/northwind/commits?limit=1000")) as { sha: string; seq: number }[];
+  const early = [...commits].sort((a, b) => a.seq - b.seq)[4].sha;
+  await go(`/#lod=service&commit=${early}`);
+  await expect(node(page, "service").first()).toBeVisible();
+  const then = await settled(page);
+  expect(Object.keys(then).length).toBeGreaterThan(1);
+  for (const [id, p] of Object.entries(then)) expect(p, id).toEqual(now[id]);
+});
+
+test("Adaptive moves the map by its links, away from the Network layout", async ({ page, go }) => {
+  await go("/#lod=service");
+  await expect(node(page, "service").first()).toBeVisible();
+  const network = await settled(page);
+  await page.getByRole("tablist", { name: "Map mode" }).getByRole("tab", { name: "Adaptive" }).click();
+  await expect(svg(page)).toHaveAttribute("data-mode", "adaptive");
+  const adaptive = await settled(page);
+  const ids = Object.keys(network);
+  const c = ids.reduce((a, id) => [a[0] + network[id][0] / ids.length, a[1] + network[id][1] / ids.length], [0, 0]);
+  const spread = Math.sqrt(ids.reduce((a, id) => a + (network[id][0] - c[0]) ** 2 + (network[id][1] - c[1]) ** 2, 0) / ids.length);
+  const moved = ids.reduce((a, id) => a + Math.hypot(adaptive[id][0] - network[id][0], adaptive[id][1] - network[id][1]), 0) / ids.length;
+  expect(moved / spread, "services leave their Network places").toBeGreaterThan(0.25);
+});
+
+test("the 30-day highlight ghosts links removed in the window in coral", async ({ page, go }) => {
+  // the fixtures never remove a link between two files that both live on, so the window's start is given one: a
+  // link from the second file to the first that the date shown doesn't have
+  await page.route(/\/api\/v1\/w\/[^/]+\/graph\?/, async (r) => {
+    const u = new URL(r.request().url());
+    if (u.searchParams.get("lod") || (u.searchParams.get("at") ?? "now") === "now") return r.continue();
+    const res = await r.fetch();
+    const body = await res.json();
+    const l = body.data.links;
+    l.id.push("e2e-gone"); l.from.push(1); l.to.push(0); l.kind.push("imports"); l.level.push("exact"); l.score.push(1);
+    l.corrected.push(false); l.weight.push(1); l.added_seq.push(0); l.removed_seq.push(-1);
+    await r.fulfill({ response: res, json: body });
+  });
+  await go("/#lod=file");
+  await expect(node(page, "file").first()).toBeVisible();
+  await expect(svg(page).locator("path.link.is-gone")).not.toHaveCount(0);
+  await expect(svg(page).locator("path.link.is-gone title").first()).toContainText("removed in the last 30 days");
+  await page.locator(".map-legend summary").click();
+  await expect(page.locator(".map-legend")).toContainText("Removed in the last 30 days");
+  await page.getByRole("button", { name: "Last 30 days" }).click();
+  await expect(svg(page).locator("path.link.is-gone")).toHaveCount(0);
 });

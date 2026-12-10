@@ -8,7 +8,7 @@ const Line = ({ cls, w = 28 }: { cls: string; w?: number }) => (
 );
 
 /** Board 00: link encoding and the domain colours. Confidence is line style; time is colour. */
-export default function Legend({ compare, weak, weakCount, onWeak, dm }: { compare: boolean; weak: boolean; weakCount: number; onWeak: (v: boolean) => void; dm: DomainMap }) {
+export default function Legend({ compare, recent = false, weak, weakCount, onWeak, dm }: { compare: boolean; recent?: boolean; weak: boolean; weakCount: number; onWeak: (v: boolean) => void; dm: DomainMap }) {
   return (
     <details className="map-legend">
       <summary>Legend</summary>
@@ -23,6 +23,9 @@ export default function Legend({ compare, weak, weakCount, onWeak, dm }: { compa
           <span><Line cls="cmp-added" />Added</span>
           <span><Line cls="cmp-removed" />Removed</span>
           <span><Line cls="cmp-changed" />Changed</span>
+        </>) : recent ? (<>
+          <span><Line cls="lg-added" />Added in the last 30 days</span>
+          <span><Line cls="is-gone" />Removed in the last 30 days</span>
         </>) : null}
       </div>
       {dm.domains.length > 0 && (

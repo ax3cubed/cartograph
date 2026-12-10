@@ -33,13 +33,13 @@ import CorrectionList from "./CorrectionList";
 import Details from "./Details";
 import LinkInspector, { CorrectLink } from "./LinkInspector";
 import { adaptiveAlt, ontologyAlt } from "./glModes";
-import { recentLinks, seqClock } from "./recent";
+import { goneLinks, recentLinks, seqClock, windowStart } from "./recent";
 import { compare, hasLayout, layout as levelLayout, owners, rollUp, type Compared, type DiffState, type Level } from "./levels";
 import { degrees, shown } from "./table";
 import type { GLLevel } from "./WebGLMap";
 import { assign, tintCss, type ServiceInfo } from "./domains";
 import { buildModel, bundle, descendants, fanIn, HIDDEN_BELOW, linkCounts, shortName, viewAt, type Depth, type MEdge, type Model } from "./graphModel";
-import { networkLayout, ontologyLayout } from "./graphLayout";
+import { fromPlane, networkLayout, ontologyLayout } from "./graphLayout";
 import ModeMap, { MODES, sharedCam, type LayoutMode, type MapControls } from "./ModeMap";
 import NodeMenu, { type MenuItem, type MenuReq, type MenuTarget } from "./NodeMenu";
 import Rail, { DOMAIN_PREFIX } from "./Rail";
@@ -249,7 +249,8 @@ function LiveMap() {
   const lvWs = gl && served ? ws : undefined;
   const svcA = useGraph(lvWs, at, "service"), modA = useGraph(lvWs, at, "module");
   const svcB = useGraph(cmp ? lvWs : undefined, bAt ?? "", "service"), modB = useGraph(cmp ? lvWs : undefined, bAt ?? "", "module");
-  const svcNow = useGraph(lvWs, "", "service"), modNow = useGraph(lvWs, "", "module");
+  // the levels now carry the index's discs, which both maps' Network is drawn from (I2)
+  const svcNow = useGraph(served ? ws : undefined, "", "service"), modNow = useGraph(served ? ws : undefined, "", "module");
   const cA = useMemo<Compared | null>(() => (cmp && s && sB ? (bEarlier ? compare(sB, s) : compare(s, sB)) : null), [cmp, s, sB, bEarlier]);
   /** The file-level slice the map, the table and the rail read: the date's, or both dates' union in compare. */
   const fileSlice = cA?.slice ?? s;
@@ -266,7 +267,21 @@ function LiveMap() {
       : (structure?.services ?? []).map((x) => ({ id: x.id, name: x.name, paths: [x.path] }));
     return assign(list, (id) => fanNow.get(id) ?? 0);
   }, [svcList.data, structure, fanNow]);
-  const layouts = useMemo(() => (nowModel ? { network: networkLayout(nowModel, dm), ontology: ontologyLayout(nowModel) } : null), [nowModel, dm]);
+  // ---------- the index's plane (I2): stored positions, the same for every date shown ----------
+  const nowServed = useMemo(() => (served && !svcNow.error && !modNow.error ? { service: svcNow.data, module: modNow.data } : undefined),
+    [served, svcNow.data, svcNow.error, modNow.data, modNow.error]);
+  const plane = useMemo(() => {
+    if (!nowSlice || !structure) return null;
+    if (nowServed && (!nowServed.service || !nowServed.module)) return null; // the index's discs are on their way
+    return levelLayout(nowSlice, structure, undefined, nowServed);
+  }, [nowSlice, structure, nowServed]);
+  // Network is the plane when the index stored one; an index with no layout rows yet (or a failed level read) is
+  // laid out here. Either way it is the workspace now, so scrubbing never moves a node.
+  const layouts = useMemo(() => {
+    if (!nowModel) return null;
+    if (nowServed && !plane) return null; // the index's discs are on their way
+    return { network: plane && hasLayout(nowServed?.service) ? fromPlane(nowModel, plane, dm) : networkLayout(nowModel, dm), ontology: ontologyLayout(nowModel) };
+  }, [nowModel, dm, nowServed, plane]);
   const hueOf = useCallback((svc: string) => tintCss(dm.tintOf(svc)), [dm]);
 
   // ---------- the rail's figures: links touching each node now, and 90 days before the date shown ----------
@@ -284,13 +299,7 @@ function LiveMap() {
   }, [structure, thenG.data, thenAt, weak]);
 
   // ---------- the WebGL map's levels (FE-08) ----------
-  const nowServed = useMemo(() => (served && !svcNow.error && !modNow.error ? { service: svcNow.data, module: modNow.data } : undefined),
-    [served, svcNow.data, svcNow.error, modNow.data, modNow.error]);
-  const glL = useMemo(() => {
-    if (!gl || !nowSlice || !structure) return null;
-    if (nowServed && (!nowServed.service || !nowServed.module)) return null; // the index's discs are on their way
-    return levelLayout(nowSlice, structure, undefined, nowServed);
-  }, [gl, nowSlice, structure, nowServed]);
+  const glL = gl ? plane : null;
   const holderSvc = useMemo(() => new Map([...(structure?.services ?? []).map((x) => [x.id, x.id] as const), ...(structure?.modules ?? []).map((m) => [m.id, m.service] as const)]), [structure]);
   const glLevels = useMemo(() => {
     if (!gl || !structure || !s) return null;
@@ -326,16 +335,39 @@ function LiveMap() {
   // FE-12: the WebGL map draws what the table lists, under the same filter
   const clock = useMemo(() => seqClock((commitList ?? []).map((c) => ({ seq: c.seq, ms: Date.parse(c.date) }))), [commitList]);
   const tNow = Math.min(t, today);
+  // the highlight's removed half: what was live at the window's start and is gone at the date (not in compare)
+  const goneAt = recentOn && !cmp ? windowStart(commits, tNow) : undefined;
+  const goneWs = goneAt ? ws : undefined;
+  const goneG = useGraph(goneWs, goneAt ?? "");
+  const goneSvc = useGraph(gl && served ? goneWs : undefined, goneAt ?? "", "service"), goneMod = useGraph(gl && served ? goneWs : undefined, goneAt ?? "", "module");
+  // both ends must answer the same window: while either loads, no ghost is drawn rather than a wrong one
+  const goneReady = !!goneAt && !g.loading && !goneG.loading && !!goneG.data;
+  const glGone = useMemo(() => {
+    if (!gl || !goneReady || !glLevels || !structure || !goneG.data || glLevels.file.diff) return null;
+    const then = goneG.data;
+    // the levels as glLevels reads them: the index's when it serves them, else rolled up here
+    const level = (lv: "service" | "module") => {
+      const r = lv === "service" ? goneSvc : goneMod;
+      if (!served || r.error) return rollUp(then, structure, lv);
+      return r.loading ? undefined : r.data;
+    };
+    const out = {} as Record<Level, GraphSlice | undefined>;
+    for (const lv of ["service", "module", "file"] as Level[]) {
+      const t0 = lv === "file" ? then : level(lv);
+      out[lv] = t0 ? goneLinks(t0, glLevels[lv].slice) : undefined;
+    }
+    return out;
+  }, [gl, goneReady, glLevels, structure, goneG.data, served, goneSvc, goneMod]);
   const glDrawn = useMemo(() => {
     const f = filter.trim().toLowerCase();
     if (!glLevels) return glLevels;
     const out = {} as Record<Level, GLLevel>;
     for (const lv of ["service", "module", "file"] as Level[]) {
       const x = glLevels[lv];
-      out[lv] = { ...x, hide: f ? x.slice.nodes.name.map((nm) => !nm.toLowerCase().includes(f)) : undefined, recent: recentOn && !x.diff ? recentLinks(x.slice, clock, tNow) : undefined };
+      out[lv] = { ...x, hide: f ? x.slice.nodes.name.map((nm) => !nm.toLowerCase().includes(f)) : undefined, recent: recentOn && !x.diff ? recentLinks(x.slice, clock, tNow) : undefined, gone: recentOn && !x.diff ? glGone?.[lv] : undefined };
     }
     return out;
-  }, [glLevels, filter, recentOn, clock, tNow]);
+  }, [glLevels, filter, recentOn, clock, tNow, glGone]);
   // Adaptive and Ontology on the WebGL map: laid out from the workspace now, so they hold still while the date moves
   useEffect(() => { if (lm === "adaptive") setAdaptSeen(true); }, [lm]);
   const glRolled = useMemo(() => (gl && adaptSeen && nowSlice && structure ? { svc: rollUp(nowSlice, structure, "service"), mod: rollUp(nowSlice, structure, "module") } : null), [gl, adaptSeen, nowSlice, structure]);
@@ -344,6 +376,7 @@ function LiveMap() {
   const glAlt = lm === "adaptive" ? glAdaptive : lm === "ontology" ? glOntology : null;
   /** The 30-day highlight on the SVG map: file links added in the 30 days up to the date shown (not in compare). */
   const recentFile = useMemo(() => (recentOn && fileSlice && !cA ? recentLinks(fileSlice, clock, tNow) : undefined), [recentOn, fileSlice, cA, clock, tNow]);
+  const goneFile = useMemo(() => (!gl && goneReady && fileSlice && !cA && goneG.data ? goneLinks(goneG.data, fileSlice) : undefined), [gl, goneReady, fileSlice, cA, goneG.data]);
   const levelSlice: GraphSlice | undefined = gl ? glLevels?.[glLevel].slice : fileSlice;
   const levelDiff = gl ? glLevels?.[glLevel].diff : cA ? { node: cA.node, link: cA.link } : undefined;
   const levelVis = useMemo(() => (gl && levelSlice ? shown(levelSlice, filter) : vis), [gl, levelSlice, filter, vis]);
@@ -590,7 +623,7 @@ function LiveMap() {
   const pane = (only: "a" | "b" | null, label: string) => (model && fileSlice && layouts && (
     <ModeMap key={only ?? "one"} model={model} slice={fileSlice} layouts={layouts} dm={dm} mode={lm} detail={detail} onDepth={setAutoDepth}
       scope={scope} kind={kind} weak={weak} minUsed={minUsed} diff={cA ? { node: cA.node, link: cA.link } : undefined} only={only}
-      highlight={highlight} group={group === "domain"} recent={recentFile} focusId={focusId} selId={sel?.id ?? null} edgeSel={edge?.key ?? null} pinned={pins}
+      highlight={highlight} group={group === "domain"} recent={recentFile} gone={goneFile} focusId={focusId} selId={sel?.id ?? null} edgeSel={edge?.key ?? null} pinned={pins}
       onSelect={(id) => (model.byId.get(id)?.kind === "workspace" ? clearSel() : selectId(id, { fly: false }))} onOpen={openFocus} onEdge={inspect} onMenu={openMenu}
       onCounts={only === "b" ? undefined : setCnt} camera={side && cA ? shared : undefined} ctl={only === "b" ? undefined : ctl} fly={fly} label={label} />
   ));
@@ -758,7 +791,7 @@ function LiveMap() {
                   <button type="button" className="btn primary" onClick={resetFilters}>Apply fixes</button>
                 </div>
               )}
-              {!gl && show === "map" && model && !g.error && <Legend compare={!!cmp} weak={weak} weakCount={weakCount} onWeak={setWeak} dm={dm} />}
+              {!gl && show === "map" && model && !g.error && <Legend compare={!!cmp} recent={recentOn} weak={weak} weakCount={weakCount} onWeak={setWeak} dm={dm} />}
               {gl && glHover && glLevels && <GLCard h={glHover} levels={glLevels} />}
               {lost && show === "map" && <p className="lm-lost" role="status">The graphics context was lost, so the map shows as a table until it comes back.</p>}
             </div>

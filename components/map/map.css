@@ -11,6 +11,8 @@
 .link.cmp-added { stroke: var(--up); stroke-opacity: 0.95; }
 /* the 30-day highlight: a link that appeared in the last 30 days up to the date shown */
 .link.is-recent { stroke: var(--up); stroke-opacity: 0.9; }
+/* ...and its other half: a link live at the window's start and gone at the date, a coral ghost */
+.link.is-gone { stroke: var(--down); stroke-opacity: 0.6; stroke-dasharray: 2 5; stroke-linecap: round; }
 .link.cmp-removed { stroke: var(--down); stroke-opacity: 0.6; stroke-dasharray: 2 5; }
 .link.cmp-changed { stroke: var(--warn); stroke-opacity: 0.95; }
 .node.is-added .dot, .node.is-added .ring { stroke: var(--up); stroke-width: 3; }
@@ -36,6 +38,7 @@
 .map-ln.guessed { stroke-dasharray: 1 7; stroke-linecap: round; stroke-width: 2; stroke-opacity: 0.55; }
 .map-ln.cross { stroke-width: 2.5; }
 .map-ln.lg-added, .map-ln.cmp-added { stroke: var(--up); stroke-width: 2; }
+.map-ln.is-gone { stroke: var(--down); stroke-width: 2; stroke-dasharray: 2 5; stroke-linecap: round; stroke-opacity: 0.8; }
 .map-ln.lg-removed, .map-ln.cmp-removed { stroke: var(--down); stroke-dasharray: 6 4; }
 .map-ln.cmp-changed { stroke: var(--warn); stroke-width: 2; }
 .map-doms { border-top: 1px solid var(--line); padding-top: 8px; display: grid !important; grid-template-columns: 1fr 1fr; gap: 6px 10px !important; }
