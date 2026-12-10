@@ -1,24 +1,31 @@
-name: Release (dry run)
+name: Release
 
 # SRV-27 cargo-dist, HD-13 signed and attested artefacts, SRV-28 npm platform packages.
+# The product name is "cartograph" (ruling N1, E4).
 #
-# DRY RUN. This workflow builds, attests, smoke-tests and uploads workflow artifacts, and publishes
-# nothing: no crates.io, no npm, no Homebrew tap, no GitHub Release. The product name is undecided
-# (E4, PRODUCT.md), so "cartograph" and the "@cartograph" npm scope are placeholders.
+# Three ways in:
+#   - A pull request that touches the release config runs `dist plan` only.
+#   - Run by hand (Actions > Release > Run workflow, or `gh workflow run release.yml`): the DRY RUN.
+#     Builds, smoke-tests, packs and install-tests everything; publishes nothing.
+#   - Push a tag `vX.Y.Z` (or `vX.Y.Z-rc.N`) that matches the version in Cargo.toml and
+#     package.json: the same jobs, always signed, then the publish jobs. Every publish job runs in
+#     the protected `release` environment, so nothing leaves until a reviewer approves it, and the
+#     plan job refuses to start if that environment has no required reviewer.
 #
-# Run it by hand: Actions > Release (dry run) > Run workflow, or `gh workflow run release.yml`.
-# A pull request that touches the dist config or this file runs `dist plan` only.
-#
-# To turn publishing on, a later PR must: add `push: tags: ["v*"]` below; create the protected
-# `release` environment (required reviewers, tags only); delete `if: false` from `publish-npm` and
-# write the remaining publish jobs (crates.io, Homebrew tap, GitHub Release) the same way, with
-# `environment: release`. Nothing else in this file changes.
+# Publish jobs (tags only, `environment: release`), in order:
+#   github-release    archives, checksums, installers, cosign bundles  (GITHUB_TOKEN, contents: write)
+#   publish-npm       @cartograph/cartograph and six platform packages (secret NPM_TOKEN, provenance)
+#   publish-crates    cartograph-cli and the crates it depends on      (secret CARGO_REGISTRY_TOKEN)
+#   publish-homebrew  cartograph.rb to ax3cubed/homebrew-tap           (secret HOMEBREW_TAP_TOKEN)
+# The secrets are environment secrets of `release`, so no other job can read them.
 on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
   workflow_dispatch:
     inputs:
       sign:
         # Attestations and keyless cosign write public Sigstore/Rekor entries. Off for plain dry
-        # runs, so nothing public is recorded before the product name is settled.
+        # runs; a tag always signs.
         description: Attest and cosign-sign the archives (writes public transparency-log entries)
         type: boolean
         default: false
@@ -30,13 +37,14 @@ on:
       - scripts/npm-packages.mjs
       - npm/**
 
-# Read-only token everywhere; the one job that signs adds its own rights.
+# Read-only token everywhere; the jobs that sign or publish add their own rights.
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Never cancel a tag run half way through publishing.
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -52,6 +60,15 @@ jobs:
     if: github.repository == 'ax3cubed/cartograph'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      # Read the `release` environment's protection rules.
+      actions: read
+    outputs:
+      publishing: ${{ steps.meta.outputs.publishing }}
+      tag: ${{ steps.meta.outputs.tag }}
+      tag-flag: ${{ steps.meta.outputs.tag-flag }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,16 +79,49 @@ jobs:
           echo "7fee44ff3ff71ed0064b32d4ec62fee6b58bd37c5887b12a86aedddc5af0c7b5  dist.tar.xz" | sha256sum -c -
           tar -xJf dist.tar.xz --strip-components=1 -C "$RUNNER_TEMP" --wildcards '*/dist'
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - run: dist plan
+      - name: Tag, version and publishing
+        id: meta
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = tag ] && [ "$GITHUB_EVENT_NAME" = push ]; then
+            version=$(node -p "require('./package.json').version")
+            if [ "$REF_NAME" != "v$version" ]; then
+              echo "::error::tag $REF_NAME does not match package.json version $version"
+              exit 1
+            fi
+            case "$version" in *-*) pre=true ;; *) pre=false ;; esac
+            { echo "publishing=true"; echo "tag=$REF_NAME"; echo "tag-flag=--tag=$REF_NAME"; echo "prerelease=$pre"; } >> "$GITHUB_OUTPUT"
+          else
+            { echo "publishing=false"; echo "tag="; echo "tag-flag="; echo "prerelease=false"; } >> "$GITHUB_OUTPUT"
+          fi
+      # dist plan --tag also fails when the tag does not match the Cargo.toml version.
+      - run: dist plan ${{ steps.meta.outputs.tag-flag }}
       - name: The config opts in cartograph-cli only
         run: |
-          dist plan --output-format=json | jq -e '[.releases[].app_name] == ["cartograph-cli"]'
+          dist plan ${{ steps.meta.outputs.tag-flag }} --output-format=json | jq -e '[.releases[].app_name] == ["cartograph-cli"]'
+      # A job that names an environment GitHub doesn't know creates it, unprotected. So a tag run
+      # stops here unless `release` exists and has a required reviewer.
+      - name: The release environment is protected
+        if: steps.meta.outputs.publishing == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rules=$(gh api "repos/$GITHUB_REPOSITORY/environments/release" --jq '[.protection_rules[].type]') || {
+            echo "::error::create the protected 'release' environment first (see the top of release.yml)"
+            exit 1
+          }
+          echo "$rules" | jq -e 'index("required_reviewers") != null' >/dev/null || {
+            echo "::error::the 'release' environment has no required reviewer"
+            exit 1
+          }
 
   build:
     name: Build ${{ matrix.target }}
     needs: plan
-    # Dry run: by hand only.
-    if: github.event_name == 'workflow_dispatch'
+    # By hand (dry run) or from a tag; a pull request stops at the plan.
+    if: github.event_name == 'workflow_dispatch' || needs.plan.outputs.publishing == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -143,7 +193,7 @@ jobs:
       - name: Cargo.lock is up to date
         run: cargo fetch --locked
       - name: Build, archive and checksum
-        run: dist build --artifacts=local --target "${{ matrix.target }}"
+        run: dist build ${{ needs.plan.outputs.tag-flag }} --artifacts=local --target "${{ matrix.target }}"
       - name: The build left Cargo.lock alone
         run: git diff --exit-code -- Cargo.lock
       - name: Smoke test
@@ -161,12 +211,57 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The installers (shell, PowerShell, the Homebrew formula), the source archive and sha256.sum.
+  # They embed the archives' checksums, so they are built from the archives the build jobs made.
+  installers:
+    name: Installers
+    needs: [plan, build]
+    if: github.event_name == 'workflow_dispatch' || needs.plan.outputs.publishing == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install dist, checking its digest
+        run: |
+          curl -fsSL -o dist.tar.xz "https://github.com/axodotdev/cargo-dist/releases/download/v${DIST_VERSION}/cargo-dist-x86_64-unknown-linux-gnu.tar.xz"
+          echo "7fee44ff3ff71ed0064b32d4ec62fee6b58bd37c5887b12a86aedddc5af0c7b5  dist.tar.xz" | sha256sum -c -
+          tar -xJf dist.tar.xz --strip-components=1 -C "$RUNNER_TEMP" --wildcards '*/dist'
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          path: target/distrib
+          merge-multiple: true
+      - name: Build the global artifacts
+        run: |
+          dist build ${{ needs.plan.outputs.tag-flag }} --artifacts=global --output-format=json > "$RUNNER_TEMP/global.json"
+          mkdir global
+          jq -r '.upload_files[]' "$RUNNER_TEMP/global.json" | while read -r f; do cp "$f" global/; done
+          # The release title and notes (from CHANGELOG.md) for the github-release job.
+          jq '{announcement_title, announcement_github_body, announcement_is_prerelease}' "$RUNNER_TEMP/global.json" > release-notes.json
+          ls -l global
+      # The name matches the attest job's dist-* pattern, so the installers are signed too.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-global
+          path: global/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: release-notes.json
+          if-no-files-found: error
+          retention-days: 7
+
   # The only job with id-token and attestations: it signs what the build jobs made, runs no project
   # code, and installs nothing but cosign.
   attest:
     name: Attest and sign
-    needs: build
-    if: github.event_name == 'workflow_dispatch'
+    needs: [plan, build, installers]
+    if: github.event_name == 'workflow_dispatch' || needs.plan.outputs.publishing == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -181,21 +276,25 @@ jobs:
           merge-multiple: true
       - name: Checksums match
         working-directory: dist
-        run: sha256sum -c ./*.sha256
+        run: sha256sum -c ./*.tar.gz.sha256 && sha256sum -c --ignore-missing sha256.sum
       # Build provenance for every archive (HD-13). Verify with:
       #   gh attestation verify <archive> --repo ax3cubed/cartograph
-      - if: inputs.sign
+      - if: inputs.sign || needs.plan.outputs.publishing == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/*.tar.gz
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.sh
+            dist/*.ps1
+            dist/*.rb
       # Keyless cosign: the signing identity is this workflow, so there is no key to store.
-      - if: inputs.sign
+      - if: inputs.sign || needs.plan.outputs.publishing == 'true'
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-      - name: Sign the archives with cosign
-        if: inputs.sign
+      - name: Sign the archives and installers with cosign
+        if: inputs.sign || needs.plan.outputs.publishing == 'true'
         working-directory: dist
         run: |
-          for f in *.tar.gz; do
+          for f in *.tar.gz *.sh *.ps1 *.rb; do
             cosign sign-blob --yes --bundle "$f.sigstore.json" "$f"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -208,8 +307,8 @@ jobs:
   # SRV-28: the npm packages, built from the same archives. Packs tarballs; publishes nothing.
   npm-packages:
     name: npm packages
-    needs: attest
-    if: github.event_name == 'workflow_dispatch'
+    needs: [plan, attest]
+    if: github.event_name == 'workflow_dispatch' || needs.plan.outputs.publishing == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -235,8 +334,8 @@ jobs:
   # overrides points every platform package at its tarball, so the registry is never asked.
   npm-install:
     name: npm install on ${{ matrix.os }}
-    needs: npm-packages
-    if: github.event_name == 'workflow_dispatch'
+    needs: [plan, npm-packages]
+    if: github.event_name == 'workflow_dispatch' || needs.plan.outputs.publishing == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
@@ -258,14 +357,52 @@ jobs:
         shell: bash
         run: node scripts/npm-install-test.mjs tarballs
 
-  # DISABLED: publishing is not switched on (see the top of this file). When it is, this job runs
-  # only from a tag, behind the protected `release` environment; npm gets provenance from the
-  # id-token and needs no stored token if the packages are set up for trusted publishing.
+  # ---- Publishing: tags only, each job behind the protected `release` environment. ----------------
+  # Nothing above this line writes anywhere outside the run. Each job below waits for a reviewer to
+  # approve the `release` deployment, and reads its secret from that environment only.
+
+  # The GitHub Release goes first: the Homebrew formula and the installers download from it.
+  github-release:
+    name: GitHub Release
+    needs: [plan, attest, npm-install]
+    if: needs.plan.outputs.publishing == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-archives
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: notes
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+        run: |
+          jq -r '.announcement_github_body' notes/release-notes.json > "$RUNNER_TEMP/notes.md"
+          title=$(jq -r '.announcement_title' notes/release-notes.json)
+          flags=()
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          # --verify-tag: never let gh create a tag; the tag that started this run must exist.
+          gh release create "$TAG" --verify-tag --target "$GITHUB_SHA" --title "$title" \
+            --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}" dist/*
+
+  # SRV-28. npm provenance comes from the id-token; NPM_TOKEN authenticates the publish. A re-run
+  # skips any package whose version is already on the registry.
   publish-npm:
     name: Publish npm packages
-    needs: [npm-install]
-    if: false
+    needs: [plan, github-release]
+    if: needs.plan.outputs.publishing == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: release
     permissions:
       contents: read
@@ -279,9 +416,120 @@ jobs:
         with:
           name: npm-tarballs
           path: tarballs
-      # Platform packages first, the main package last.
-      - run: |
+      # Platform packages first, the main package last, so `npm i -g @cartograph/cartograph` never
+      # resolves to a version whose platform packages are missing.
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+        run: |
+          dist_tag=latest
+          if [ "$PRERELEASE" = true ]; then dist_tag=next; fi
+          publish() {
+            spec=$(tar -xzOf "$1" package/package.json | jq -r '.name + "@" + .version')
+            if npm view "$spec" version >/dev/null 2>&1; then
+              echo "$spec is already published"
+              return
+            fi
+            npm publish --provenance --access public --ignore-scripts --tag "$dist_tag" "$1"
+          }
           for t in tarballs/*.tgz; do
-            case "$t" in *cartograph-cartograph-[0-9]*) ;; *) npm publish --provenance --access public --ignore-scripts "$t" ;; esac
+            case "$t" in *cartograph-cartograph-[0-9]*) ;; *) publish "$t" ;; esac
           done
-          npm publish --provenance --access public --ignore-scripts tarballs/cartograph-cartograph-[0-9]*.tgz
+          publish tarballs/cartograph-cartograph-[0-9]*.tgz
+
+  # SRV-27: `cargo install cartograph-cli` with the app embedded and no Node. The packages are
+  # published leaves first; the order below is the dependency order, and cargo refuses a crate
+  # whose dependencies are not on crates.io yet, so a wrong order fails rather than half-works.
+  publish-crates:
+    name: Publish crates
+    needs: [plan, github-release]
+    if: needs.plan.outputs.publishing == 'true'
+    runs-on: ubuntu-latest
+    # crates.io allows a burst of new crates, then about one every 10 minutes; the first release
+    # publishes 11 new names, so the loop waits out 429s.
+    timeout-minutes: 150
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # ui-dist/ is git-ignored and named in cartograph-server's `include`, so it ships in that
+      # crate only (see its build.rs).
+      - name: Put the app export in the server crate
+        run: cp -R out crates/cartograph-server/ui-dist
+      - name: Publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          version=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "cartograph-cli") | .version')
+          for c in cartograph-core cartograph-api cartograph-discovery cartograph-git cartograph-parse \
+                   cartograph-store cartograph-facts cartograph-index cartograph-query cartograph-server \
+                   cartograph-cli; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -A "ax3cubed/cartograph release" \
+              "https://crates.io/api/v1/crates/$c/$version")
+            if [ "$code" = 200 ]; then
+              echo "$c $version is already published"
+              continue
+            fi
+            for attempt in 1 2 3 4 5 6 7 8; do
+              if cargo publish --locked -p "$c" 2> "$RUNNER_TEMP/err"; then break; fi
+              cat "$RUNNER_TEMP/err" >&2
+              if grep -q "429\|too many" "$RUNNER_TEMP/err" && [ "$attempt" -lt 8 ]; then
+                echo "rate limited; waiting 11 minutes"
+                sleep 660
+              else
+                exit 1
+              fi
+            done
+          done
+
+  # SRV-27: the formula dist wrote, committed to the tap. Skipped for pre-releases.
+  publish-homebrew:
+    name: Publish Homebrew formula
+    needs: [plan, github-release]
+    if: needs.plan.outputs.publishing == 'true' && needs.plan.outputs.prerelease != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ax3cubed/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+          # Needed to push; the token reaches only the tap, never this repository.
+          persist-credentials: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist-global
+          path: global
+      - name: Commit and push the formula
+        working-directory: tap
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          mkdir -p Formula
+          cp ../global/cartograph.rb Formula/cartograph.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/cartograph.rb
+          if git diff --cached --quiet; then
+            echo "the formula is unchanged"
+            exit 0
+          fi
+          git commit -m "cartograph ${TAG#v}"
+          git push
