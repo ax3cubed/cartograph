@@ -30,6 +30,10 @@ pub fn serve(dir: &Path, verbose: u8) -> Result<(), Report> {
 
 /// `cartograph mcp --http`: Streamable HTTP on 127.0.0.1 (SRV-20). The URL goes to stdout; the
 /// token never does (`cartograph mcp token` prints it on request). Logs go to `logs/`.
+///
+/// The two lines go out in one write whose failure is ignored. Whoever started the server may
+/// read the URL and close its end of stdout: `println!` would then panic on the broken pipe and
+/// take the server down with requests already queued on its socket, which the kernel resets.
 pub fn serve_http(dir: &Path, port: Option<u16>, verbose: u8) -> Result<(), Report> {
     let data = data_dir()?;
     let _guard = logging::init(&data.join("logs"), verbose).ok();
@@ -45,8 +49,15 @@ pub fn serve_http(dir: &Path, port: Option<u16>, verbose: u8) -> Result<(), Repo
         &data,
         port,
         |url| {
-            println!("MCP on {url}");
-            println!("send `Authorization: Bearer <token>`; `cartograph mcp token` prints it");
+            use std::io::Write;
+            let mut out = std::io::stdout().lock();
+            let _ = out.write_all(
+                format!(
+                    "MCP on {url}\nsend `Authorization: Bearer <token>`; `cartograph mcp token` prints it\n"
+                )
+                .as_bytes(),
+            );
+            let _ = out.flush();
         },
     )
     .map_err(stop)

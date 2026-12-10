@@ -121,10 +121,12 @@ fn a_request_without_the_token_or_with_a_wrong_one_is_401() {
     }
 }
 
-/// The flake in `cartograph-cli`'s `mcp_token_is_stable_rotates_and_http_serves_only_with_it`: its
-/// client wrote the head and the body in separate writes, the server answered 401 on the head and
-/// closed, and the body landing on the closed socket drew a reset that could reach the client
-/// before it read the 401. Here the body is held back until the server has shown it waits for it.
+/// A client that writes the head and the body separately: a 401 answered on the head alone would
+/// close the connection, and the body landing on the closed socket would draw a reset that can
+/// reach the client before it reads the 401. Here the body is held back until the server has shown
+/// it waits for it. (This was first blamed for the `ConnectionReset` flake in `cartograph-cli`'s
+/// MCP test; that one was the server dying on a closed stdout, see
+/// `mcp_http_serves_when_nobody_reads_its_stdout`.)
 #[test]
 fn a_refusal_waits_for_a_body_sent_after_the_head_so_the_client_reads_its_401() {
     use std::io::{ErrorKind, Read, Write};

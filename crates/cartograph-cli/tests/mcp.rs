@@ -158,6 +158,8 @@ fn mcp_token_is_stable_rotates_and_http_serves_only_with_it() {
         .spawn()
         .unwrap();
     let mut first = String::new();
+    // The reader is dropped after one line, closing stdout while the server may still print its
+    // second: kept so, as the case `mcp_http_serves_when_nobody_reads_its_stdout` pins down.
     BufReader::new(child.stdout.take().unwrap())
         .read_line(&mut first)
         .unwrap();
@@ -188,4 +190,56 @@ fn mcp_token_is_stable_rotates_and_http_serves_only_with_it() {
     assert!(info.contains(&port.to_string()) && !info.contains(&new));
     child.kill().unwrap();
     child.wait().unwrap();
+}
+
+/// The cause of the `ConnectionReset` flake above: the test drops its stdout reader after the first
+/// line, and the server's second `println!` then panicked on the broken pipe, killing the process
+/// with the test's request queued on its socket, which the kernel reset. Here nobody reads stdout
+/// at all, so the race is gone: the server must still serve.
+#[test]
+fn mcp_http_serves_when_nobody_reads_its_stdout() {
+    use std::io::Read;
+    let d = tempfile::tempdir().unwrap();
+    let home = d.path().join("home");
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let mut child = cartograph(&home, d.path())
+        .args(["mcp", "--http"])
+        .stdout(writer)
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // mcp.json is written once the listener is bound, before the URL is printed.
+    let info = home.join("mcp.json");
+    let start = std::time::Instant::now();
+    let port = loop {
+        if let Some(port) = std::fs::read(&info)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .and_then(|v| v["port"].as_u64())
+        {
+            break port;
+        }
+        assert!(start.elapsed().as_secs() < 30, "no mcp.json");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    let body = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port as u16)).unwrap();
+    write!(
+        s,
+        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut out = String::new();
+    let read = s.read_to_string(&mut out);
+    let alive = child.try_wait().unwrap().is_none();
+    let _ = child.kill();
+    let done = child.wait_with_output().unwrap();
+    assert!(
+        alive && read.is_ok(),
+        "{read:?}; the server: {}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+    assert!(out.starts_with("HTTP/1.1 401"), "{out}");
 }
