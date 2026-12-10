@@ -226,6 +226,38 @@ fn another_local_port_cannot_read_a_response() {
     }
 }
 
+/// A refusal reads a body sent after the head before it answers and closes. Answering on the head
+/// alone would close with the body still to come, and the kernel would answer the late body with a
+/// reset that can reach the client before it reads the 401.
+#[test]
+fn a_refusal_waits_for_a_body_sent_after_the_head_so_the_client_reads_it() {
+    use std::io::{ErrorKind, Read, Write};
+    let r = start();
+    let p = r.info.port;
+    let body = r#"{"path":"/nowhere"}"#;
+    let mut s = TcpStream::connect(("127.0.0.1", p)).unwrap();
+    write!(
+        s,
+        "POST /api/v1/workspaces HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\nOrigin: http://127.0.0.1:{p}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+        body.len()
+    )
+    .unwrap();
+    s.flush().unwrap();
+    // No answer while the body is outstanding: an answer now would be followed by a close.
+    s.set_read_timeout(Some(Duration::from_millis(300)))
+        .unwrap();
+    let early = s.read(&mut [0u8; 1]);
+    assert!(
+        matches!(&early, Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)),
+        "the server answered before the body arrived: {early:?}"
+    );
+    s.write_all(body.as_bytes()).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).unwrap();
+    assert!(out.starts_with("HTTP/1.1 401"), "{out}");
+}
+
 #[test]
 fn every_api_route_needs_the_token() {
     let r = start();

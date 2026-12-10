@@ -34,6 +34,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- `cartograph mcp --http` keeps serving when whoever started it stops reading its stdout. It used to panic on the broken pipe while printing its second start-up line, and requests already waiting on its port were reset.
+- The app server's guard (Host, Origin, token and the rest) reads a request's body, up to 64 KB and 1 s, before it refuses, as the MCP server does. A client that sends the body after the headers now reads its 401 or 403 instead of a connection reset.
 - Map labels no longer cover each other. Service and module names (and the "+N" counts) are placed in order of importance, below, above, right or left of their dot, on a layer over every dot; a name with no free spot is left out, and the zoom line counts the names drawn.
 - Adaptive no longer looks like Network on a dense workspace. On both maps, nodes are pulled together by their links and towards the middle, not held at their Network place. On the SVG map the camera steps back when the result outgrows the view.
 - The 30-day highlight now shows the removed half: links live at the start of the window and gone at the date are drawn as coral dashed ghosts, on both maps, and the legend lists both colours. A link added and removed inside the window is not shown.

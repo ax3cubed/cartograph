@@ -27,6 +27,7 @@ use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 
 use super::{INSTRUCTIONS, Tools, registry, status_resource, stdio};
+use crate::guard::drain;
 use crate::routes::error;
 
 /// How many sessions the server keeps.
@@ -36,9 +37,6 @@ const CONCURRENCY: usize = 64;
 /// A tool may wait up to 50 s (`sync`), so the limit sits above that.
 const TIMEOUT: Duration = Duration::from_secs(60);
 const BODY_LIMIT: usize = 1 << 20;
-/// What a refusal still reads of the body before it answers (see [`drain`]).
-const DRAIN_LIMIT: usize = 64 << 10;
-const DRAIN_TIME: Duration = Duration::from_secs(1);
 const TOKEN_FILE: &str = "mcp.token";
 const INFO_FILE: &str = "mcp.json";
 const LATEST: &str = "2025-06-18";
@@ -208,17 +206,6 @@ async fn handle(State(st): State<Arc<Shared>>, req: Request) -> Response {
     );
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     res
-}
-
-/// Reads what is left of a request's body, up to 64 KB and 1 s, before a refusal is sent.
-///
-/// A client may send its body after its headers in a second write. A refusal that answers on the
-/// headers alone would close the connection before the body arrives; the kernel then answers the
-/// late body with a reset, and the client can lose the 401 it was sent and see "connection reset"
-/// instead. Reading the body first lets the close be a clean one. Over the limits, the connection
-/// closes as before.
-async fn drain(body: Body) {
-    let _ = tokio::time::timeout(DRAIN_TIME, to_bytes(body, DRAIN_LIMIT)).await;
 }
 
 async fn checked(st: &Shared, req: Request) -> Response {
