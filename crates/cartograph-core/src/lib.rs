@@ -13,5 +13,5 @@ pub mod secrets;
 pub use error::{ExitCode, Explain, Report};
 pub use ids::{LinkId, NodeId, Oid, RepoId, Seq};
 
-/// The product name lives here and nowhere else, until ruling N1 settles it.
+/// The product name lives here and nowhere else (ruling N1, decided: "cartograph").
 pub const PRODUCT: &str = "cartograph";

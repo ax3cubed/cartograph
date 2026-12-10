@@ -5,7 +5,7 @@
 const { spawnSync } = require("node:child_process");
 const { chmodSync } = require("node:fs");
 
-// The scope is a placeholder until the product name is decided (scripts/npm-packages.mjs).
+// The npm scope (ruling N1); scripts/npm-packages.mjs repeats it.
 const SCOPE = "@cartograph";
 
 function suffix() {

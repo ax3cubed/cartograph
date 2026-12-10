@@ -253,7 +253,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
     <div class="row"><span class="id">E4</span><div>
       <h3>The command is <code>cartograph</code>; the packages need other names</h3>
       <p>On crates.io, <code>cartograph</code> belongs to a 2020 datacube project, and on npm to a 2022 router. Homebrew has nothing by that name. So: publish the crate as <code>cartograph-cli</code>, or ask the 2020 owner for the name. Releases are built with cargo-dist: shell and PowerShell installers, a Homebrew tap, an MSI, and winget later. On npm, publish a scoped package with one prebuilt package per platform, the way Biome does, so installs work offline and behind proxies.</p>
-      <p class="meta"><b>Precedent:</b> <a href="https://github.com/axodotdev/cargo-dist/blob/main/book/src/installers/index.md">cargo-dist installers</a>, Biome's npm packaging. <b>Note:</b> "Cartograph" is still a placeholder in PRODUCT.md. Decide the final name before the first crate or npm release.</p>
+      <p class="meta"><b>Precedent:</b> <a href="https://github.com/axodotdev/cargo-dist/blob/main/book/src/installers/index.md">cargo-dist installers</a>, Biome's npm packaging. <b>Decided 10 Dec 2026:</b> the name is <code>cartograph</code>. The crate is <code>cartograph-cli</code>, the npm packages are <code>@cartograph/cartograph</code> and one <code>@cartograph/cartograph-&lt;platform&gt;</code> per target, and the formula is <code>cartograph</code>.</p>
     </div></div>
     <div class="row"><span class="id">E5</span><div>
       <h3>Cancel keeps the last complete index</h3>
