@@ -184,7 +184,7 @@ Stage 1 unblocks most of the rest, so help there has the widest effect. Bug repo
 
 ### Cutting a release
 
-A `vX.Y.Z` tag runs `.github/workflows/release.yml`. It builds and smoke-tests six targets, builds the installers, signs everything (attestations and keyless cosign), packs and install-tests the npm packages, and then waits: each publish job runs in the protected `release` environment and starts only when a reviewer approves it. The jobs publish, in order, the GitHub Release, the npm packages (`@cartograph/cartograph` and one `@cartograph/cartograph-<platform>` each), the crates (`cartograph-cli` and the crates it depends on) and the Homebrew formula (`cartograph`, in `ax3cubed/homebrew-tap`).
+A `vX.Y.Z` tag runs `.github/workflows/release.yml`. It builds and smoke-tests six targets, builds the installers, signs everything (attestations and keyless cosign), packs and install-tests the npm packages, and then waits: each publish job runs in the protected `release` environment and starts only when a reviewer approves it. The jobs publish, in order, the GitHub Release, the npm packages (npm: `@cartograph/cartograph` and one `@cartograph/cartograph-<platform>` each, pending: the `@cartograph` scope must be claimed by the owner), the crates (`cartograph-cli` and the crates it depends on) and the Homebrew formula (`cartograph`, in `ax3cubed/homebrew-tap`).
 
 1. Bump the version in `Cargo.toml` (`[workspace.package]` and the `=X.Y.Z` requirements of the internal crates in `[workspace.dependencies]`) and in `package.json`, then run `cargo check` so `Cargo.lock` follows.
 2. Move the Unreleased entries under `## [X.Y.Z] - <date>`. The GitHub Release notes come from that section.
@@ -198,7 +198,7 @@ One-time setup in the GitHub repository settings (nothing in the repository can 
 
 - **Environment `release`** (Settings > Environments): required reviewers (at least one maintainer; tick "Prevent self-review" if there are two), and deployment branches and tags limited to the tag pattern `v*`. The plan job refuses to run a tag if the environment is missing or has no reviewer.
 - **Environment secrets** on `release`, not repository secrets:
-  - `NPM_TOKEN`: an npm granular access token with read and write on the `@cartograph` scope. The scope must exist first: create the `cartograph` organisation on npmjs.com.
+  - `NPM_TOKEN`: an npm granular access token with read and write on the `@cartograph` scope. Pending: the `@cartograph` scope must be claimed by the owner (create the `cartograph` organisation on npmjs.com) before the first tag; until then publish-npm fails.
   - `CARGO_REGISTRY_TOKEN`: a crates.io API token with the `publish-new` and `publish-update` scopes. The first release publishes 11 new crates; crates.io rate-limits new names, so that job can take over an hour.
   - `HOMEBREW_TAP_TOKEN`: a fine-grained token with contents read and write on `ax3cubed/homebrew-tap` only. Create that repository first, empty, public.
 - **Tag ruleset** (Settings > Rules): restrict creating, updating and deleting `v*` tags to maintainers.
