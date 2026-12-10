@@ -7,7 +7,6 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-homepage = "https://github.com/ax3cubed/cartograph"
 readme = "../../README.md"
 keywords = ["code-map", "dependency-graph", "mcp", "cli", "git"]
 categories = ["command-line-utilities", "development-tools"]
