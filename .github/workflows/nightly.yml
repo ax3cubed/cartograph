@@ -184,8 +184,9 @@ jobs:
 
   # SRV-31: the soak. One `cartograph serve` on the remotion index for 30 minutes under 8 readers
   # over every GET read route, 4 SSE streams and a commit-then-sync every 20 s; fails on a 5xx, a
-  # dropped stream, a failed sync, resident memory over 1 GB, or memory that keeps growing (the
-  # last fifth's peak more than 10% over the second fifth's). Pull requests never run it; run it
+  # dropped stream, a failed sync, anonymous memory (RssAnon; the index's mmap is file-backed and
+  # counted apart) over the test's ceiling, or memory that keeps growing (the last fifth's peak
+  # more than 10% over the second fifth's). Pull requests never run it; run it
   # on demand from the Actions tab, or locally with CARTOGRAPH_SOAK_MINUTES=2 (see the test).
   soak:
     name: Soak, 30 min on remotion (SRV-31)

@@ -10,8 +10,12 @@
 //! - `CARTOGRAPH_SOAK_REPO`: a git repository to serve. Its working tree gets one new commit per
 //!   sync, so point it at a throwaway clone. Default: a clone of the northwind fixture.
 //! - `CARTOGRAPH_SOAK_MINUTES`: how long, default 30.
-//! - `CARTOGRAPH_SOAK_MAX_RSS_MB`: the ceiling on the server's memory, default CEILING_PLACEHOLDER.
-//!   On Linux it is the anonymous memory (`RssAnon`, the heap); elsewhere all of RSS.
+//! - `CARTOGRAPH_SOAK_MAX_RSS_MB`: the ceiling on the server's memory, default 1024. On Linux it
+//!   is the anonymous memory (`RssAnon`, the heap); elsewhere all of RSS, mmap included, so set
+//!   it higher there for a large index.
+//!   Measured on remotion (4-core runner, 30 minutes, 90 syncs): the heap sits near 0.5 GB and a
+//!   sync lifts it to at most 0.76 GB, so 1 GB is that peak with a third to spare. The glibc
+//!   allocator's arena retention (SRV-31's first nightly, 1.6 to 1.9 GB) fails it.
 //! - `CARTOGRAPH_SOAK_SYNC_SECONDS`: seconds between syncs, default 20.
 //! - `CARTOGRAPH_SOAK_OUT`: a folder for `soak.md` and `soak.csv` (seconds, RSS, and on Linux
 //!   its anonymous and file-backed parts, in MB).
