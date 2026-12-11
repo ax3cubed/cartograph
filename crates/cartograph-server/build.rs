@@ -2,8 +2,12 @@
 //! wherever `CARTOGRAPH_UI_DIR` points); each file is brotli-compressed into `OUT_DIR` and listed in
 //! `assets.rs`, which `src/ui.rs` includes. The binary then serves the app without reading the disk.
 //!
-//! Without `out/` (the CI Rust job doesn't build the web app, nor does `cargo install` without
-//! Node) a one-page placeholder is embedded instead, which says how to get the app.
+//! The crates.io package carries a copy of the export in `ui-dist/` (SRV-27: the release job copies
+//! `out/` there before `cargo publish`), so `cargo install cartograph-cli` needs no Node; `ui-dist/`
+//! wins over `out/` when both exist.
+//!
+//! Without either (the CI Rust job doesn't build the web app) a one-page placeholder is embedded
+//! instead, which says how to get the app.
 
 use std::fmt::Write as _;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -20,7 +24,14 @@ fn main() {
     let manifest = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let ui = std::env::var_os("CARTOGRAPH_UI_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|| manifest.join("../../out"));
+        .unwrap_or_else(|| {
+            let packaged = manifest.join("ui-dist");
+            if packaged.join("index.html").is_file() {
+                packaged
+            } else {
+                manifest.join("../../out")
+            }
+        });
     println!("cargo:rerun-if-changed={}", ui.display());
 
     let mut files = Vec::new();

@@ -1,17 +1,18 @@
-# SRV-27 / HD-13: cargo-dist config. DRY RUN: no tag triggers it and nothing publishes; see
-# .github/workflows/release.yml. "cartograph" is a placeholder for the product name (E4, PRODUCT.md).
+# SRV-27 / HD-13: cargo-dist config. A `vX.Y.Z` tag runs .github/workflows/release.yml, which
+# publishes behind the protected `release` environment; a manual run is a dry run. The product name
+# is "cartograph" (ruling N1, E4, PRODUCT.md).
 [workspace]
 members = ["cargo:."]
 
 [dist]
 cargo-dist-version = "0.34.0"
 ci = "github"
-# release.yml is written by hand (workflow_dispatch dry run, per-job permissions), not generated.
+# release.yml is written by hand (dry run, protected publish jobs, per-job permissions), not generated.
 allow-dirty = ["ci"]
 installers = ["shell", "powershell", "homebrew"]
-# The tap repo is a placeholder, and nothing pushes to it until publish jobs are enabled.
+# release.yml's publish-homebrew job pushes cartograph.rb here (the repo must exist first).
 tap = "ax3cubed/homebrew-tap"
-# Declares intent only: release.yml has no tap-push job until publishing is switched on.
+# Written by hand as release.yml's publish-homebrew job, not by `dist generate`.
 publish-jobs = ["homebrew"]
 targets = [
   "aarch64-apple-darwin",

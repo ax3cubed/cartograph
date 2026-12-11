@@ -17,8 +17,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// The scope and the name are placeholders until the product name is decided (E4, PRODUCT.md).
-// npm/launcher.js repeats the scope.
+// The product name is "cartograph" (ruling N1, E4). The unscoped npm name is taken, so the
+// packages are scoped. npm/launcher.js repeats the scope.
 export const SCOPE = "@cartograph";
 export const NAME = "cartograph";
 const BIN = "cartograph"; // the [[bin]] name of cartograph-cli

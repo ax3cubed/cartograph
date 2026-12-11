@@ -10,19 +10,19 @@ edition = "2024"
 rust-version = "1.100"
 license = "MIT"
 repository = "https://github.com/ax3cubed/cartograph"
-publish = false
+publish = true
 
 [workspace.dependencies]
-cartograph-core = { path = "crates/cartograph-core" }
-cartograph-api = { path = "crates/cartograph-api" }
-cartograph-discovery = { path = "crates/cartograph-discovery" }
-cartograph-git = { path = "crates/cartograph-git" }
-cartograph-parse = { path = "crates/cartograph-parse" }
-cartograph-facts = { path = "crates/cartograph-facts" }
-cartograph-store = { path = "crates/cartograph-store" }
-cartograph-index = { path = "crates/cartograph-index" }
-cartograph-query = { path = "crates/cartograph-query" }
-cartograph-server = { path = "crates/cartograph-server" }
+cartograph-core = { path = "crates/cartograph-core", version = "=0.2.0" }
+cartograph-api = { path = "crates/cartograph-api", version = "=0.2.0" }
+cartograph-discovery = { path = "crates/cartograph-discovery", version = "=0.2.0" }
+cartograph-git = { path = "crates/cartograph-git", version = "=0.2.0" }
+cartograph-parse = { path = "crates/cartograph-parse", version = "=0.2.0" }
+cartograph-facts = { path = "crates/cartograph-facts", version = "=0.2.0" }
+cartograph-store = { path = "crates/cartograph-store", version = "=0.2.0" }
+cartograph-index = { path = "crates/cartograph-index", version = "=0.2.0" }
+cartograph-query = { path = "crates/cartograph-query", version = "=0.2.0" }
+cartograph-server = { path = "crates/cartograph-server", version = "=0.2.0" }
 
 clap = { version = "4.6.9", features = ["derive"] }
 schemars = "1.2.3"

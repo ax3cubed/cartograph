@@ -35,5 +35,5 @@ Both equally:
 
 ## Open decisions
 
-- Product name: "Cartograph" is a placeholder.
+- ~~Product name~~ Decided 10 Dec 2026: "Cartograph", command `cartograph`. Packages: crate `cartograph-cli`, Homebrew formula `cartograph`; npm: `@cartograph/cartograph`, pending: the `@cartograph` scope must be claimed by the owner (unscoped `cartograph` on npm is taken). See docs/decisions.html (E4).
 - ~~How real indexing runs~~ Decided 21 Nov 2026: one Rust binary indexes into SQLite and serves the app (static export), the CLI, MCP and Ask through one query layer. See docs/decisions.html (A1).

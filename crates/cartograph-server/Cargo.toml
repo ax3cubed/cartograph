@@ -7,6 +7,9 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
+# SRV-27: ui-dist/ is git-ignored, so it is named here; the release job fills it from out/ before
+# `cargo publish`, so `cargo install` embeds the app without Node. Tests stay out of the package.
+include = ["/Cargo.toml", "/build.rs", "/src/**", "/ui-dist/**"]
 
 [dependencies]
 cartograph-api.workspace = true
