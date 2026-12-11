@@ -189,6 +189,9 @@ fn host_header(p: &Pinned) -> String {
 }
 
 fn tls_config() -> Result<Arc<ClientConfig>, ModelError> {
+    // rustls 0.23.48 deprecates the ring provider for lacking post-quantum key exchange. We keep
+    // ring on purpose: aws-lc-rs needs cmake and a C toolchain (see the workspace Cargo.toml).
+    #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let mut c = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
