@@ -113,7 +113,10 @@ jobs:
       matrix:
         os: ${{ fromJSON(needs.changes.outputs.os) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # ponytail: the job takes 26-30 min on ubuntu-latest since the reference-page check (about
+    # 10 min) and the bench workspace (about 4 min) joined it; split those into their own job if
+    # it keeps growing.
+    timeout-minutes: 45
     # Kill loops and property cases are a sample on pull requests (about 6 minutes saved); main and
     # the full matrix run the phase 2 gate's 100 kill points, and the nightly runs 10,000 cases.
     env:
