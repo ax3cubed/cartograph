@@ -63,7 +63,8 @@ fn spawn_rebuild(dir: &Path, repo: &Path) -> std::process::Child {
     Command::new(std::env::current_exe().unwrap())
         .args(["child_rebuild", "--exact", "--test-threads=1"])
         .env(ROLE, format!("{}\n{}", dir.display(), repo.display()))
-        .stdout(Stdio::null())
+        // libtest reports the child's panic on stdout.
+        .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap()
@@ -82,7 +83,12 @@ fn sigkill_at_random_points_never_damages_the_index() {
     let index = d.path().join("index.cartograph");
     // The reference run, uninterrupted; it also warms the fact cache, as a second sync would be.
     let c = spawn_rebuild(d.path(), &repo).wait_with_output().unwrap();
-    assert!(c.status.success(), "{}", String::from_utf8_lossy(&c.stderr));
+    assert!(
+        c.status.success(),
+        "the reference rebuild: {}\n{}",
+        String::from_utf8_lossy(&c.stdout),
+        String::from_utf8_lossy(&c.stderr)
+    );
     let reference = hash_of(&index).to_string();
     // A warm run, timed: when the .new file appears (walk and extract are done) and when the run
     // ends. Kill points are spread over that write, the part that can damage something.

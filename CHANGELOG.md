@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- A sync killed while SQLite copied its log into the index no longer leaves the index reported as damaged. The open check called a main file shorter than its header says "cut", but that is the normal state part way through a checkpoint, with the missing pages still in the `-wal`; a reader opening during a sync's checkpoint could hit it too. The check now reads the `-wal`'s committed frames as SQLite's recovery does and calls the file damaged only when they don't hold the missing pages.
 - `cartograph mcp --http` keeps serving when whoever started it stops reading its stdout. It used to panic on the broken pipe while printing its second start-up line, and requests already waiting on its port were reset.
 - The app server's guard (Host, Origin, token and the rest) reads a request's body, up to 64 KB and 1 s, before it refuses, as the MCP server does. A client that sends the body after the headers now reads its 401 or 403 instead of a connection reset.
 - Map labels no longer cover each other. Service and module names (and the "+N" counts) are placed in order of importance, below, above, right or left of their dot, on a layer over every dot; a name with no free spot is left out, and the zoom line counts the names drawn.
