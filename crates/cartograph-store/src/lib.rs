@@ -271,9 +271,15 @@ impl Index {
         let pages = u64::from(u32::from_be_bytes([
             header[28], header[29], header[30], header[31],
         ]));
+        // A checkpoint copies the -wal's pages in page order, page 1 (with the new page count)
+        // first, so a writer killed part way through one leaves a main file shorter than its
+        // header says, and a reader can see that while a checkpoint runs. SQLite reads the missing
+        // pages from the -wal: the file is cut only when the -wal's committed frames don't hold them.
+        let len = std::fs::metadata(path).map_or(0, |m| m.len());
         if header[24..28] == header[92..96]
             && pages > 0
-            && std::fs::metadata(path).is_ok_and(|m| m.len() < page_size * pages)
+            && len < page_size * pages
+            && !wal_covers(&sidecar(path, "-wal"), page_size, len)
         {
             return Err(damaged(format!(
                 "the file is shorter than its {pages} pages of {page_size} bytes"
@@ -408,6 +414,73 @@ fn file_key(path: &Path) -> Option<FileKey> {
         let _ = born;
         None
     }
+}
+
+/// Whether the committed frames of the -wal at `wal` hold every page of the database past the
+/// first `len` bytes of the main file, as SQLite's WAL recovery reads them: frames count while
+/// their salts and running checksum hold, up to the last commit frame, whose size field is the
+/// database's page count. A missing, empty or foreign -wal covers nothing.
+fn wal_covers(wal: &Path, page_size: u64, len: u64) -> bool {
+    let Some((db_pages, in_wal)) = wal_pages(wal, page_size) else {
+        return false;
+    };
+    (len / page_size + 1..=db_pages).all(|p| u32::try_from(p).is_ok_and(|p| in_wal.contains(&p)))
+}
+
+/// The page count and the pages of the last commit in the -wal at `wal`, read as SQLite's WAL
+/// recovery reads them (the file format's "WAL file format" section). `None` when it holds none.
+fn wal_pages(wal: &Path, page_size: u64) -> Option<(u64, HashSet<u32>)> {
+    let word = |b: &[u8], i: usize| u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
+    let mut f = std::io::BufReader::new(std::fs::File::open(wal).ok()?);
+    let mut hdr = [0u8; 32];
+    f.read_exact(&mut hdr).ok()?;
+    let magic = word(&hdr, 0);
+    if magic & !1 != 0x377f_0682 {
+        return None;
+    }
+    // The magic's low bit says in which byte order the checksum reads its words.
+    let big = magic & 1 == 1;
+    let sum = |s: &mut (u32, u32), b: &[u8]| {
+        for c in b.as_chunks::<8>().0 {
+            let (x0, x1) = if big {
+                (word(c, 0), word(c, 4))
+            } else {
+                (
+                    u32::from_le_bytes([c[0], c[1], c[2], c[3]]),
+                    u32::from_le_bytes([c[4], c[5], c[6], c[7]]),
+                )
+            };
+            s.0 = s.0.wrapping_add(x0).wrapping_add(s.1);
+            s.1 = s.1.wrapping_add(x1).wrapping_add(s.0);
+        }
+    };
+    let wal_page = match word(&hdr, 8) {
+        1 => 65_536,
+        v => u64::from(v),
+    };
+    let mut s = (0, 0);
+    sum(&mut s, &hdr[..24]);
+    if wal_page != page_size || s != (word(&hdr, 24), word(&hdr, 28)) {
+        return None;
+    }
+    let mut frame = vec![0u8; 24 + usize::try_from(page_size).ok()?];
+    let (mut seen, mut committed) = (Vec::new(), None);
+    while f.read_exact(&mut frame).is_ok() {
+        sum(&mut s, &frame[..8]);
+        sum(&mut s, &frame[24..]);
+        let pgno = word(&frame, 0);
+        if pgno == 0 || frame[8..16] != hdr[16..24] || s != (word(&frame, 16), word(&frame, 20)) {
+            break;
+        }
+        seen.push(pgno);
+        // A commit frame carries the database's size in pages after that commit.
+        if let size @ 1.. = word(&frame, 4) {
+            committed = Some((u64::from(size), seen.len()));
+        }
+    }
+    let (size, n) = committed?;
+    seen.truncate(n);
+    Some((size, seen.into_iter().collect()))
 }
 
 /// `index.cartograph` plus a suffix: `-wal`, `-shm`, `.new`.

@@ -104,7 +104,7 @@ fn scalar(c: &Connection, sql: &str) -> i64 {
 
 /// The index of `home`: opens (which runs `quick_check`), and returns its commit count.
 fn commits_of(home: &Path, what: &str) -> i64 {
-    let ix = Index::open_read(&the_index(home)).unwrap_or_else(|e| panic!("{what}: {e}"));
+    let ix = Index::open_read(&the_index(home)).unwrap_or_else(|e| panic!("{what}: {e:?}"));
     scalar(&ix.conn, "SELECT count(*) FROM commits")
 }
 
