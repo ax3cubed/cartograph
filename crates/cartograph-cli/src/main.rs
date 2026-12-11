@@ -38,6 +38,14 @@ use serde_json::json;
 
 use crate::output::Out;
 
+/// SRV-31: glibc's malloc gives threads their own arenas (up to 8 per core) and keeps freed
+/// memory in each. `serve` runs syncs and reads on tokio's blocking threads, so on remotion its
+/// heap climbed ~35 MB per sync for the first ~30 syncs (0.6 GB to 1.9 GB on 4 cores); with
+/// MALLOC_ARENA_MAX=2 it stayed flat, so it was retention, not a leak. Under mimalloc the heap
+/// holds at 0.4 to 0.76 GB over 90 syncs, reads run ~20% faster, and a cold index is faster too.
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 #[derive(Parser)]
 #[command(
     name = "cartograph",

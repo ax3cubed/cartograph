@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- `cartograph serve` no longer grows its heap with every sync on Linux. glibc's allocator kept each sync's freed memory in its per-thread arenas, so on remotion the heap climbed from 0.6 GB to 1.9 GB over the first ten minutes of syncs. The binary now uses mimalloc: the heap holds between 0.4 and 0.76 GB over 90 syncs, reads are about 20% faster, and a cold index of remotion takes 1:22 instead of 1:47 to 2:08 (peak resident memory 1.22 GB, up from 1.12 GB).
 - `cartograph mcp --http` keeps serving when whoever started it stops reading its stdout. It used to panic on the broken pipe while printing its second start-up line, and requests already waiting on its port were reset.
 - The app server's guard (Host, Origin, token and the rest) reads a request's body, up to 64 KB and 1 s, before it refuses, as the MCP server does. A client that sends the body after the headers now reads its 401 or 403 instead of a connection reset.
 - Map labels no longer cover each other. Service and module names (and the "+N" counts) are placed in order of importance, below, above, right or left of their dot, on a layer over every dot; a name with no free spot is left out, and the zoom line counts the names drawn.

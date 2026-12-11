@@ -10,14 +10,21 @@
 //! - `CARTOGRAPH_SOAK_REPO`: a git repository to serve. Its working tree gets one new commit per
 //!   sync, so point it at a throwaway clone. Default: a clone of the northwind fixture.
 //! - `CARTOGRAPH_SOAK_MINUTES`: how long, default 30.
-//! - `CARTOGRAPH_SOAK_MAX_RSS_MB`: the ceiling on the server's resident memory, default 1024
-//!   (proposed: HD-09 proposes 1 GB for remotion).
-//! - `CARTOGRAPH_SOAK_OUT`: a folder for `soak.md` and `soak.csv` (seconds, RSS in MB).
+//! - `CARTOGRAPH_SOAK_MAX_RSS_MB`: the ceiling on the server's memory, default CEILING_PLACEHOLDER.
+//!   On Linux it is the anonymous memory (`RssAnon`, the heap); elsewhere all of RSS.
+//! - `CARTOGRAPH_SOAK_SYNC_SECONDS`: seconds between syncs, default 20.
+//! - `CARTOGRAPH_SOAK_OUT`: a folder for `soak.md` and `soak.csv` (seconds, RSS, and on Linux
+//!   its anonymous and file-backed parts, in MB).
 //!
 //! It fails when the server exits, a read answers 5xx or not at all, a stream ends, a sync fails,
-//! resident memory passes the ceiling, or memory keeps growing: the peak of the last fifth of the
-//! run more than 10% (the HD-09 tolerance) over the peak of the second fifth. The first fifth is
-//! warm-up (caches filling) and is not compared.
+//! memory passes the ceiling, or memory keeps growing: the peak of the last fifth of the run more
+//! than 10% (the HD-09 tolerance) over the peak of the second fifth. The first fifth is warm-up
+//! (caches filling) and is not compared.
+//!
+//! Why not all of RSS on Linux: SQLite maps the index into each pooled reader (256 MB each), and
+//! RSS counts those clean, shared page-cache pages once per mapping. On remotion that is a flat
+//! ~1 GB with four readers from the first second, the OS's to reclaim; the file-backed part is
+//! still written to `soak.csv` and the total to `soak.md`.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -189,6 +196,22 @@ fn fill(path: &str, ids: &[String], n: usize) -> String {
     } else {
         p
     }
+}
+
+/// Resident memory split, in MB, from `/proc/<pid>/status` on Linux: anonymous (the heap) and
+/// file-backed (mapped files, such as SQLite's mmap of the index). Elsewhere `None`.
+fn rss_split_mb(pid: u32) -> Option<(f64, f64)> {
+    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+    let kb = |key: &str| -> Option<f64> {
+        let line = status.lines().find(|l| l.starts_with(key))?;
+        line[key.len()..]
+            .trim()
+            .trim_end_matches("kB")
+            .trim()
+            .parse()
+            .ok()
+    };
+    Some((kb("RssAnon:")? / 1024.0, kb("RssFile:")? / 1024.0))
 }
 
 fn rss_mb(pid: u32) -> Option<f64> {
@@ -393,7 +416,11 @@ fn soak_readers_streams_and_syncs_hold_memory_flat() {
                     std::thread::sleep(Duration::from_millis(200));
                     continue;
                 }
-                next = Instant::now() + SYNC_EVERY;
+                next = Instant::now()
+                    + Duration::from_secs(env_or(
+                        "CARTOGRAPH_SOAK_SYNC_SECONDS",
+                        SYNC_EVERY.as_secs(),
+                    ));
                 n += 1;
                 let file = repo.join(format!("soak/s{n}.ts"));
                 std::fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -464,6 +491,7 @@ fn soak_readers_streams_and_syncs_hold_memory_flat() {
     let started = Instant::now();
     let total = Duration::from_secs_f64(minutes * 60.0);
     let mut samples: Vec<(f64, f64)> = Vec::new();
+    let mut split: Vec<Option<(f64, f64)>> = Vec::new();
     let mut child = server;
     while started.elapsed() < total {
         if let Ok(Some(status)) = child.child.try_wait() {
@@ -471,7 +499,10 @@ fn soak_readers_streams_and_syncs_hold_memory_flat() {
             break;
         }
         match rss_mb(pid) {
-            Some(m) => samples.push((started.elapsed().as_secs_f64(), m)),
+            Some(m) => {
+                samples.push((started.elapsed().as_secs_f64(), m));
+                split.push(rss_split_mb(pid));
+            }
             None => fail(&failures, "no resident memory for the server".into()),
         }
         if !failures.lock().unwrap().is_empty() {
@@ -484,19 +515,32 @@ fn soak_readers_streams_and_syncs_hold_memory_flat() {
         let _ = t.join();
     }
 
-    let peak = samples.iter().map(|(_, m)| *m).fold(0.0, f64::max);
+    let peak_of = |s: &[(f64, f64)]| s.iter().map(|(_, m)| *m).fold(0.0, f64::max);
+    let peak = peak_of(&samples);
+    // What the ceiling and the growth check read: the anonymous memory where the OS splits it out
+    // (Linux), else all of it. SQLite maps the index into every pooled reader (mmap_size, 256 MB
+    // each), and RSS counts the same clean, shared page-cache pages once per mapping: 4 readers
+    // on a 4-core runner add a flat ~1 GB that is the OS's to reclaim, not the server's heap.
+    let (what, checked): (&str, Vec<(f64, f64)>) = if split.iter().all(Option::is_some) {
+        let anon = samples.iter().zip(&split);
+        let anon = anon.map(|((t, _), s)| (*t, s.map_or(0.0, |(a, _)| a)));
+        ("anonymous memory", anon.collect())
+    } else {
+        ("resident memory", samples.clone())
+    };
+    let held = peak_of(&checked);
     let mut bad = failures.lock().unwrap().clone();
-    if peak > ceiling {
+    if held > ceiling {
         bad.push(format!(
-            "resident memory peaked at {peak:.0} MB, over the {ceiling:.0} MB ceiling"
+            "{what} peaked at {held:.0} MB, over the {ceiling:.0} MB ceiling"
         ));
     }
-    let flat = growth(&samples);
+    let flat = growth(&checked);
     if let Some((early, late)) = flat
         && late > early * (1.0 + GROWTH_TOLERANCE)
     {
         bad.push(format!(
-            "memory kept growing: the last fifth peaked at {late:.0} MB, the second fifth at {early:.0} MB (over {:.0}%)",
+            "{what} kept growing: the last fifth peaked at {late:.0} MB, the second fifth at {early:.0} MB (over {:.0}%)",
             GROWTH_TOLERANCE * 100.0
         ));
     }
@@ -513,9 +557,9 @@ fn soak_readers_streams_and_syncs_hold_memory_flat() {
         bad.push("no read answered 2xx".into());
     }
     let summary = format!(
-        "| minutes | reads (2xx) | event lines | syncs | peak RSS (ceiling) | second fifth / last fifth | result |\n\
-         |---|---|---|---|---|---|---|\n\
-         | {:.1} | {r} ({ok}) | {e} | {s} | {peak:.0} MB ({ceiling:.0}) | {} | {} |\n",
+        "| minutes | reads (2xx) | event lines | syncs | peak RSS | peak checked (ceiling) | second fifth / last fifth | result |\n\
+         |---|---|---|---|---|---|---|---|\n\
+         | {:.1} | {r} ({ok}) | {e} | {s} | {peak:.0} MB | {what}: {held:.0} MB ({ceiling:.0}) | {} | {} |\n",
         started.elapsed().as_secs_f64() / 60.0,
         flat.map_or("n/a".into(), |(a, b)| format!("{a:.0} / {b:.0} MB")),
         if bad.is_empty() {
@@ -529,8 +573,11 @@ fn soak_readers_streams_and_syncs_hold_memory_flat() {
         let out = PathBuf::from(out);
         std::fs::create_dir_all(&out).unwrap();
         std::fs::write(out.join("soak.md"), &summary).unwrap();
-        let csv: String = std::iter::once("seconds,rss_mb\n".to_owned())
-            .chain(samples.iter().map(|(t, m)| format!("{t:.1},{m:.1}\n")))
+        let csv: String = std::iter::once("seconds,rss_mb,anon_mb,file_mb\n".to_owned())
+            .chain(samples.iter().zip(&split).map(|((t, m), s)| match s {
+                Some((a, f)) => format!("{t:.1},{m:.1},{a:.1},{f:.1}\n"),
+                None => format!("{t:.1},{m:.1},,\n"),
+            }))
             .collect();
         std::fs::write(out.join("soak.csv"), csv).unwrap();
     }
