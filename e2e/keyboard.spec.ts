@@ -5,6 +5,13 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
 const path = (page: Page) => new URL(page.url()).pathname;
+/** Presses `key` until the page lands on `to`: the static export paints before it hydrates, and a
+ *  key pressed before the shortcut handler is attached is dropped, as it is for a person. */
+const pressUntil = (page: Page, key: string, to: RegExp) =>
+  expect(async () => {
+    await page.keyboard.press(key);
+    expect(path(page)).toMatch(to);
+  }).toPass({ timeout: 10_000 });
 const help = (page: Page) => page.getByRole("dialog", { name: "Keyboard shortcuts" });
 const search = (page: Page) => page.getByRole("dialog", { name: "Search the workspace" });
 const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -35,8 +42,7 @@ test("Open commit impact (I) goes to /impact from the map and from another view"
   await page.keyboard.press("i");
   await expect.poll(() => path(page)).toMatch(/^\/impact/);
   await go("/entrypoints");
-  await page.keyboard.press("i");
-  await expect.poll(() => path(page)).toMatch(/^\/impact/);
+  await pressUntil(page, "i", /^\/impact/);
 });
 
 test("map keys: Ask /, modes 1 2 3, table V, zoom + and -, Now T", async ({ page, go }) => {
@@ -163,6 +169,5 @@ test("rebinding in Settings changes the key everywhere, at once, and the ? list 
   await expect.poll(() => path(page)).toMatch(/^\/impact/);
   // and from a view
   await go("/entrypoints");
-  await page.keyboard.press("x");
-  await expect.poll(() => path(page)).toMatch(/^\/impact/);
+  await pressUntil(page, "x", /^\/impact/);
 });

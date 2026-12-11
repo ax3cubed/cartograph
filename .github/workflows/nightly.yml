@@ -163,8 +163,11 @@ jobs:
           path: large-repos-mirrors
           key: mirror-${{ matrix.row }}-${{ steps.pin.outputs.hash }}
       - name: Index and check the budgets
-        run: target/perf/xtask large-repos --row "$ROW" --bin target/perf/cartograph \
-          --mirrors large-repos-mirrors --isolate
+        # A block scalar: in a plain one the line break folds to a space and `\ --mirrors` reaches
+        # the xtask as one argument with a leading space.
+        run: |
+          target/perf/xtask large-repos --row "$ROW" --bin target/perf/cartograph \
+            --mirrors large-repos-mirrors --isolate
         env:
           ROW: ${{ matrix.row }}
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
