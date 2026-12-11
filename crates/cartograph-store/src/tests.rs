@@ -152,6 +152,98 @@ fn rule_truncated_file_is_damaged() {
     assert_eq!(e.action(), "cartograph index --rebuild");
 }
 
+/// The main file and -wal of a writer killed part way through a checkpoint that grows the file:
+/// SQLite copies the -wal's pages in page order, page 1 (with the new page count) first, so the
+/// main file is shorter than its header says while the -wal still holds every missing page. Returns
+/// the index's folder, the main file's bytes cut at the kill, the -wal's bytes, and the rows.
+fn killed_mid_checkpoint() -> (tempfile::TempDir, Vec<u8>, Vec<u8>, i64) {
+    let d = tmp();
+    let p = d.path().join("i.cartograph");
+    let w = Index::create(&p).unwrap();
+    w.conn
+        .execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA wal_autocheckpoint = 0;")
+        .unwrap();
+    let before = std::fs::metadata(&p).unwrap().len();
+    w.conn
+        .execute_batch(
+            "BEGIN;
+             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 400)
+             INSERT INTO repo (name, path, shallow)
+               SELECT 'r' || i, printf('%.200c', 'x') || i, 0 FROM n;
+             COMMIT;",
+        )
+        .unwrap();
+    let wal = std::fs::read(sidecar(&p, "-wal")).unwrap();
+    w.conn
+        .query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |r| r.get::<_, i64>(0))
+        .unwrap();
+    let full = std::fs::read(&p).unwrap();
+    let page = u64::from(u16::from_be_bytes([full[16], full[17]]));
+    let pages = u64::from(u32::from_be_bytes([full[28], full[29], full[30], full[31]]));
+    assert!(
+        pages * page > before + 4 * page,
+        "the commit grows the file"
+    );
+    drop(w);
+    // Killed after the first pages past the old end were copied, before the rest.
+    let cut = (before / page + 2) * page;
+    let at_kill = full[..usize::try_from(cut).unwrap()].to_vec();
+    (d, at_kill, wal, 400)
+}
+
+#[test]
+fn a_kill_mid_checkpoint_leaves_an_index_that_opens_whole() {
+    let (d, main, wal, rows) = killed_mid_checkpoint();
+    let p = d.path().join("i.cartograph");
+    std::fs::write(&p, &main).unwrap();
+    std::fs::write(sidecar(&p, "-wal"), &wal).unwrap();
+    let _ = std::fs::remove_file(sidecar(&p, "-shm"));
+    // Opening runs quick_check; the -wal fills in the pages the main file lacks.
+    let r = Index::open_read(&p).unwrap_or_else(|e| panic!("{e:?}"));
+    let n: i64 = r
+        .conn
+        .query_row("SELECT count(*) FROM repo", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(n, rows);
+    drop(r);
+    // And the next writer opens it and finishes the checkpoint.
+    let w = Index::open_write(&p).unwrap();
+    crate::writer::checkpoint(&w.conn).unwrap();
+}
+
+#[test]
+fn a_short_main_file_is_damaged_when_the_wal_lacks_its_pages() {
+    let (d, main, wal, _) = killed_mid_checkpoint();
+    let p = d.path().join("i.cartograph");
+    // No -wal, a -wal cut to its header, a -wal whose last frame is cut (the commit frame), and a
+    // -wal with a flipped byte in a frame: none holds a whole commit, so the main file is cut.
+    let page = usize::from(u16::from_be_bytes([main[16], main[17]]));
+    let mut flipped = wal.clone();
+    flipped[32 + 24 + 10] ^= 0x40;
+    for (what, w) in [
+        ("no -wal", None),
+        ("a -wal cut to its header", Some(wal[..32].to_vec())),
+        (
+            "a -wal without its commit frame",
+            Some(wal[..wal.len() - page - 24].to_vec()),
+        ),
+        ("a -wal with a bad checksum", Some(flipped)),
+    ] {
+        std::fs::write(&p, &main).unwrap();
+        let _ = std::fs::remove_file(sidecar(&p, "-shm"));
+        match w {
+            Some(w) => std::fs::write(sidecar(&p, "-wal"), w).unwrap(),
+            None => {
+                let _ = std::fs::remove_file(sidecar(&p, "-wal"));
+            }
+        }
+        let e = Index::open_read(&p)
+            .err()
+            .unwrap_or_else(|| panic!("{what}: opened"));
+        assert!(matches!(e, StoreError::Damaged { .. }), "{what}: {e:?}");
+    }
+}
+
 proptest! {
     // The fuzz target, as a property: arbitrary bytes give an error, never a panic.
     // ponytail: proptest instead of cargo-fuzz, which needs nightly; a cargo-fuzz target comes with HD-06.
