@@ -524,7 +524,10 @@ impl Sandbox<'_> {
     }
 }
 
-/// Proves the namespace has no network: its only interface is loopback.
+/// Proves the namespace has no network: every route it has goes through loopback. Reads the
+/// route tables under `/proc/net`, which follow the reader's network namespace; `/sys/class/net`
+/// is the host's sysfs mount and still lists the host's interfaces after `unshare --net`, and a new
+/// namespace may hold the kernel's tunnel devices (`sit0`, `tunl0`), down and without routes.
 fn check_isolation() -> Result<(), String> {
     if !cfg!(target_os = "linux") {
         return Err("--isolate needs Linux (unshare)".into());
@@ -533,19 +536,37 @@ fn check_isolation() -> Result<(), String> {
         isolate: true,
         home: Path::new("/tmp"),
     };
-    let o = s
-        .command(Path::new("/bin/ls"), &["/sys/class/net"], None)
-        .output()
-        .map_err(|e| format!("isolation check: {e}"))?;
-    let nets = String::from_utf8_lossy(&o.stdout);
-    if !o.status.success() || nets.trim() != "lo" {
+    let read = |f: &str| {
+        let o = s
+            .command(Path::new("/bin/cat"), &[f], None)
+            .output()
+            .map_err(|e| format!("isolation check: {e}"))?;
+        if !o.status.success() {
+            return Err(format!(
+                "isolation check: {f}: {}",
+                String::from_utf8_lossy(&o.stderr).trim()
+            ));
+        }
+        Ok(String::from_utf8_lossy(&o.stdout).into_owned())
+    };
+    let devs = route_devices(&read("/proc/net/route")?, &read("/proc/net/ipv6_route")?);
+    if devs.iter().any(|d| d != "lo") {
         return Err(format!(
-            "isolation check: expected only `lo`, got {:?} ({})",
-            nets.trim(),
-            String::from_utf8_lossy(&o.stderr).trim()
+            "isolation check: routes through {devs:?}, expected only `lo`"
         ));
     }
     Ok(())
+}
+
+/// The device of each route: first column of `/proc/net/route` (after its header line), last
+/// column of `/proc/net/ipv6_route` (no header).
+fn route_devices(v4: &str, v6: &str) -> Vec<String> {
+    let v4 = v4
+        .lines()
+        .skip(1)
+        .filter_map(|l| l.split_whitespace().next());
+    let v6 = v6.lines().filter_map(|l| l.split_whitespace().last());
+    v4.chain(v6).map(str::to_owned).collect()
 }
 
 fn peak_rss_mb(time_output: &str) -> Option<f64> {
@@ -680,6 +701,18 @@ fn write_results(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn route_devices_reads_both_tables() {
+        let v4 = "Iface\tDestination\tGateway\neth0\t00000000\t010011AC\n";
+        let v6 = "00000000000000000000000000000000 00 0 00 0 ffffffff 00000001 00000000 00200200       lo\n";
+        assert_eq!(route_devices(v4, v6), ["eth0", "lo"]);
+        assert!(
+            route_devices("Iface\tDestination\n", v6)
+                .iter()
+                .all(|d| d == "lo")
+        );
+    }
 
     fn row() -> Row {
         Row {
