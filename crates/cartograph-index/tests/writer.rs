@@ -137,9 +137,12 @@ fn sigkill_at_random_points_never_damages_the_index() {
         std::thread::sleep(at);
         let _ = child.kill(); // SIGKILL on Unix
         let status = child.wait().unwrap();
-        // Either killed, or it finished first; never a failure of its own.
+        // Either killed, or it finished first; never a failure of its own (libtest exits 101).
+        // Windows' kill is TerminateProcess(h, 1): a killed child exits with code 1, not a signal.
         assert!(
-            status.success() || status.code().is_none(),
+            status.success()
+                || status.code().is_none()
+                || (cfg!(windows) && status.code() == Some(1)),
             "kill {i}: the child failed by itself"
         );
         finished += u32::from(status.success());
