@@ -515,7 +515,7 @@ pub fn install(index: &Path) -> Result<(), StoreError> {
 /// [`install`], running `between` after the old logs are gone and before the rename (tests).
 pub(crate) fn install_with(index: &Path, between: impl FnOnce()) -> Result<(), StoreError> {
     let tmp = new_path(index);
-    std::fs::File::open(&tmp)
+    open_for_sync(&tmp)
         .and_then(|f| {
             cartograph_core::fault::io("store::install_fsync")?;
             f.sync_all()
@@ -583,9 +583,15 @@ fn continue_generation(old: &Connection, tmp: &Path) -> Result<(), StoreError> {
         // Closing the only connection checkpoints its -wal into the file and removes it, as
         // install expects of the .new file.
     }
-    std::fs::File::open(tmp)
+    open_for_sync(tmp)
         .and_then(|f| f.sync_all())
         .map_err(io_err(tmp))
+}
+
+/// Opens `path` to fsync it. Windows' FlushFileBuffers refuses a read-only handle with
+/// ERROR_ACCESS_DENIED, so the handle is opened for writing (nothing is written through it).
+fn open_for_sync(path: &Path) -> io::Result<std::fs::File> {
+    std::fs::OpenOptions::new().write(true).open(path)
 }
 
 /// Builds a new index with `build` and renames it over `index`, under the writer lock. `build`
