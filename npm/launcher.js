@@ -6,7 +6,7 @@ const { spawnSync } = require("node:child_process");
 const { chmodSync } = require("node:fs");
 
 // The npm scope (ruling N1); scripts/npm-packages.mjs repeats it.
-const SCOPE = "@cartograph";
+const SCOPE = "@ax3cubed";
 
 function suffix() {
   const { platform, arch } = process;

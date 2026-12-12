@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 
 // The product name is "cartograph" (ruling N1, E4). The unscoped npm name is taken, so the
 // packages are scoped. npm/launcher.js repeats the scope.
-export const SCOPE = "@cartograph";
+export const SCOPE = "@ax3cubed";
 export const NAME = "cartograph";
 const BIN = "cartograph"; // the [[bin]] name of cartograph-cli
 
