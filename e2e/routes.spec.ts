@@ -1,8 +1,20 @@
 // HD-05 and FE-18: each route renders on the real binary, logs no error and passes an axe scan, in every browser, in
 // light, dark and More contrast (the Phase 7 exit gate). No rule is switched off.
 import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { ROUTES, WCAG } from "./routes";
+
+/** Waits until the DOM has not changed for 300 ms (at most 5 s). The ready element can appear while React is still
+ *  swapping server HTML for client trees; an axe scan that starts then can read a control between its old and new
+ *  children and call it nameless (seen in WebKit on CI: button-name on the sidebar tabs, link-name on workspace links). */
+const settled = (page: Page) => page.evaluate(() => new Promise<void>((done) => {
+  let t = setTimeout(finish, 300);
+  const o = new MutationObserver(() => { clearTimeout(t); t = setTimeout(finish, 300); });
+  const cap = setTimeout(finish, 5000);
+  function finish() { o.disconnect(); clearTimeout(t); clearTimeout(cap); done(); }
+  o.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+}));
 
 const APPEARANCES = [
   { name: "light", a: { theme: "light", contrast: "standard" } },
@@ -27,6 +39,7 @@ for (const ap of APPEARANCES) {
         await expect(r.ready(page)).toBeVisible();
         await expect(page.locator("html")).toHaveAttribute("data-theme", ap.a.theme);
         await expect(page.locator("html")).toHaveAttribute("data-contrast", ap.a.contrast);
+        await settled(page);
         return new AxeBuilder({ page }).withTags(WCAG).analyze();
       };
       // A crashed scan is run again on a fresh page, up to twice: the scans are four times as many now.
