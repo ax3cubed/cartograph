@@ -86,6 +86,28 @@ fn cache(dir: &Path) -> FactCache {
     FactCache::open(&dir.join("facts.db")).unwrap()
 }
 
+/// HD-07: the ndjson_fact nightly ran out of memory (4 and 10 December). Not one input: a reader
+/// thread per input, and AddressSanitizer keeps a record of every thread. The fuzz entry now reads
+/// on the caller's thread and stops where the adapter's reader would.
+#[test]
+fn the_fuzz_reader_stops_at_the_first_bad_line_on_its_own_thread() {
+    let fact = r#"{"type":"fact","id":1,"blob":"b","path":"p","kind":"route","span":[1,0,1,3],"attrs":{"method":"GET","path":"/x"},"evidence":{"type":"literal","text":"GET /x"}}"#;
+    let main = std::thread::current().id();
+    let mut seen = Vec::new();
+    read_lines(format!("{fact}\nnot json\n{fact}\n").as_bytes(), |l| {
+        assert_eq!(std::thread::current().id(), main);
+        seen.push(l.clone());
+        l.is_ok_and(|l| l.starts_with(b"{"))
+    });
+    assert_eq!(seen.len(), 2, "stops at the line the sink turned down");
+    assert_eq!(
+        fuzz_ndjson(format!("{fact}\n{fact}\nnot json\n{fact}\n").as_bytes()),
+        2
+    );
+    assert_eq!(fuzz_ndjson(b""), 0);
+    assert_eq!(fuzz_ndjson(include_bytes!("ndjson_oom_1.bin")), 0);
+}
+
 #[test]
 fn a_sample_adapter_makes_facts_and_runs_once_per_blob() {
     let t = tempfile::tempdir().unwrap();
@@ -302,10 +324,11 @@ proptest::proptest! {
 
     #[test]
     fn the_line_reader_bounds_every_line(data in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..200_000)) {
-        let (tx, rx) = sync_channel(1_000_000);
-        read_lines(&data[..], tx);
-        for l in rx.into_iter().flatten() {
-            proptest::prop_assert!(l.len() <= MAX_LINE);
-        }
+        let mut longest = 0;
+        read_lines(&data[..], |l| {
+            longest = longest.max(l.map_or(0, |l| l.len()));
+            true
+        });
+        proptest::prop_assert!(longest <= MAX_LINE);
     }
 }

@@ -373,9 +373,10 @@ const STOPPED: &str = "stopped earlier in this run";
 
 type Line = Result<Vec<u8>, String>;
 
-/// Reads lines of at most [`MAX_LINE`] bytes; the bound channel is the back-pressure that keeps a
-/// flood out of memory.
-fn read_lines(out: impl Read, tx: SyncSender<Line>) {
+/// Reads lines of at most [`MAX_LINE`] bytes into `sink`, up to the first error or the first line
+/// `sink` turns down. An adapter's reader thread sinks into a bound channel, the back-pressure that
+/// keeps a flood out of memory.
+fn read_lines(out: impl Read, mut sink: impl FnMut(Line) -> bool) {
     let mut r = BufReader::new(out);
     loop {
         let mut buf = Vec::new();
@@ -393,7 +394,7 @@ fn read_lines(out: impl Read, tx: SyncSender<Line>) {
             Err(e) => Err(e.to_string()),
         };
         let stop = msg.is_err();
-        if tx.send(msg).is_err() || stop {
+        if !sink(msg) || stop {
             return;
         }
     }
@@ -428,7 +429,7 @@ impl Proc {
             }
         });
         let (tx, from) = sync_channel(64);
-        std::thread::spawn(move || read_lines(out, tx));
+        std::thread::spawn(move || read_lines(out, |l| tx.send(l).is_ok()));
         Ok(Self {
             child,
             to,
@@ -534,18 +535,19 @@ fn parse_line(line: &[u8], id: u64, blob: &str, path: &str, lines: u64) -> Resul
 /// `Proc::extract` stops. The number of facts it accepted. Not a stable API.
 #[doc(hidden)]
 pub fn fuzz_ndjson(data: &[u8]) -> usize {
-    let (tx, rx) = sync_channel(64);
-    let owned = data.to_vec();
-    let reader = std::thread::spawn(move || read_lines(std::io::Cursor::new(owned), tx));
+    // On the caller's thread: AddressSanitizer keeps a record of every thread a process starts, so
+    // a reader thread per input grew a long fuzzing run by ~200 bytes an input until it ran out.
     let mut facts = 0;
-    for line in rx {
-        let Ok(line) = line else { break };
+    read_lines(data, |line| {
+        let Ok(line) = line else { return false };
         match parse_line(&line, 1, "b", "p", 100) {
-            Ok(Parsed::Fact(_)) => facts += 1,
-            Ok(Parsed::Done) | Err(_) => break,
+            Ok(Parsed::Fact(_)) => {
+                facts += 1;
+                true
+            }
+            Ok(Parsed::Done) | Err(_) => false,
         }
-    }
-    let _ = reader.join();
+    });
     facts
 }
 

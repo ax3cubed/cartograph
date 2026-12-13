@@ -47,7 +47,51 @@ struct Raw {
 #[derive(Deserialize, Default)]
 struct Settings {
     #[serde(rename = "files.exclude", default)]
-    files_exclude: serde_json::Map<String, serde_json::Value>,
+    files_exclude: std::collections::BTreeMap<String, Excluded>,
+}
+
+/// A `files.exclude` value: `true` excludes. Anything else (VS Code's `{"when": ...}` form,
+/// hostile nesting) is skipped as it is read, so no tree of the file's values is ever built.
+struct Excluded(bool);
+
+impl<'de> Deserialize<'de> for Excluded {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = Excluded;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("any JSON value")
+            }
+            fn visit_bool<E>(self, b: bool) -> Result<Excluded, E> {
+                Ok(Excluded(b))
+            }
+            fn visit_i64<E>(self, _: i64) -> Result<Excluded, E> {
+                Ok(Excluded(false))
+            }
+            fn visit_u64<E>(self, _: u64) -> Result<Excluded, E> {
+                Ok(Excluded(false))
+            }
+            fn visit_f64<E>(self, _: f64) -> Result<Excluded, E> {
+                Ok(Excluded(false))
+            }
+            fn visit_str<E>(self, _: &str) -> Result<Excluded, E> {
+                Ok(Excluded(false))
+            }
+            fn visit_unit<E>(self) -> Result<Excluded, E> {
+                Ok(Excluded(false))
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut a: A) -> Result<Excluded, A::Error> {
+                while a.next_element::<IgnoredAny>()?.is_some() {}
+                Ok(Excluded(false))
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<Excluded, A::Error> {
+                while a.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
+                Ok(Excluded(false))
+            }
+        }
+        d.deserialize_any(V)
+    }
 }
 
 /// Parses the text of a `.code-workspace` file.
@@ -59,14 +103,13 @@ pub fn parse_workspace_str(text: &str) -> Result<WorkspaceFile, String> {
     // Comments and trailing commas become spaces, so serde_json's line and column stay true.
     json_strip_comments::strip(&mut s).map_err(|e| e.to_string())?;
     let raw: Raw = serde_json::from_str(&s).map_err(|e| e.to_string())?;
-    let mut files_exclude: Vec<String> = raw
+    // A BTreeMap: sorted, and a repeated key keeps its last value, as VS Code reads it.
+    let files_exclude: Vec<String> = raw
         .settings
         .files_exclude
         .into_iter()
-        .filter(|(_, v)| v == &serde_json::Value::Bool(true))
-        .map(|(k, _)| k)
+        .filter_map(|(k, v)| v.0.then_some(k))
         .collect();
-    files_exclude.sort();
     Ok(WorkspaceFile {
         folders: raw.folders,
         remote_authority: raw.remote_authority.filter(|r| !r.is_empty()),
@@ -192,6 +235,20 @@ mod tests {
         assert_eq!(w.folders[1].name.as_deref(), Some("B"));
         assert_eq!(w.files_exclude, ["**/dist"]);
         assert_eq!(w.remote_authority, None);
+    }
+
+    /// HD-07: the jsonc_workspace nightly ran out of memory (10 December). Every `files.exclude`
+    /// value was built as a JSON tree only to be compared with `true`; now only `true` is kept.
+    #[test]
+    fn exclude_values_other_than_true_are_skipped_unbuilt() {
+        let deep = format!("{}0{}", "[{\"a\":".repeat(60), "}]".repeat(60));
+        let w = parse_workspace_str(&format!(
+            r#"{{ "settings": {{ "files.exclude": {{ "b": {deep}, "a": true, "c": {{"when": "x"}},
+               "d": "true", "e": 1, "f": null, "g": true, "g": false }} }} }}"#
+        ))
+        .unwrap();
+        assert_eq!(w.files_exclude, ["a"]);
+        let _ = parse_workspace_str(include_str!("workspace_oom_1.code-workspace"));
     }
 
     #[test]
