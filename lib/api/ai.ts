@@ -28,7 +28,7 @@ async function keyCall(method: "PUT" | "DELETE", id: string, body?: KeyWrite): P
   try {
     res = await fetch(`${AI}/providers/${encodeURIComponent(id)}/key`, {
       method, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer",
-      headers: { ...authHeaders(), "X-Cartograph": "1", ...(body ? { "Content-Type": "application/json" } : {}) },
+      headers: { ...authHeaders(), "X-Cartoline": "1", ...(body ? { "Content-Type": "application/json" } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch { setUp(false); throw OFFLINE; }

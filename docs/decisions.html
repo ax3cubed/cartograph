@@ -1,4 +1,4 @@
-<title>Cartograph Decision Record</title>
+<title>Cartoline Decision Record</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -73,7 +73,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
 <header>
   <div class="brand">
     <svg viewBox="0 0 32 32" aria-hidden="true"><path class="s" d="M6 24 L14 10 L26 16"/><circle class="f" cx="6" cy="24" r="3.4"/><circle class="f" cx="14" cy="10" r="3.4"/><circle class="a" cx="26" cy="16" r="3.4"/></svg>
-    Cartograph · decision record, 21 Nov 2026
+    Cartoline · decision record, 21 Nov 2026
   </div>
   <h1>Every open call, made</h1>
   <p>This page settles the open gaps, the questions on the CLI and MCP spec, the board decisions and the Claude Code idea. Each call is backed by research into how open-source projects solve the same problem. Every row names the decision, why it was made, a precedent you can read, and what was turned down. Rows marked <span class="chg" style="margin:0">changes spec</span> overturn something in <a href="https://claude.ai/artifact/UWcMb86bpiMAax2r9eqsbN">the CLI and MCP spec</a>, which has been updated to match.</p>
@@ -89,7 +89,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
   <div class="head"><h2 id="s-shape">The shape in one picture</h2><span>everything below hangs off this</span></div>
   <div class="shape">
     <div class="flow" aria-label="Architecture">
-      <span>.code-workspace</span><i>→</i><span class="core">cartograph (one Rust binary)</span><i>→</i><span>index · SQLite</span>
+      <span>.code-workspace</span><i>→</i><span class="core">cartoline (one Rust binary)</span><i>→</i><span>index · SQLite</span>
     </div>
     <div class="flow" aria-label="Readers">
       <span class="core">query layer</span><i>serves</i><span>app on 127.0.0.1</span><span>CLI</span><span>MCP over stdio</span><span>Ask agent</span>
@@ -103,7 +103,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
   <div class="list">
     <div class="row"><span class="id">A1</span><div>
       <h3>One Rust binary does everything, and the app reads the index through it</h3>
-      <p><code>cartograph open</code> starts a Rust server on 127.0.0.1 with a random port. It serves the Next.js app as a static export built into the binary, plus a read-only JSON API. The CLI and MCP call the same query code in-process. This closes X1 and the open decision in PRODUCT.md.</p>
+      <p><code>cartoline open</code> starts a Rust server on 127.0.0.1 with a random port. It serves the Next.js app as a static export built into the binary, plus a read-only JSON API. The CLI and MCP call the same query code in-process. This closes X1 and the open decision in PRODUCT.md.</p>
       <p class="why"><b>Why:</b> the SQL lives in one place. A 412 MB index can't go into the browser: SQLite in WebAssembly would copy it into browser storage and couldn't see live updates. Release is a single file with no Node runtime.</p>
       <p class="meta"><b>Precedent:</b> Datasette, Jaeger all-in-one (a UI built into a Go binary), <a href="https://github.com/sourcegraph/zoekt/blob/main/doc/design.md">zoekt-webserver</a>. <b>Rejected:</b> SQLite in WebAssembly; Electron or Tauri as the default, which add signing and packaging per OS; keeping <code>next start</code>, which needs a second runtime and a second SQLite driver.</p>
     </div></div>
@@ -128,8 +128,8 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
   <div class="head"><h2 id="s-b">B · The index</h2><span>X3 · X5 · X6 · X10 · X12</span></div>
   <div class="list">
     <div class="row"><span class="id">B1</span><div>
-      <h3>Everything Cartograph keeps lives in <code>~/.cartograph</code>, not the workspace folder<span class="chg">changes spec</span></h3>
-      <p>One folder on every platform: <code>~/.cartograph/registry.toml</code>, <code>config.toml</code> (providers and preferences; keys stay in the OS keychain), <code>cache/facts.db</code> (the shared parse cache) and <code>workspaces/&lt;id&gt;/</code> (<code>index.cartograph</code>, <code>ask.db</code>, <code>logs/</code>, <code>reports/</code>, the lock). <code>CARTOGRAPH_HOME</code> moves the whole folder. On Linux an explicitly set <code>XDG_DATA_HOME</code> is honoured instead. On Windows it's <code>%USERPROFILE%\.cartograph</code>. The folder is marked as excluded from Time Machine, because indexes are large and can be rebuilt. Revised 22 Nov 2026 from per-platform data folders: one place to inspect, back up or delete beats following each OS's convention. <code>index_path</code> in config overrides it. A path inside iCloud Drive, Dropbox, OneDrive or Google Drive is refused, with the reason.</p>
+      <h3>Everything Cartoline keeps lives in <code>~/.cartoline</code>, not the workspace folder<span class="chg">changes spec</span></h3>
+      <p>One folder on every platform: <code>~/.cartoline/registry.toml</code>, <code>config.toml</code> (providers and preferences; keys stay in the OS keychain), <code>cache/facts.db</code> (the shared parse cache) and <code>workspaces/&lt;id&gt;/</code> (<code>index.cartoline</code>, <code>ask.db</code>, <code>logs/</code>, <code>reports/</code>, the lock). <code>CARTOLINE_HOME</code> moves the whole folder. On Linux an explicitly set <code>XDG_DATA_HOME</code> is honoured instead. On Windows it's <code>%USERPROFILE%\.cartoline</code>. The folder is marked as excluded from Time Machine, because indexes are large and can be rebuilt. Revised 22 Nov 2026 from per-platform data folders: one place to inspect, back up or delete beats following each OS's convention. <code>index_path</code> in config overrides it. A path inside iCloud Drive, Dropbox, OneDrive or Google Drive is refused, with the reason.</p>
       <p class="why"><b>Why:</b> SQLite's WAL mode needs its <code>-wal</code> and <code>-shm</code> files on one host. Sync clients upload them separately and can restore copies that don't match, which corrupts the file. I chose the data folder over the cache folder the research suggested, because macOS can empty caches when the disk is low, and a first index can take 40 minutes to rebuild.</p>
       <p class="meta"><b>Precedent:</b> <a href="https://www.sqlite.org/wal.html">sqlite.org/wal</a>, <a href="https://sqlite.org/howtocorrupt.html">How to corrupt an SQLite file</a>. <b>Rejected:</b> an index in the workspace folder, which is often inside a synced Documents folder.</p>
     </div></div>
@@ -140,20 +140,20 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
     </div></div>
     <div class="row"><span class="id">B3</span><div>
       <h3>Every file format carries a version, and the rules are written down</h3>
-      <p><b>Index:</b> SQLite <code>application_id</code> (a Cartograph magic number) and <code>user_version</code>, plus a <code>meta</code> table holding <code>format_version</code>, <code>min_reader_version</code>, <code>writer_version</code> and each extractor's version. If the index is newer and still readable, this CLI opens it read-only. If it's newer and not readable, the error says to upgrade. If it's older, the CLI migrates it, or rebuilds it when no migration exists, since the index is a cache.</p>
-      <p><b>cartograph.yaml and the override file:</b> a required <code>version: 1</code>, plus a JSON Schema generated from the Rust types with <code>schemars</code>. The schema ships on disk and is linked through the yaml-language-server comment, so editors validate it offline. This closes X6.</p>
+      <p><b>Index:</b> SQLite <code>application_id</code> (a Cartoline magic number) and <code>user_version</code>, plus a <code>meta</code> table holding <code>format_version</code>, <code>min_reader_version</code>, <code>writer_version</code> and each extractor's version. If the index is newer and still readable, this CLI opens it read-only. If it's newer and not readable, the error says to upgrade. If it's older, the CLI migrates it, or rebuilds it when no migration exists, since the index is a cache.</p>
+      <p><b>cartoline.yaml and the override file:</b> a required <code>version: 1</code>, plus a JSON Schema generated from the Rust types with <code>schemars</code>. The schema ships on disk and is linked through the yaml-language-server comment, so editors validate it offline. This closes X6.</p>
       <p class="meta"><b>Precedent:</b> <a href="https://docs.rs/rusqlite_migration/latest/rusqlite_migration/">rusqlite_migration</a> (user_version), Cargo.lock's <code>version</code>, Terraform state's version and lineage.</p>
     </div></div>
     <div class="row"><span class="id">B4</span><div>
       <h3>Compare indexes by a hash of their facts, not their bytes</h3>
-      <p>The same commits produce the same <b>fact hash</b>: SHA-256 over a sorted, canonical list of facts and intervals, with row ids and timestamps left out. It's stored in <code>meta</code>, and <code>cartograph verify</code> compares two indexes, or an index against a manifest. This answers X12.</p>
+      <p>The same commits produce the same <b>fact hash</b>: SHA-256 over a sorted, canonical list of facts and intervals, with row ids and timestamps left out. It's stored in <code>meta</code>, and <code>cartoline verify</code> compares two indexes, or an index against a manifest. This answers X12.</p>
       <p>Since index format 6 (hash v2), a fact enters the list as its blob, extractor name and version, and the SHA-256 of its payload, not the payload itself: format 6 stores each distinct payload once, and the hash digests each once. Two indexes still hash equal exactly when their facts are equal, and an index in format 5 hashes by the same rules, so <code>verify</code> compares across the two. A migration recomputes the stored hash.</p>
       <p class="why"><b>Why:</b> a SQLite file's bytes depend on page size, the SQLite version, the freelist and the insert order. SQLite's own <code>dbhash</code> tool uses the same idea.</p>
       <p class="meta"><b>Precedent:</b> <a href="https://www.sqlite.org/dbhash.html">sqlite.org/dbhash</a>. <b>Rejected:</b> byte-identical files.</p>
     </div></div>
     <div class="row"><span class="id">B5</span><div>
       <h3>One branch per repo, with branch overlays on demand</h3>
-      <p>The timeline is the first-parent history of each repo's default branch. A branch or PR is an <b>overlay</b>: a <code>branch</code> row (repo, ref, base commit, head commit) plus intervals tagged with that branch's id, for the commits between the merge base and the branch head. A query for a branch reads main as of the base commit, and the overlay rows win. Facts are cached by blob id, so an overlay costs about the size of its diff. Overlays are created for the checked-out branch and for <code>cartograph impact &lt;ref&gt;</code>, and dropped once the branch is merged or deleted. This closes X3 and the open question about branches.</p>
+      <p>The timeline is the first-parent history of each repo's default branch. A branch or PR is an <b>overlay</b>: a <code>branch</code> row (repo, ref, base commit, head commit) plus intervals tagged with that branch's id, for the commits between the merge base and the branch head. A query for a branch reads main as of the base commit, and the overlay rows win. Facts are cached by blob id, so an overlay costs about the size of its diff. Overlays are created for the checked-out branch and for <code>cartoline impact &lt;ref&gt;</code>, and dropped once the branch is merged or deleted. This closes X3 and the open question about branches.</p>
       <p class="meta"><b>Precedent:</b> zoekt stores each blob once with a bitmask of the branches it's on. <b>Rejected:</b> indexing every branch fully, and GitNexus's full copy of the index per branch.</p>
     </div></div>
     <div class="row"><span class="id">B6</span><div>
@@ -163,7 +163,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
     </div></div>
     <div class="row"><span class="id">B7</span><div>
       <h3>Read git with gitoxide; replay from the merge base after a rewrite<span class="ver">benchmark</span></h3>
-      <p><code>gix</code> handles object reads, walking history and diffing trees. Rename detection runs per first-parent commit: exact blob matches first, which costs almost nothing given the cache, then <code>gix-diff</code>'s similarity matching (50%, at most 1,000 candidates), with a note on the commit whenever the limit is hit. If the last indexed commit is no longer an ancestor of the branch, Cartograph finds the merge base, reopens the intervals opened after it and replays from there. It falls back to the <code>git</code> command only for partial clones.</p>
+      <p><code>gix</code> handles object reads, walking history and diffing trees. Rename detection runs per first-parent commit: exact blob matches first, which costs almost nothing given the cache, then <code>gix-diff</code>'s similarity matching (50%, at most 1,000 candidates), with a note on the commit whenever the limit is hit. If the last indexed commit is no longer an ancestor of the branch, Cartoline finds the merge base, reopens the intervals opened after it and replays from there. It falls back to the <code>git</code> command only for partial clones.</p>
       <p class="meta"><b>Precedent:</b> Cargo, jj and GitButler all use gix. <a href="https://docs.rs/gix-diff/latest/gix_diff/">gix-diff docs</a>. <b>Rejected:</b> libgit2, which is C with a GPL-plus-exception licence; and parsing <code>git log -M</code>. <b>Before code:</b> benchmark rename detection on remotion against libgit2.</p>
     </div></div>
   </div>
@@ -183,26 +183,26 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
     </div></div>
     <div class="row"><span class="id">C3</span><div>
       <h3>How the default branch is found, in order, without the network</h3>
-      <p>1. <code>default_branch</code> in cartograph.yaml. 2. <code>origin/HEAD</code>. 3. <code>init.defaultBranch</code>, if that branch exists. 4. <code>main</code>, then <code>master</code>. 5. The current branch, with a warning. It never runs <code>git remote show</code>, which contacts the remote. Since Git 2.48, a fetch fills in a missing <code>origin/HEAD</code>, so <code>sync --fetch</code> fixes that case on its own.</p>
+      <p>1. <code>default_branch</code> in cartoline.yaml. 2. <code>origin/HEAD</code>. 3. <code>init.defaultBranch</code>, if that branch exists. 4. <code>main</code>, then <code>master</code>. 5. The current branch, with a warning. It never runs <code>git remote show</code>, which contacts the remote. Since Git 2.48, a fetch fills in a missing <code>origin/HEAD</code>, so <code>sync --fetch</code> fixes that case on its own.</p>
       <p class="meta"><b>Precedent:</b> git-town's <code>commands.go</code>, Git 2.48 release notes.</p>
     </div></div>
     <div class="row"><span class="id">C4</span><div>
-      <h3>A per-user registry at <code>~/.cartograph/registry.toml</code></h3>
-      <p>Entries are keyed by the repo's canonical path, with its remote URL and root commit stored too, so a clone that moves can be matched again. It's written under a lock to a temp file, then renamed into place. If two folders hold clones of the same repo, Cartograph warns.</p>
+      <h3>A per-user registry at <code>~/.cartoline/registry.toml</code></h3>
+      <p>Entries are keyed by the repo's canonical path, with its remote URL and root commit stored too, so a clone that moves can be matched again. It's written under a lock to a temp file, then renamed into place. If two folders hold clones of the same repo, Cartoline warns.</p>
       <p class="meta"><b>Precedent:</b> direnv's allow list, gh's and mise's use of <code>~/.config</code>, GitNexus's sibling-clone warning. <b>Rejected:</b> keying by remote URL, because forks share URLs and repos without a remote have none.</p>
     </div></div>
     <div class="row"><span class="id">C5</span><div>
-      <h3>cartograph.yaml is committed next to the workspace file</h3>
-      <p>If that folder isn't a repo, <code>init</code> says so and suggests the usual fix: keep <code>acme.code-workspace</code> and <code>cartograph.yaml</code> in one of the repos, or in a small workspace repo, with <code>../</code> paths to the others. Then teammates can share the map by committing one file.</p>
+      <h3>cartoline.yaml is committed next to the workspace file</h3>
+      <p>If that folder isn't a repo, <code>init</code> says so and suggests the usual fix: keep <code>acme.code-workspace</code> and <code>cartoline.yaml</code> in one of the repos, or in a small workspace repo, with <code>../</code> paths to the others. Then teammates can share the map by committing one file.</p>
     </div></div>
     <div class="row"><span class="id">C6</span><div>
       <h3>How a monorepo is split into services, first match wins</h3>
-      <p>1. Entries in cartograph.yaml. 2. Backstage <code>catalog-info.yaml</code> components. 3. Workspace manifests: pnpm, npm, go.work, Nx <code>project.json</code>, Cargo, Composer. 4. Something deployable turns a package into a <b>service</b> rather than a library: a Dockerfile, a compose <code>build</code>, the source behind a k8s Deployment, a Procfile, serverless config. 5. Otherwise the whole repo is one service. Compose and k8s service names become host aliases, so <code>http://orders:8080</code> resolves to the <code>orders</code> service.</p>
+      <p>1. Entries in cartoline.yaml. 2. Backstage <code>catalog-info.yaml</code> components. 3. Workspace manifests: pnpm, npm, go.work, Nx <code>project.json</code>, Cargo, Composer. 4. Something deployable turns a package into a <b>service</b> rather than a library: a Dockerfile, a compose <code>build</code>, the source behind a k8s Deployment, a Procfile, serverless config. 5. Otherwise the whole repo is one service. Compose and k8s service names become host aliases, so <code>http://orders:8080</code> resolves to the <code>orders</code> service.</p>
       <p class="meta"><b>Precedent:</b> <a href="https://backstage.io/docs/reference/catalog-model.componententityv1alpha1">Backstage catalog model</a>, Nx project graph. <b>Rejected:</b> guessing from folder names like <code>services/*</code>, and running build tools, which need a toolchain and the network.</p>
     </div></div>
     <div class="row"><span class="id">C7</span><div>
       <h3>"Split" on board S4 writes to the manifest</h3>
-      <p>It adds a <code>services:</code> entry to cartograph.yaml, the first rule in C6, shows the diff, and re-indexes only that repo.</p>
+      <p>It adds a <code>services:</code> entry to cartoline.yaml, the first rule in C6, shows the diff, and re-indexes only that repo.</p>
     </div></div>
   </div>
 </section>
@@ -222,7 +222,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
     </div></div>
     <div class="row"><span class="id">D3</span><div>
       <h3>Hooks are optional, and installed the way git now prefers</h3>
-      <p>On Git 2.54 and later, hooks go in config: <code>hook.cartograph.command</code> plus a <code>hook.cartograph.event</code> for post-commit, post-merge, post-checkout and post-rewrite. These run alongside any other hooks. On older git, Cartograph finds the hooks folder with <code>git rev-parse --git-path hooks</code>, which respects <code>core.hooksPath</code>. It creates the hook if there isn't one, or appends a marked block to an existing shell hook, and otherwise refuses and prints the line to add. If husky or lefthook owns the hooks, it writes nothing and prints a snippet for their config. A post-checkout that only checked out files does nothing, and so do hooks fired during a rebase. The background child points its stdio at null, so git doesn't wait for it.</p>
+      <p>On Git 2.54 and later, hooks go in config: <code>hook.cartoline.command</code> plus a <code>hook.cartoline.event</code> for post-commit, post-merge, post-checkout and post-rewrite. These run alongside any other hooks. On older git, Cartoline finds the hooks folder with <code>git rev-parse --git-path hooks</code>, which respects <code>core.hooksPath</code>. It creates the hook if there isn't one, or appends a marked block to an existing shell hook, and otherwise refuses and prints the line to add. If husky or lefthook owns the hooks, it writes nothing and prints a snippet for their config. A post-checkout that only checked out files does nothing, and so do hooks fired during a rebase. The background child points its stdio at null, so git doesn't wait for it.</p>
       <p class="meta"><b>Precedent:</b> <a href="https://github.com/git/git/blob/master/Documentation/config/hook.adoc">git hook config</a>, git-lfs (refuses to overwrite a hook), pre-commit and lefthook (both refuse when <code>core.hooksPath</code> is set). <b>Rejected:</b> setting <code>core.hooksPath</code> ourselves, overwriting hooks, and a watcher daemon as the default.</p>
     </div></div>
     <div class="row"><span class="id">D4</span><div>
@@ -247,13 +247,13 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
     </div></div>
     <div class="row"><span class="id">E3</span><div>
       <h3><code>init</code> writes the manifest and asks before anything else</h3>
-      <p>It always writes <code>cartograph.yaml</code>. Before adding a <code>.gitignore</code> entry, agent setup or hooks, it shows a preview of each change and asks. <code>--yes</code> accepts all of them. Without a terminal and without flags, it writes only the manifest and prints the next commands.</p>
+      <p>It always writes <code>cartoline.yaml</code>. Before adding a <code>.gitignore</code> entry, agent setup or hooks, it shows a preview of each change and asks. <code>--yes</code> accepts all of them. Without a terminal and without flags, it writes only the manifest and prints the next commands.</p>
       <p class="meta"><b>Precedent:</b> husky init, changesets init, and lefthook, which refuses to touch hook config it doesn't own. <b>Rejected:</b> changing CLAUDE.md or AGENTS.md without asking.</p>
     </div></div>
     <div class="row"><span class="id">E4</span><div>
-      <h3>The command is <code>cartograph</code>; the packages need other names</h3>
-      <p>On crates.io, <code>cartograph</code> belongs to a 2020 datacube project, and on npm to a 2022 router. Homebrew has nothing by that name. So: publish the crate as <code>cartograph-cli</code>, or ask the 2020 owner for the name. Releases are built with cargo-dist: shell and PowerShell installers, a Homebrew tap, an MSI, and winget later. On npm, publish a scoped package with one prebuilt package per platform, the way Biome does, so installs work offline and behind proxies.</p>
-      <p class="meta"><b>Precedent:</b> <a href="https://github.com/axodotdev/cargo-dist/blob/main/book/src/installers/index.md">cargo-dist installers</a>, Biome's npm packaging. <b>Decided 10 Dec 2026:</b> the name is <code>cartograph</code>. The crate is <code>cartograph-cli</code> and the formula is <code>cartograph</code>. npm: <code>@ax3cubed/cartograph</code> and one <code>@ax3cubed/cartograph-&lt;platform&gt;</code> per target. 12 Dec 2026: the <code>@cartograph</code> organisation belongs to someone else, so the packages use the owner's scope.</p>
+      <h3>The command is <code>cartoline</code>; the packages need other names</h3>
+      <p>On 13 Dec 2026, <code>cartoline</code> was free on crates.io, npm and Homebrew. The crate is published as <code>cartoline-cli</code>, next to the library crates (<code>cartoline-core</code> and the rest). Releases are built with cargo-dist: shell and PowerShell installers, a Homebrew tap, an MSI, and winget later. On npm, publish a scoped package with one prebuilt package per platform, the way Biome does, so installs work offline and behind proxies.</p>
+      <p class="meta"><b>Precedent:</b> <a href="https://github.com/axodotdev/cargo-dist/blob/main/book/src/installers/index.md">cargo-dist installers</a>, Biome's npm packaging. <b>Decided 10 Dec 2026, renamed 13 Dec 2026 from Cartograph:</b> the name is <code>cartoline</code>. The crate is <code>cartoline-cli</code> and the formula is <code>cartoline</code>. npm: <code>@ax3cubed/cartoline</code> and one <code>@ax3cubed/cartoline-&lt;platform&gt;</code> per target. The packages use the owner's scope.</p>
     </div></div>
     <div class="row"><span class="id">E5</span><div>
       <h3>Cancel keeps the last complete index</h3>
@@ -282,7 +282,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
     </div></div>
     <div class="row"><span class="id">F2</span><div>
       <h3>Every answer is small and says how current it is</h3>
-      <p><code>content</code> holds compact Markdown for the model. <code>structuredContent</code> holds the full JSON, with an <code>outputSchema</code>. <code>response_format</code> is <code>concise</code> or <code>detailed</code>, the limit is 50 with an opaque cursor, and the target is under 10k tokens; Claude Code warns above 10k and cuts off at 25k. Each result carries <code>freshness</code>: each repo's indexed commit, its HEAD, how many commits behind it is, and whether a sync is running. The server's <code>instructions</code> field stays under 4,096 characters, because with tool search it decides whether an agent finds Cartograph at all.</p>
+      <p><code>content</code> holds compact Markdown for the model. <code>structuredContent</code> holds the full JSON, with an <code>outputSchema</code>. <code>response_format</code> is <code>concise</code> or <code>detailed</code>, the limit is 50 with an opaque cursor, and the target is under 10k tokens; Claude Code warns above 10k and cuts off at 25k. Each result carries <code>freshness</code>: each repo's indexed commit, its HEAD, how many commits behind it is, and whether a sync is running. The server's <code>instructions</code> field stays under 4,096 characters, because with tool search it decides whether an agent finds Cartoline at all.</p>
     </div></div>
     <div class="row"><span class="id">F3</span><div>
       <h3>Long work returns a handle</h3>
@@ -297,36 +297,36 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
     </div></div>
     <div class="row"><span class="id">F5</span><div>
       <h3>Agent setup is per user by default, not per repo<span class="chg">changes spec</span></h3>
-      <p><code>cartograph agents install</code> writes user-level config:</p>
+      <p><code>cartoline agents install</code> writes user-level config:</p>
       <ul>
         <li><code>claude mcp add --scope user</code></li>
         <li><code>~/.cursor/mcp.json</code></li>
         <li><code>~/.codex/config.toml</code></li>
         <li>VS Code's user <code>mcp.json</code></li>
       </ul>
-      <p>The registry already lets <code>cartograph mcp</code> run without a path, so one entry covers every workspace. <code>--project</code> writes config into the workspace folder. <code>--per-repo</code> writes it into every repo, and is never the default.</p>
+      <p>The registry already lets <code>cartoline mcp</code> run without a path, so one entry covers every workspace. <code>--project</code> writes config into the workspace folder. <code>--per-repo</code> writes it into every repo, and is never the default.</p>
       <p class="why"><b>Why:</b> writing into each repo means a commit in N repos. Teammates without the binary would get a server that fails to start, and in <code>-p</code> mode Claude Code loads a project's servers without asking.</p>
       <p class="meta"><b>Precedent:</b> Serena's <code>--scope user</code> setup, and GitNexus's setup, which writes global config.</p>
     </div></div>
     <div class="row"><span class="id">F6</span><div>
       <h3>Claude Code gets a plugin; other agents get a short instruction block<span class="chg">changes spec</span></h3>
-      <p>The Cartograph repo publishes its own plugin marketplace. The plugin bundles:</p>
+      <p>The Cartoline repo publishes its own plugin marketplace. The plugin bundles:</p>
       <ul>
         <li>the MCP server</li>
         <li>a skill holding the procedures: check <code>status</code>, run <code>impact</code> before editing across services, and treat "guessed" results as leads</li>
         <li>a <code>SessionStart</code> hook that prints one line about how current the index is</li>
       </ul>
-      <p>For Codex, Copilot and Cursor, a marked block of about five lines goes into AGENTS.md, <code>copilot-instructions.md</code> or a <code>.mdc</code> rule. For Claude Code without the plugin, the block goes into <code>CLAUDE.local.md</code>, which is personal and not committed. Writing it into the shared <code>CLAUDE.md</code> takes <code>--shared</code>. The block holds pointers only, never state, and never <code>@</code>-imports CARTOGRAPH.md.</p>
+      <p>For Codex, Copilot and Cursor, a marked block of about five lines goes into AGENTS.md, <code>copilot-instructions.md</code> or a <code>.mdc</code> rule. For Claude Code without the plugin, the block goes into <code>CLAUDE.local.md</code>, which is personal and not committed. Writing it into the shared <code>CLAUDE.md</code> takes <code>--shared</code>. The block holds pointers only, never state, and never <code>@</code>-imports CARTOLINE.md.</p>
       <p class="why"><b>Why:</b> a plugin is one versioned unit that changes no shared files. An import loads the whole file into every session and goes stale during it. <code>agents install</code> detects the plugin, so hooks don't run twice.</p>
       <p class="meta"><b>Precedent:</b> <a href="https://code.claude.com/docs/en/plugins">Claude Code plugins</a>, <a href="https://code.claude.com/docs/en/memory">memory docs</a>, GitNexus's <code>&lt;!-- gitnexus:start --&gt;</code> blocks. <b>Rejected:</b> a sync after every edit; a plugin as the only way to install.</p>
     </div></div>
     <div class="row"><span class="id">F7</span><div>
-      <h3>CARTOGRAPH.md stays, kept out of git, generated from <code>status</code></h3>
-      <p>The MCP <code>status</code> tool and the <code>cartograph://status</code> resource are the source of truth. CARTOGRAPH.md is the same data, written for people and for agents that don't use MCP. It's rewritten after every sync, and it now also says where the index lives (B1).</p>
+      <h3>CARTOLINE.md stays, kept out of git, generated from <code>status</code></h3>
+      <p>The MCP <code>status</code> tool and the <code>cartoline://status</code> resource are the source of truth. CARTOLINE.md is the same data, written for people and for agents that don't use MCP. It's rewritten after every sync, and it now also says where the index lives (B1).</p>
     </div></div>
     <div class="row"><span class="id">F8</span><div>
       <h3>Text from the repo is treated as data everywhere (X2)</h3>
-      <p>Tools return structure by default. Comments, docstrings and README text come back only when asked for, truncated, in fields labelled <code>untrusted_text</code> that say where the text came from. Repo text never goes into tool descriptions, server instructions, CARTOGRAPH.md or the instruction blocks, because those load automatically into every session. No tool runs code or uses the network. <code>sync</code> only acts on repos in the registry. <code>correct</code> stores data, never instructions.</p>
+      <p>Tools return structure by default. Comments, docstrings and README text come back only when asked for, truncated, in fields labelled <code>untrusted_text</code> that say where the text came from. Repo text never goes into tool descriptions, server instructions, CARTOLINE.md or the instruction blocks, because those load automatically into every session. No tool runs code or uses the network. <code>sync</code> only acts on repos in the registry. <code>correct</code> stores data, never instructions.</p>
       <p class="meta"><b>Precedent:</b> <a href="https://arxiv.org/abs/2403.14720">Spotlighting</a> (Microsoft), the MCP spec's requirement that servers sanitise tool output, and Context7's prompt-injection incident.</p>
     </div></div>
   </div>
@@ -336,8 +336,8 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
   <div class="head"><h2 id="s-g">G · AI, and the Claude Code idea</h2><span>stage 6 · X2 · D15</span></div>
   <div class="list">
     <div class="row"><span class="id">G1</span><div>
-      <h3>Don't build the Claude Agent SDK in. Put Cartograph inside your Claude Code instead.</h3>
-      <p>The idea is sound and the goal is right: use the Claude Code you already pay for, with the map. The way to get there is the other direction. Cartograph is an MCP server and plugin inside your own Claude Code (F5, F6). Your login, your billing and your agent stay yours, and the same setup works for Codex, Cursor and Gemini.</p>
+      <h3>Don't build the Claude Agent SDK in. Put Cartoline inside your Claude Code instead.</h3>
+      <p>The idea is sound and the goal is right: use the Claude Code you already pay for, with the map. The way to get there is the other direction. Cartoline is an MCP server and plugin inside your own Claude Code (F5, F6). Your login, your billing and your agent stay yours, and the same setup works for Codex, Cursor and Gemini.</p>
       <p class="why"><b>Why not the SDK:</b></p>
       <ul class="why">
         <li><b>Policy.</b> Anthropic's terms say third-party apps may not offer claude.ai login or route requests through Pro, Max or other plan credentials. The exception is a user running the unmodified <code>claude</code> binary themselves.</li>
@@ -349,17 +349,17 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
     </div></div>
     <div class="row"><span class="id">G2</span><div>
       <h3>Later, an "External agent" choice in Ask, over ACP</h3>
-      <p>The Ask panel can run the user's own agent over the Agent Client Protocol: Claude Agent through <code>claude-agent-acp</code>, Codex or Gemini CLI. Cartograph starts the agent as a subprocess and passes only its read-only MCP tools to <code>session/new</code>. It offers no file system or terminal capability, rejects every permission request that isn't for a Cartograph tool, and caps the number of turns. You sign in inside the agent. Cartograph never sees, stores or relays credentials, and never shows its own "Sign in with Claude" button. This comes after stage 6 ships, not before.</p>
+      <p>The Ask panel can run the user's own agent over the Agent Client Protocol: Claude Agent through <code>claude-agent-acp</code>, Codex or Gemini CLI. Cartoline starts the agent as a subprocess and passes only its read-only MCP tools to <code>session/new</code>. It offers no file system or terminal capability, rejects every permission request that isn't for a Cartoline tool, and caps the number of turns. You sign in inside the agent. Cartoline never sees, stores or relays credentials, and never shows its own "Sign in with Claude" button. This comes after stage 6 ships, not before.</p>
       <p class="meta"><b>Precedent:</b> Zed's <a href="https://zed.dev/docs/ai/external-agents">external agents</a> ("Claude Agent owns its own authentication and billing"), <a href="https://agentclientprotocol.com/overview/introduction">ACP</a>, <a href="https://github.com/agentclientprotocol/claude-agent-acp">claude-agent-acp</a>. <b>Rejected:</b> shelling out to <code>claude -p</code>, which is a grey area on policy, loads the project's hooks and <code>.mcp.json</code>, and has an output format that's brittle to parse.</p>
     </div></div>
     <div class="row"><span class="id">G3</span><div>
       <h3>The Ask loop runs in Rust, and providers come from <code>genai</code></h3>
-      <p>The app, <code>cartograph ask</code> and the HTTP API share one agent loop in the binary, so citations are checked in one place and keys never reach the browser. The <code>genai</code> crate speaks the native OpenAI, Anthropic, Gemini and Ollama APIs, plus any OpenAI-compatible endpoint, and the current <code>lib/ai.ts</code> presets map onto it. The provider registry is a small TOML file. Anthropic is used through its native API with an API key, so features like citations and caching work. When Cartograph runs as an MCP server it needs no model at all: the host agent does the reasoning.</p>
+      <p>The app, <code>cartoline ask</code> and the HTTP API share one agent loop in the binary, so citations are checked in one place and keys never reach the browser. The <code>genai</code> crate speaks the native OpenAI, Anthropic, Gemini and Ollama APIs, plus any OpenAI-compatible endpoint, and the current <code>lib/ai.ts</code> presets map onto it. The provider registry is a small TOML file. Anthropic is used through its native API with an API key, so features like citations and caching work. When Cartoline runs as an MCP server it needs no model at all: the host agent does the reasoning.</p>
       <p class="meta"><b>Precedent:</b> Codex CLI and Goose both run their agent loop in Rust. <b>Rejected:</b> the Vercel AI SDK in Next.js, which would tie the loop to Node so the CLI needs a second copy; a LiteLLM proxy, which is another service to run.</p>
     </div></div>
     <div class="row"><span class="id">G4</span><div>
       <h3>API keys go in the OS keychain</h3>
-      <p>The <code>keyring</code> crate stores them in Keychain, Credential Manager or Secret Service. <code>CARTOGRAPH_AI_KEY</code> and <code>CARTOGRAPH_AI_BASE_URL</code> override it (board G15). A file only you can read is the fallback on Linux with no keychain. The browser only learns whether a key is set. Keys in localStorage today are moved once and then deleted from it.</p>
+      <p>The <code>keyring</code> crate stores them in Keychain, Credential Manager or Secret Service. <code>CARTOLINE_AI_KEY</code> and <code>CARTOLINE_AI_BASE_URL</code> override it (board G15). A file only you can read is the fallback on Linux with no keychain. The browser only learns whether a key is set. Keys in localStorage today are moved once and then deleted from it.</p>
       <p class="meta"><b>Precedent:</b> gh; uv, which vendors keyring-rs.</p>
     </div></div>
     <div class="row"><span class="id">G5</span><div>
@@ -391,7 +391,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
     </div></div>
     <div class="row"><span class="id">G9</span><div>
       <h3>Ask history goes in its own file, next to the index (D15)</h3>
-      <p>It's <code>ask.db</code> in the same data folder, because the index can be rebuilt and history can't. Each turn stores the question, the date asked about, the index's fact hash, the model id, the tool calls, the answer and the citation results, and never any keys. History can be re-run as of another date. An answer is marked stale when ids it cited no longer exist, and <code>cartograph ask --forget</code> wipes everything.</p>
+      <p>It's <code>ask.db</code> in the same data folder, because the index can be rebuilt and history can't. Each turn stores the question, the date asked about, the index's fact hash, the model id, the tool calls, the answer and the citation results, and never any keys. History can be re-run as of another date. An answer is marked stale when ids it cited no longer exist, and <code>cartoline ask --forget</code> wipes everything.</p>
     </div></div>
   </div>
 </section>
@@ -425,12 +425,12 @@ corrections:
     reason: Checked by hand against the gateway config.
   - add: { kind: http, from: mobile-bff, to: orders, op: "GET /orders/{id}" }
     reason: Called through the API gateway, which isn't in the workspace.</pre>
-      <p>The indexer resolves each key to lineage ids and stores that binding, so a correction survives a rename (X7). <code>cartograph check</code> fails on a correction that no longer matches anything; set <code>stale: error | warn | off</code>, default <code>error</code>. The precedence stays as parsed &lt; contract &lt; config &lt; runtime &lt; correction, and each link records which layer won. This settles the open decision on YAML keys, and adds <code>add</code>, which the first draft didn't have.</p>
+      <p>The indexer resolves each key to lineage ids and stores that binding, so a correction survives a rename (X7). <code>cartoline check</code> fails on a correction that no longer matches anything; set <code>stale: error | warn | off</code>, default <code>error</code>. The precedence stays as parsed &lt; contract &lt; config &lt; runtime &lt; correction, and each link records which layer won. This settles the open decision on YAML keys, and adds <code>add</code>, which the first draft didn't have.</p>
       <p class="meta"><b>Precedent:</b> import-linter's <code>ignore_imports</code>, where unmatched ignores are an error by default; Backstage entity refs; the SCIP symbol grammar. <b>Rejected:</b> keying by lineage id, which people can't write; keying by path only, which breaks on renames.</p>
     </div></div>
     <div class="row"><span class="id">H4</span><div>
       <h3>Adapters are tree-sitter queries first, a subprocess second (X8)</h3>
-      <p>(a) <code>.scm</code> query files that use Cartograph capture names (<code>@route.method</code>, <code>@route.path</code>, <code>@http.call.url</code>, <code>@event.publish.topic</code>, <code>@db.table</code>), the same convention as tree-sitter's <code>tags.scm</code>. (b) For anything a query can't express, a subprocess that prints NDJSON facts:</p>
+      <p>(a) <code>.scm</code> query files that use Cartoline capture names (<code>@route.method</code>, <code>@route.path</code>, <code>@http.call.url</code>, <code>@event.publish.topic</code>, <code>@db.table</code>), the same convention as tree-sitter's <code>tags.scm</code>. (b) For anything a query can't express, a subprocess that prints NDJSON facts:</p>
 <pre>{"schema":1,"kind":"http.call","repo":"web","commit":"77c0e2b","path":"src/api.ts",
  "span":[12,4,12,38],"attrs":{"method":"GET","url":"/orders/{id}"},
  "evidence":{"type":"literal","text":"fetch(`/orders/${id}`)"},"extractor":{"name":"fetch","version":"1.2.0"}}</pre>
@@ -443,7 +443,7 @@ corrections:
       <p class="meta"><b>Precedent:</b> <a href="https://go.dev/s/generatedcode">Go's generated-code convention</a>, oapi-codegen's headers. <b>Rejected:</b> predicting method names from operationIds, which breaks between generator versions. <b>Before code:</b> confirm the exact orval and openapi-typescript banner text.</p>
     </div></div>
     <div class="row"><span class="id">H6</span><div>
-      <h3>Architecture rules live in cartograph.yaml (X11, D8)</h3>
+      <h3>Architecture rules live in cartoline.yaml (X11, D8)</h3>
 <pre>rules:
   - name: web-no-direct-db
     severity: error                 # error | warn | info
@@ -451,8 +451,8 @@ corrections:
       from: { tags: [layer:web] }
       to:   { kind: db_table }
     min_confidence: likely          # guessed links never fail CI
-baseline: cartograph.baseline.json  # known violations, so old repos can adopt rules</pre>
-      <p>Rules are checked by <code>cartograph check</code> and in the app's rules view. Selectors match tags, service, a path regex with <code>$1</code> captures, and link kind.</p>
+baseline: cartoline.baseline.json  # known violations, so old repos can adopt rules</pre>
+      <p>Rules are checked by <code>cartoline check</code> and in the app's rules view. Selectors match tags, service, a path regex with <code>$1</code> captures, and link kind.</p>
       <p class="meta"><b>Precedent:</b> <a href="https://github.com/sverweij/dependency-cruiser/blob/main/doc/rules-reference.md">dependency-cruiser</a>, <a href="https://nx.dev/docs/features/enforce-module-boundaries">Nx module boundaries</a>, go-arch-lint, import-linter. <b>Rejected:</b> ArchUnit-style rules written in code, which tie rules to one language.</p>
     </div></div>
   </div>
@@ -499,7 +499,7 @@ baseline: cartograph.baseline.json  # known violations, so old repos can adopt r
     </div></div>
     <div class="row"><span class="id">I7</span><div>
       <h3>Share links are view links that any local copy can open (D9)</h3>
-      <p>The view state lives in the hash, so a link is <code>cartograph://acme#t=2019-04&amp;focus=billing-api</code>. On Windows and Linux the CLI registers the scheme. On macOS, which needs an app bundle to register one, you paste the link into "Open link" in the app or run <code>cartograph open &lt;link&gt;</code>. Exports are PNG from the canvas and SVG from the SVG renderer.</p>
+      <p>The view state lives in the hash, so a link is <code>cartoline://acme#t=2019-04&amp;focus=billing-api</code>. On Windows and Linux the CLI registers the scheme. On macOS, which needs an app bundle to register one, you paste the link into "Open link" in the app or run <code>cartoline open &lt;link&gt;</code>. Exports are PNG from the canvas and SVG from the SVG renderer.</p>
       <p class="meta"><b>Rejected:</b> Tauri only to get deep links, which would mean signing and packaging for every OS.</p>
     </div></div>
     <div class="row"><span class="id">I8</span><div>

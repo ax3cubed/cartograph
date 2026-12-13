@@ -1,5 +1,5 @@
 {
-  "name": "cartograph-bench-map",
+  "name": "cartoline-bench-map",
   "private": true,
   "description": "FE-07: sigma 4 + graphology benchmark at 60k nodes and 200k links. Not part of the app.",
   "type": "module",

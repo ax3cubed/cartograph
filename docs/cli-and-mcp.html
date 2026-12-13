@@ -1,4 +1,4 @@
-<title>Cartograph CLI and MCP</title>
+<title>Cartoline CLI and MCP</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -86,10 +86,10 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
 <header>
   <div class="brand">
     <svg viewBox="0 0 32 32" aria-hidden="true"><path class="s" d="M6 24 L14 10 L26 16"/><circle class="f" cx="6" cy="24" r="3.4"/><circle class="f" cx="14" cy="10" r="3.4"/><circle class="a" cx="26" cy="16" r="3.4"/></svg>
-    Cartograph · spec, revised 21 Nov 2026
+    Cartoline · spec, revised 21 Nov 2026
   </div>
   <h1>Command line, MCP server and agent setup</h1>
-  <p>How a workspace gets its first index, how the index stays current, and how coding agents such as Claude Code and Cursor read it. Cartograph runs only on this machine, so every operation here is a local command or a local MCP tool. Nothing here needs a server.</p>
+  <p>How a workspace gets its first index, how the index stays current, and how coding agents such as Claude Code and Cursor read it. Cartoline runs only on this machine, so every operation here is a local command or a local MCP tool. Nothing here needs a server.</p>
   <p class="note">The reasons for each choice, with open-source precedents, are in the <a href="https://claude.ai/artifact/TZ9HmKEPSCpobb22MKWJJd">decision record</a>. Ids like <code>B1</code> point to it.</p>
 </header>
 
@@ -98,15 +98,15 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
   <div class="rules">
     <div><b>Local only</b><span>No network calls of its own. <code>git fetch</code> runs only with <code>--fetch</code>. Ask calls only the model provider you configure.</span></div>
     <div><b>Git repos only</b><span>A folder that isn't inside a git work tree is listed as skipped, with the reason. It's never indexed.</span></div>
-    <div><b>The workspace file is the input</b><span>Cartograph reads the folders listed in a <code>.code-workspace</code> file, the same file VS Code and Cursor open.</span></div>
-    <div><b>One binary, one index</b><span>The app, the CLI, MCP and Ask all read the index through one query layer in the <code>cartograph</code> binary. Only one process writes to it at a time.</span></div>
+    <div><b>The workspace file is the input</b><span>Cartoline reads the folders listed in a <code>.code-workspace</code> file, the same file VS Code and Cursor open.</span></div>
+    <div><b>One binary, one index</b><span>The app, the CLI, MCP and Ask all read the index through one query layer in the <code>cartoline</code> binary. Only one process writes to it at a time.</span></div>
     <div><b>Answer now, catch up after</b><span>Every read answers straight away and says how far behind each repo is. If one is behind, it starts a sync in the background (D1).</span></div>
   </div>
 </section>
 
 <section aria-labelledby="s-ws">
   <div class="head"><h2 id="s-ws">1 · Reading a <code>.code-workspace</code> file</h2><span>C1 – C6</span></div>
-  <p>A <code>.code-workspace</code> file is JSON that allows comments and trailing commas (JSONC). Cartograph parses it exactly the way VS Code does, with the <code>jsonc-parser</code> crate. Only <code>folders</code> decides what gets indexed, and one key in <code>settings</code> is also read. Everything else in the file is ignored.</p>
+  <p>A <code>.code-workspace</code> file is JSON that allows comments and trailing commas (JSONC). Cartoline parses it exactly the way VS Code does, with the <code>jsonc-parser</code> crate. Only <code>folders</code> decides what gets indexed, and one key in <code>settings</code> is also read. Everything else in the file is ignored.</p>
 
   <div class="two">
     <figure>
@@ -128,7 +128,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
 }</pre>
     </figure>
     <figure>
-      <figcaption>what Cartograph resolves</figcaption>
+      <figcaption>what Cartoline resolves</figcaption>
       <div class="scroll"><table style="min-width:0">
         <thead><tr><th>Folder</th><th>Result</th></tr></thead>
         <tbody>
@@ -144,36 +144,36 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
   </div>
 
   <div class="list">
-    <div class="row"><div class="cmd">Where it looks</div><div><p>Cartograph looks for <code>*.code-workspace</code> files in the folder you give it and up to two levels below. It skips <code>node_modules</code>, <code>.git</code> and hidden folders. If it finds more than one, it asks which to use, or you can name one with <code>--workspace</code>.</p></div></div>
+    <div class="row"><div class="cmd">Where it looks</div><div><p>Cartoline looks for <code>*.code-workspace</code> files in the folder you give it and up to two levels below. It skips <code>node_modules</code>, <code>.git</code> and hidden folders. If it finds more than one, it asks which to use, or you can name one with <code>--workspace</code>.</p></div></div>
     <div class="row"><div class="cmd">folders[].path</div><div><p>A relative path is resolved from the folder that holds the workspace file, not from where you ran the command. An absolute path is used as it is. <code>~</code> and <code>${env:…}</code> are not expanded, because VS Code doesn't expand them either. <code>doctor</code> warns about them.</p></div></div>
     <div class="row"><div class="cmd">folders[].uri</div><div><p>Only <code>file:</code> URIs are accepted. Any other scheme points to a folder on another machine, so it's skipped with that reason. If the file sets <code>remoteAuthority</code>, the whole workspace is remote and the file is skipped.</p></div></div>
     <div class="row"><div class="cmd">folders[].name</div><div><p>Becomes the display name for that repo or scope. Without it, the folder's own name is used. Duplicate folders are removed.</p></div></div>
     <div class="row"><div class="cmd">Git check</div><div><p>Each folder must be inside a git work tree (<code>git rev-parse --show-toplevel</code>). A folder inside a repo becomes a scope of that repo. Several folders in one repo make one repo with several scopes, and its history is walked once. Worktrees of the same repo are grouped by <code>--git-common-dir</code>. Shallow clones are marked as shallow, and bare repos are skipped.</p></div></div>
     <div class="row"><div class="cmd">settings["files.exclude"]</div><div><p>Paths that match are left out of the index. <code>search.exclude</code> is ignored, because it hides files from search and doesn't mean they aren't code.</p></div></div>
-    <div class="row"><div class="cmd">No workspace file</div><div><p>Cartograph walks up to three levels down, respecting <code>.gitignore</code>, and stops at each repo it finds. It never follows symlinks. <code>init</code> then offers to save the result as <code>acme.code-workspace</code>, so VS Code and Cursor open the same set of repos.</p></div></div>
-    <div class="row"><div class="cmd">Default branch</div><div><p>Checked in this order: <code>default_branch</code> in <code>cartograph.yaml</code>, then <code>origin/HEAD</code>, then <code>init.defaultBranch</code>, then <code>main</code> or <code>master</code>, then the current branch with a warning. None of these touches the network.</p></div></div>
-    <div class="row"><div class="cmd">Services</div><div><p>To split a monorepo into services, the first match wins: <code>cartograph.yaml</code>, then Backstage <code>catalog-info.yaml</code>, then workspace manifests (pnpm, npm, go.work, Nx, Cargo, Composer). A package with a Dockerfile, a k8s Deployment or a Procfile counts as a service rather than a library. If nothing matches, each repo is one service.</p></div></div>
-    <div class="row"><div class="cmd">cartograph.yaml</div><div><p><code>init</code> writes this file, and it's meant to be committed. It records the resolved repos with their remotes, their branches, any services, the rules and the options. It has <code>version: 1</code> and a JSON Schema, so editors can validate it. A teammate who runs <code>cartograph init</code> on it builds an index with the same fact hash (<code>cartograph verify</code>). If the workspace folder isn't a repo, <code>init</code> suggests keeping the workspace file and this manifest in one of the repos, using <code>../</code> paths to the others.</p></div></div>
+    <div class="row"><div class="cmd">No workspace file</div><div><p>Cartoline walks up to three levels down, respecting <code>.gitignore</code>, and stops at each repo it finds. It never follows symlinks. <code>init</code> then offers to save the result as <code>acme.code-workspace</code>, so VS Code and Cursor open the same set of repos.</p></div></div>
+    <div class="row"><div class="cmd">Default branch</div><div><p>Checked in this order: <code>default_branch</code> in <code>cartoline.yaml</code>, then <code>origin/HEAD</code>, then <code>init.defaultBranch</code>, then <code>main</code> or <code>master</code>, then the current branch with a warning. None of these touches the network.</p></div></div>
+    <div class="row"><div class="cmd">Services</div><div><p>To split a monorepo into services, the first match wins: <code>cartoline.yaml</code>, then Backstage <code>catalog-info.yaml</code>, then workspace manifests (pnpm, npm, go.work, Nx, Cargo, Composer). A package with a Dockerfile, a k8s Deployment or a Procfile counts as a service rather than a library. If nothing matches, each repo is one service.</p></div></div>
+    <div class="row"><div class="cmd">cartoline.yaml</div><div><p><code>init</code> writes this file, and it's meant to be committed. It records the resolved repos with their remotes, their branches, any services, the rules and the options. It has <code>version: 1</code> and a JSON Schema, so editors can validate it. A teammate who runs <code>cartoline init</code> on it builds an index with the same fact hash (<code>cartoline verify</code>). If the workspace folder isn't a repo, <code>init</code> suggests keeping the workspace file and this manifest in one of the repos, using <code>../</code> paths to the others.</p></div></div>
   </div>
 </section>
 
 <section aria-labelledby="s-files">
-  <div class="head"><h2 id="s-files">2 · Files Cartograph writes</h2><span>B1 · C4 · F5 · F6</span></div>
+  <div class="head"><h2 id="s-files">2 · Files Cartoline writes</h2><span>B1 · C4 · F5 · F6</span></div>
 <pre><span class="a">In the workspace folder</span>
 ~/code/acme/
 ├── acme.code-workspace          <span class="c">yours; read, never changed</span>
-├── cartograph.yaml              <span class="o">commit</span>   <span class="c">manifest: repos, branches, services, rules</span>
-├── cartograph.overrides.yaml    <span class="o">commit</span>   <span class="c">corrections, each with a reason</span>
-├── cartograph.baseline.json     <span class="o">commit</span>   <span class="c">known rule violations (only if you use rules)</span>
-└── CARTOGRAPH.md                <span class="w">ignore</span>   <span class="c">this machine's index state, for people and agents</span>
+├── cartoline.yaml              <span class="o">commit</span>   <span class="c">manifest: repos, branches, services, rules</span>
+├── cartoline.overrides.yaml    <span class="o">commit</span>   <span class="c">corrections, each with a reason</span>
+├── cartoline.baseline.json     <span class="o">commit</span>   <span class="c">known rule violations (only if you use rules)</span>
+└── CARTOLINE.md                <span class="w">ignore</span>   <span class="c">this machine's index state, for people and agents</span>
 
-<span class="a">In ~/.cartograph, never in a repo</span>   <span class="c">CARTOGRAPH_HOME moves it</span>
-~/.cartograph/
+<span class="a">In ~/.cartoline, never in a repo</span>   <span class="c">CARTOLINE_HOME moves it</span>
+~/.cartoline/
 ├── registry.toml                    <span class="c">which repo belongs to which workspace</span>
 ├── config.toml                      <span class="c">providers and preferences; keys stay in the keychain</span>
 ├── cache/facts.db                   <span class="c">parsed facts by blob id, shared by all workspaces</span>
 └── workspaces/&lt;id&gt;/
-    ├── index.cartograph             <span class="c">the index (SQLite, WAL)</span>
+    ├── index.cartoline             <span class="c">the index (SQLite, WAL)</span>
     ├── ask.db                       <span class="c">Ask history and activity; survives a rebuild</span>
     ├── reports/  logs/  index.lock
     └── mcp.token                    <span class="c">only with --http; readable by you alone</span>
@@ -181,19 +181,19 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
 
 <span class="a">Agent setup, per user by default</span>
 claude mcp add --scope user · ~/.cursor/mcp.json · ~/.codex/config.toml · VS Code user mcp.json</pre>
-  <p>Everything Cartograph keeps is in one folder, <code>~/.cartograph</code>, on every platform, so it's easy to inspect, back up or delete. The index is kept out of the workspace folder because that folder often sits inside iCloud Drive, Dropbox or OneDrive, and a sync client can corrupt a SQLite file that's open in WAL mode. You can set <code>index_path</code> to put it somewhere else, but a path inside a synced folder is refused, with the reason. <code>init</code> adds <code>CARTOGRAPH.md</code> to <code>.gitignore</code>, after asking.</p>
+  <p>Everything Cartoline keeps is in one folder, <code>~/.cartoline</code>, on every platform, so it's easy to inspect, back up or delete. The index is kept out of the workspace folder because that folder often sits inside iCloud Drive, Dropbox or OneDrive, and a sync client can corrupt a SQLite file that's open in WAL mode. You can set <code>index_path</code> to put it somewhere else, but a path inside a synced folder is refused, with the reason. <code>init</code> adds <code>CARTOLINE.md</code> to <code>.gitignore</code>, after asking.</p>
 </section>
 
 <section aria-labelledby="s-md">
-  <div class="head"><h2 id="s-md">3 · <code>CARTOGRAPH.md</code></h2><span>F7 · rewritten after every sync</span></div>
-  <p>The MCP <code>status</code> tool and the <code>cartograph://status</code> resource are where the index state is defined. <code>CARTOGRAPH.md</code> is the same data, written as a file for people and for agents that don't use MCP. It holds no text from the repos (F8). The front matter is for tools and the body is for people.</p>
-<pre><span class="c">&lt;!-- Written by cartograph 0.4.0. Don't edit: `cartograph sync` rewrites this file. --&gt;</span>
+  <div class="head"><h2 id="s-md">3 · <code>CARTOLINE.md</code></h2><span>F7 · rewritten after every sync</span></div>
+  <p>The MCP <code>status</code> tool and the <code>cartoline://status</code> resource are where the index state is defined. <code>CARTOLINE.md</code> is the same data, written as a file for people and for agents that don't use MCP. It holds no text from the repos (F8). The front matter is for tools and the body is for people.</p>
+<pre><span class="c">&lt;!-- Written by cartoline 0.4.0. Don't edit: `cartoline sync` rewrites this file. --&gt;</span>
 ---
 schema_version: 1
-cartograph: 0.4.0
+cartoline: 0.4.0
 generated_at: 2026-11-21T09:12:04Z
 workspace: acme.code-workspace
-index: ~/.cartograph/workspaces/7f3a91c2/index.cartograph
+index: ~/.cartoline/workspaces/7f3a91c2/index.cartoline
 fact_hash: sha256:4be1…9d07
 state: behind               <span class="c"># current | behind | syncing | rewritten | needs-migrate | failed</span>
 repos:
@@ -219,7 +219,7 @@ skipped:
   - { folder: "vscode-remote://ssh-remote+box/srv/legacy", reason: not on this machine }
 ---
 
-# Cartograph index for acme
+# Cartoline index for acme
 
 **2 of 3 repos are current.** `platform` is 3 commits behind, and a sync is running.
 
@@ -235,45 +235,45 @@ Left out by files.exclude: `**/dist`.</pre>
 
 <section aria-labelledby="s-cli">
   <div class="head"><h2 id="s-cli">4 · Commands</h2><span>every command takes [dir], defaulting to the current folder</span></div>
-  <p>A command run inside any repo of a workspace finds that workspace through the registry. That's why agent config can say just <code>cartograph mcp</code>, with no path.</p>
+  <p>A command run inside any repo of a workspace finds that workspace through the registry. That's why agent config can say just <code>cartoline mcp</code>, with no path.</p>
 
   <h3>First index and keeping it current</h3>
   <div class="list">
-    <div class="row"><div class="cmd">cartograph init<small>--workspace &lt;file&gt; · --no-index · --hooks · --agents · --yes</small></div><div>
-      <p>Finds the workspace file, resolves and checks each folder, and shows what it will index and what it will skip. Then it writes <code>cartograph.yaml</code>, builds the first index, writes <code>CARTOGRAPH.md</code> and records the workspace in the registry. Before touching <code>.gitignore</code>, hooks or agent setup, it shows the change and asks (E3). Without a terminal and without flags, it writes only the manifest and prints the next commands.</p>
+    <div class="row"><div class="cmd">cartoline init<small>--workspace &lt;file&gt; · --no-index · --hooks · --agents · --yes</small></div><div>
+      <p>Finds the workspace file, resolves and checks each folder, and shows what it will index and what it will skip. Then it writes <code>cartoline.yaml</code>, builds the first index, writes <code>CARTOLINE.md</code> and records the workspace in the registry. Before touching <code>.gitignore</code>, hooks or agent setup, it shows the change and asks (E3). Without a terminal and without flags, it writes only the manifest and prints the next commands.</p>
       <p class="note">Running it again on a workspace that's already set up is safe. It updates what changed instead of starting over, and tells you so.</p></div></div>
-    <div class="row"><div class="cmd">cartograph sync<small>--fetch · --wait · --quiet · --background</small></div><div>
+    <div class="row"><div class="cmd">cartoline sync<small>--fetch · --wait · --quiet · --background</small></div><div>
       <p>Indexes only the commits added since the last run, on each repo's indexed branch. It also picks up folders added to or removed from the workspace file. If history was rewritten, it replays from the merge base. If another sync is already running, this one sets a flag and exits 0, and the running sync does one more round (D2). You rarely need to run it yourself, because reads start it in the background.</p></div></div>
-    <div class="row"><div class="cmd">cartograph status<small>--json · --check</small></div><div>
+    <div class="row"><div class="cmd">cartoline status<small>--json · --check</small></div><div>
       <p>Shows each repo's indexed commit, its HEAD, how many commits it's behind, whether it has uncommitted changes, and whether a sync is running. With <code>--check</code> it exits 3 when anything is behind.</p></div></div>
-    <div class="row"><div class="cmd">cartograph index --rebuild</div><div>
+    <div class="row"><div class="cmd">cartoline index --rebuild</div><div>
       <p>Builds the index again from nothing. It asks first and says how long it will take, about 40 minutes on acme. It writes a new file and renames it into place, so the old index stays readable until the new one is complete.</p></div></div>
-    <div class="row"><div class="cmd">cartograph verify<small>[other index | --manifest]</small></div><div>
+    <div class="row"><div class="cmd">cartoline verify<small>[other index | --manifest]</small></div><div>
       <p>Compares fact hashes, to show whether two indexes, or an index and a manifest, describe the same facts (B4).</p></div></div>
   </div>
 
   <h3>Optional ways to stay current</h3>
   <div class="list">
-    <div class="row"><div class="cmd">cartograph hooks install<small>remove · status</small></div><div>
-      <p>Adds hooks for post-commit, post-merge, post-checkout and post-rewrite, each running <code>cartograph sync --quiet --background</code>. On Git 2.54 and later these go in git config (<code>hook.cartograph.*</code>) and run alongside your other hooks. On older Git, Cartograph adds a marked block to an existing shell hook, and otherwise refuses and prints the line to add. If husky or lefthook manages your hooks, it prints a snippet for their config and writes nothing (D3).</p></div></div>
-    <div class="row"><div class="cmd">cartograph schedule hourly<small>off · status</small></div><div>
+    <div class="row"><div class="cmd">cartoline hooks install<small>remove · status</small></div><div>
+      <p>Adds hooks for post-commit, post-merge, post-checkout and post-rewrite, each running <code>cartoline sync --quiet --background</code>. On Git 2.54 and later these go in git config (<code>hook.cartoline.*</code>) and run alongside your other hooks. On older Git, Cartoline adds a marked block to an existing shell hook, and otherwise refuses and prints the line to add. If husky or lefthook manages your hooks, it prints a snippet for their config and writes nothing (D3).</p></div></div>
+    <div class="row"><div class="cmd">cartoline schedule hourly<small>off · status</small></div><div>
       <p>Runs <code>sync --fetch</code> every hour, to pick up what teammates have pushed. This is one user-level job that loops over every workspace in the registry, at a random minute past the hour: launchd on macOS, a systemd user timer on Linux, schtasks on Windows (D4).</p></div></div>
   </div>
 
   <h3>Reading the map</h3>
   <div class="list">
-    <div class="row"><div class="cmd">cartograph open<small>[cartograph:// link]</small></div><div><p>Serves the app, which is built into the binary, on 127.0.0.1 at a random port with a session token, then opens it. Given a share link, it opens that view (I7).</p></div></div>
-    <div class="row"><div class="cmd">cartograph mcp<small>--http · --list</small></div><div><p>Runs the MCP server over stdio. <code>--http</code> listens only on loopback, checks Host and Origin, and needs the token (F4).</p></div></div>
-    <div class="row"><div class="cmd">cartograph tool &lt;name&gt; [json]</div><div><p>Runs any MCP tool from the shell and prints its JSON result, so you can see exactly what an agent sees.</p></div></div>
-    <div class="row"><div class="cmd">cartograph impact &lt;ref&gt;<small>--working-tree · --wait · --format md|json</small></div><div><p>Prints what a branch, a commit range or your uncommitted changes would affect. A branch is read as an overlay on its base (B5). Your own CI can post the Markdown output. Cartograph never posts anything itself.</p></div></div>
-    <div class="row"><div class="cmd">cartograph check</div><div><p>Fails if a correction no longer matches anything, or if an architecture rule is broken by a link at <code>min_confidence</code> or above (H3, H6).</p></div></div>
-    <div class="row"><div class="cmd">cartograph ask "…"<small>--at &lt;date&gt; · --history · --forget</small></div><div><p>Asks the map a question through the same agent loop the app uses (G3). <code>--forget</code> wipes your Ask history.</p></div></div>
+    <div class="row"><div class="cmd">cartoline open<small>[cartoline:// link]</small></div><div><p>Serves the app, which is built into the binary, on 127.0.0.1 at a random port with a session token, then opens it. Given a share link, it opens that view (I7).</p></div></div>
+    <div class="row"><div class="cmd">cartoline mcp<small>--http · --list</small></div><div><p>Runs the MCP server over stdio. <code>--http</code> listens only on loopback, checks Host and Origin, and needs the token (F4).</p></div></div>
+    <div class="row"><div class="cmd">cartoline tool &lt;name&gt; [json]</div><div><p>Runs any MCP tool from the shell and prints its JSON result, so you can see exactly what an agent sees.</p></div></div>
+    <div class="row"><div class="cmd">cartoline impact &lt;ref&gt;<small>--working-tree · --wait · --format md|json</small></div><div><p>Prints what a branch, a commit range or your uncommitted changes would affect. A branch is read as an overlay on its base (B5). Your own CI can post the Markdown output. Cartoline never posts anything itself.</p></div></div>
+    <div class="row"><div class="cmd">cartoline check</div><div><p>Fails if a correction no longer matches anything, or if an architecture rule is broken by a link at <code>min_confidence</code> or above (H3, H6).</p></div></div>
+    <div class="row"><div class="cmd">cartoline ask "…"<small>--at &lt;date&gt; · --history · --forget</small></div><div><p>Asks the map a question through the same agent loop the app uses (G3). <code>--forget</code> wipes your Ask history.</p></div></div>
   </div>
 
   <h3>Agents, health and cleanup</h3>
   <div class="list">
-    <div class="row"><div class="cmd">cartograph agents install<small>remove · status · --project · --per-repo · --shared</small></div><div><p>Writes MCP config for every agent it finds, at user level by default. For Claude Code it suggests the plugin instead (section 6). It writes the short instruction block only where that agent needs one.</p></div></div>
-    <div class="row"><div class="cmd">cartograph doctor<small>--fix</small></div><div><p>Checks:</p>
+    <div class="row"><div class="cmd">cartoline agents install<small>remove · status · --project · --per-repo · --shared</small></div><div><p>Writes MCP config for every agent it finds, at user level by default. For Claude Code it suggests the plugin instead (section 6). It writes the short instruction block only where that agent needs one.</p></div></div>
+    <div class="row"><div class="cmd">cartoline doctor<small>--fix</small></div><div><p>Checks:</p>
       <ul>
         <li>the git version</li>
         <li>the workspace file, including <code>~</code> in paths</li>
@@ -283,13 +283,13 @@ Left out by files.exclude: `**/dist`.</pre>
         <li>clones of the same repo in more than one folder</li>
       </ul>
       <p>Each failure prints the exact command that fixes it. <code>--fix</code> runs only fixes that can be undone.</p></div></div>
-    <div class="row"><div class="cmd">cartograph report</div><div><p>Writes a report of the last failure to <code>reports/</code>, with paths and code removed. Nothing is sent anywhere.</p></div></div>
-    <div class="row"><div class="cmd">cartograph clean<small>--cache · --all</small></div><div><p>Deletes the cache, or with <code>--all</code> the index too. It asks first, and never touches committed files or Ask history.</p></div></div>
+    <div class="row"><div class="cmd">cartoline report</div><div><p>Writes a report of the last failure to <code>reports/</code>, with paths and code removed. Nothing is sent anywhere.</p></div></div>
+    <div class="row"><div class="cmd">cartoline clean<small>--cache · --all</small></div><div><p>Deletes the cache, or with <code>--all</code> the index too. It asks first, and never touches committed files or Ask history.</p></div></div>
   </div>
 
   <figure>
     <figcaption>first run</figcaption>
-<pre>$ cartograph init ~/code/acme
+<pre>$ cartoline init ~/code/acme
 Found acme.code-workspace with 7 folders.
 
   <span class="o">✓</span> billing-api      main   2,318 commits
@@ -303,25 +303,25 @@ Index 4 repos, 17,207 commits? This takes about 40 min. [Y/n] y
 <span class="c">  walking history  ████████████████████  17,207 / 17,207
   parsing files    ████████████████████  28,940 blobs, 61% from cache</span>
 <span class="o">✓</span> wrote the index (412 MB) in 38 min
-  ~/.cartograph/workspaces/7f3a91c2/index.cartograph
-<span class="o">✓</span> wrote cartograph.yaml and CARTOGRAPH.md
+  ~/.cartoline/workspaces/7f3a91c2/index.cartoline
+<span class="o">✓</span> wrote cartoline.yaml and CARTOLINE.md
 
-Add CARTOGRAPH.md to .gitignore? [Y/n] y
+Add CARTOLINE.md to .gitignore? [Y/n] y
 Set up coding agents? Found Claude Code, Cursor. [Y/n] y
   Claude Code: install the plugin with
-    /plugin marketplace add ax3cubed/cartograph
-    /plugin install cartograph
+    /plugin marketplace add ax3cubed/cartoline
+    /plugin install cartoline
 <span class="o">✓</span> Cursor: ~/.cursor/mcp.json
 
 The index catches up whenever you use it. To also sync after each commit or pull,
-run `cartograph hooks install`.</pre>
+run `cartoline hooks install`.</pre>
   </figure>
 
   <div class="scroll"><table>
     <thead><tr><th>Exit code</th><th>Meaning</th></tr></thead>
     <tbody>
       <tr><td><code>0</code></td><td>Done, the index is current, or a sync was already running and will cover this request.</td></tr>
-      <tr><td><code>1</code></td><td>Failed, including when the index format is newer than this CLI. The message names the fix, and <code>cartograph report</code> writes the details.</td></tr>
+      <tr><td><code>1</code></td><td>Failed, including when the index format is newer than this CLI. The message names the fix, and <code>cartoline report</code> writes the details.</td></tr>
       <tr><td><code>2</code></td><td>Bad arguments, or no workspace found here.</td></tr>
       <tr><td><code>3</code></td><td><code>status --check</code> only: one or more repos are behind.</td></tr>
     </tbody>
@@ -335,7 +335,7 @@ run `cartograph hooks install`.</pre>
 
   <h3>Reading <span class="tag r">readOnlyHint</span></h3>
   <div class="list">
-    <div class="row"><div class="cmd">status</div><div><p>The same data as <code>CARTOGRAPH.md</code>, plus any running jobs, when given a <code>job_id</code>. Agents are told to call it first.</p></div></div>
+    <div class="row"><div class="cmd">status</div><div><p>The same data as <code>CARTOLINE.md</code>, plus any running jobs, when given a <code>job_id</code>. Agents are told to call it first.</p></div></div>
     <div class="row"><div class="cmd">find</div><div><p>Services, modules, files, symbols or entrypoints (<code>kind</code>), by name or path. Results are ranked by fan-in.</p></div></div>
     <div class="row"><div class="cmd">describe</div><div><p>A node's description, kind, owner and links. For a contract, its operations and who serves and calls each one. Text that comes from the repo is returned only on request, in <code>untrusted_text</code> fields (F8).</p></div></div>
     <div class="row"><div class="cmd">neighbors</div><div><p>Links into or out of a node: <code>direction</code> is <code>callers</code>, <code>callees</code>, <code>deps</code> or <code>dependents</code>, with optional <code>depth</code>, <code>kinds</code> and <code>cross_service</code>.</p></div></div>
@@ -346,33 +346,33 @@ run `cartograph hooks install`.</pre>
   <h3>Operating</h3>
   <div class="list">
     <div class="row"><div class="cmd">sync<span class="tag w">idempotent</span></div><div><p>Returns the result if it finishes within <code>wait_ms</code> (15 s by default). Otherwise it returns a <code>job_id</code> to pass to <code>status</code>. It sends progress notifications when the client provides a progress token. When there's no index yet, <code>sync</code> runs init, and in that case it defaults to <code>dry_run: true</code>, returning the folder resolution table from section 1 without writing anything.</p></div></div>
-    <div class="row"><div class="cmd">correct<span class="tag w">writes file</span></div><div><p>Adds an entry to <code>cartograph.overrides.yaml</code> and returns the diff. It needs a <code>reason</code>, and stores data, never instructions.</p></div></div>
+    <div class="row"><div class="cmd">correct<span class="tag w">writes file</span></div><div><p>Adds an entry to <code>cartoline.overrides.yaml</code> and returns the diff. It needs a <code>reason</code>, and stores data, never instructions.</p></div></div>
   </div>
   <p class="note">The MCP server never runs <code>index --rebuild</code>, <code>clean</code>, <code>hooks</code> or <code>schedule</code>. No tool runs code or uses the network, and <code>sync</code> only acts on repos in the registry. Server <code>instructions</code> are kept under 4,096 characters and never include text from the repos.</p>
 </section>
 
 <section aria-labelledby="s-agents">
   <div class="head"><h2 id="s-agents">6 · Setting up coding agents</h2><span>F5 · F6 · G1</span></div>
-  <p>Agent setup is per user by default, so you don't have to commit anything in N repos and teammates without Cartograph don't get a server that won't start. <code>--project</code> writes config to the workspace folder. <code>--per-repo</code> writes it into every repo.</p>
+  <p>Agent setup is per user by default, so you don't have to commit anything in N repos and teammates without Cartoline don't get a server that won't start. <code>--project</code> writes config to the workspace folder. <code>--per-repo</code> writes it into every repo.</p>
   <div class="scroll"><table>
     <thead><tr><th>Agent</th><th>MCP server</th><th>Instructions</th></tr></thead>
     <tbody>
-      <tr><td>Claude Code</td><td>The <b>Cartograph plugin</b>: MCP server, skill, and a SessionStart hook that prints one line about how current the index is</td><td>The plugin's skill. Without the plugin, a block in <code>CLAUDE.local.md</code>, or in <code>CLAUDE.md</code> with <code>--shared</code></td></tr>
-      <tr><td>Cursor</td><td><code>~/.cursor/mcp.json</code></td><td><code>.cursor/rules/cartograph.mdc</code></td></tr>
+      <tr><td>Claude Code</td><td>The <b>Cartoline plugin</b>: MCP server, skill, and a SessionStart hook that prints one line about how current the index is</td><td>The plugin's skill. Without the plugin, a block in <code>CLAUDE.local.md</code>, or in <code>CLAUDE.md</code> with <code>--shared</code></td></tr>
+      <tr><td>Cursor</td><td><code>~/.cursor/mcp.json</code></td><td><code>.cursor/rules/cartoline.mdc</code></td></tr>
       <tr><td>VS Code (Copilot)</td><td>user <code>mcp.json</code>, <code>"type": "stdio"</code></td><td><code>.github/copilot-instructions.md</code> block</td></tr>
-      <tr><td>Codex and others</td><td><code>~/.codex/config.toml</code> → <code>[mcp_servers.cartograph]</code></td><td><code>AGENTS.md</code> block</td></tr>
+      <tr><td>Codex and others</td><td><code>~/.codex/config.toml</code> → <code>[mcp_servers.cartoline]</code></td><td><code>AGENTS.md</code> block</td></tr>
     </tbody>
   </table></div>
 
   <div class="two">
     <figure>
-      <figcaption>the plugin, published from the Cartograph repo</figcaption>
+      <figcaption>the plugin, published from the Cartoline repo</figcaption>
 <pre>.claude-plugin/marketplace.json
-plugins/cartograph/
+plugins/cartoline/
 ├── .claude-plugin/plugin.json
-├── .mcp.json        <span class="c">{ "cartograph": { "command": "cartograph", "args": ["mcp"] } }</span>
-├── skills/cartograph/SKILL.md
-└── hooks/hooks.json <span class="c">SessionStart: cartograph status --line</span></pre>
+├── .mcp.json        <span class="c">{ "cartoline": { "command": "cartoline", "args": ["mcp"] } }</span>
+├── skills/cartoline/SKILL.md
+└── hooks/hooks.json <span class="c">SessionStart: cartoline status --line</span></pre>
     </figure>
     <figure>
       <figcaption>why a plugin for Claude Code</figcaption>
@@ -382,29 +382,29 @@ plugins/cartograph/
 
   <figure>
     <figcaption>the instruction block (for agents without the plugin)</figcaption>
-<pre><span class="c">&lt;!-- cartograph:start · managed by `cartograph agents install` --&gt;</span>
-## Codebase map (Cartograph)
-This repo is part of a Cartograph workspace. Use the `cartograph` MCP tools.
+<pre><span class="c">&lt;!-- cartoline:start · managed by `cartoline agents install` --&gt;</span>
+## Codebase map (Cartoline)
+This repo is part of a Cartoline workspace. Use the `cartoline` MCP tools.
 - Call `status` first. Each answer says how current the index is.
 - Before changing code another service may depend on, call `impact` with the paths.
   Read "likely" and "guessed" results as leads to check, not facts.
 - For uncommitted work, pass `working_tree: true`.
 - If a link is wrong, call `correct` with a reason instead of working around it.
-<span class="c">&lt;!-- cartograph:end --&gt;</span></pre>
+<span class="c">&lt;!-- cartoline:end --&gt;</span></pre>
   </figure>
-  <p class="note">The block holds pointers only, never state, and doesn't <code>@</code>-import <code>CARTOGRAPH.md</code>. An import would load the whole file into every session, and the state would be out of date before the session ended.</p>
-  <p class="note">Using Claude Code itself as the model for Ask: Cartograph doesn't build in the Claude Agent SDK and never offers a claude.ai sign-in, because Anthropic's terms don't allow third-party apps to do that. Your own Claude Code uses Cartograph through the plugin instead. An "External agent" option over ACP may come later (G1, G2).</p>
+  <p class="note">The block holds pointers only, never state, and doesn't <code>@</code>-import <code>CARTOLINE.md</code>. An import would load the whole file into every session, and the state would be out of date before the session ended.</p>
+  <p class="note">Using Claude Code itself as the model for Ask: Cartoline doesn't build in the Claude Agent SDK and never offers a claude.ai sign-in, because Anthropic's terms don't allow third-party apps to do that. Your own Claude Code uses Cartoline through the plugin instead. An "External agent" option over ACP may come later (G1, G2).</p>
 </section>
 
 <section aria-labelledby="s-state">
-  <div class="head"><h2 id="s-state">7 · Index states</h2><span>the state field in CARTOGRAPH.md, status and the app</span></div>
+  <div class="head"><h2 id="s-state">7 · Index states</h2><span>the state field in CARTOLINE.md, status and the app</span></div>
   <div class="flow" aria-label="State flow">
     <span>none</span><i>init →</i><span>syncing</span><i>→</i><span>current</span><i>new commits →</i><span>behind</span><i>next read →</i><span>syncing</span><i>→</i><span>current</span>
   </div>
   <div class="scroll"><table>
     <thead><tr><th>State</th><th>What it means</th><th>What reads do</th><th>Way out</th></tr></thead>
     <tbody>
-      <tr><td><span class="st n">none</span></td><td>No index for this workspace.</td><td>Tools return an error that names <code>cartograph init</code>. MCP <code>sync</code> offers a dry run.</td><td><code>init</code></td></tr>
+      <tr><td><span class="st n">none</span></td><td>No index for this workspace.</td><td>Tools return an error that names <code>cartoline init</code>. MCP <code>sync</code> offers a dry run.</td><td><code>init</code></td></tr>
       <tr><td><span class="st ok">current</span></td><td>Every repo's indexed commit is its HEAD.</td><td>Answer normally.</td><td>n/a</td></tr>
       <tr><td><span class="st w">behind</span></td><td>One or more repos have newer commits.</td><td>Answer at once, report how far behind, and start a sync in the background.</td><td>Happens on its own</td></tr>
       <tr><td><span class="st n">syncing</span></td><td>The writer holds the lock.</td><td>Answer from the snapshot the read started on (WAL).</td><td>Wait</td></tr>
@@ -420,7 +420,7 @@ This repo is part of a Cartograph workspace. Use the `cartograph` MCP tools.
   <div class="head"><h2 id="s-edges">8 · Cases to handle</h2><span>each one gets a clear message, not a crash</span></div>
   <div class="list">
     <div class="row"><div class="cmd">Branches and PRs</div><div><p>The timeline covers one branch per repo. <code>impact &lt;ref&gt;</code> and the checked-out branch get an overlay on their base, which costs about as much as the diff and is dropped once the branch merges (B5). <code>status</code> says when HEAD is on a branch other than the indexed one.</p></div></div>
-    <div class="row"><div class="cmd">Shallow clones</div><div><p>Cartograph indexes the history that's present and marks the repo <code>shallow</code>. The message names <code>git fetch --unshallow</code>.</p></div></div>
+    <div class="row"><div class="cmd">Shallow clones</div><div><p>Cartoline indexes the history that's present and marks the repo <code>shallow</code>. The message names <code>git fetch --unshallow</code>.</p></div></div>
     <div class="row"><div class="cmd">Detached HEAD</div><div><p>The configured branch is indexed. <code>impact --working-tree</code> still covers whatever is checked out.</p></div></div>
     <div class="row"><div class="cmd">Submodules, nested repos</div><div><p>They're indexed only if the workspace file lists them as folders.</p></div></div>
     <div class="row"><div class="cmd">Same repo cloned twice</div><div><p>The registry matches repos by remote URL and root commit, and <code>doctor</code> warns.</p></div></div>

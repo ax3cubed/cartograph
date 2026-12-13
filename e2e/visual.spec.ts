@@ -17,7 +17,7 @@ const THEMES = ["dark", "light"] as const;
 for (const theme of THEMES) {
   test.describe(theme, () => {
     test.beforeEach(async ({ context, page }) => {
-      await context.addInitScript((t) => localStorage.setItem("cartograph:appearance", JSON.stringify({ theme: t, motion: "reduce" })), theme);
+      await context.addInitScript((t) => localStorage.setItem("cartoline:appearance", JSON.stringify({ theme: t, motion: "reduce" })), theme);
       await page.clock.setFixedTime(TODAY);
     });
     for (const r of [...ROUTES, { path: "/", name: "map-table", ready: ROUTES[0].ready }]) {

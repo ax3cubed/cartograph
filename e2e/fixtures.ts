@@ -1,4 +1,4 @@
-// HD-05 fixtures: the real `cartograph serve` on a copy of the golden data folder, and a browser that can reach
+// HD-05 fixtures: the real `cartoline serve` on a copy of the golden data folder, and a browser that can reach
 // nothing but it. Any request off loopback is aborted and fails the test, so every run doubles as a "nothing leaves
 // the machine" check (HD-11).
 import { test as base, expect, type Page } from "@playwright/test";
@@ -13,14 +13,14 @@ export type Served = { origin: string; token: string; home: string };
 
 /** Starts the binary on a fresh data folder: a copy of the golden one, or an empty one (first run). */
 export async function serve(golden = true): Promise<Served & { stop: () => Promise<void> }> {
-  const home = mkdtempSync(join(tmpdir(), "cartograph-e2e-w-"));
-  if (golden) cpSync(process.env.CARTOGRAPH_E2E_GOLDEN!, home, { recursive: true });
+  const home = mkdtempSync(join(tmpdir(), "cartoline-e2e-w-"));
+  if (golden) cpSync(process.env.CARTOLINE_E2E_GOLDEN!, home, { recursive: true });
   else mkdirSync(join(home, "workspaces"));
-  const child = spawn(process.env.CARTOGRAPH_E2E_BIN!, ["serve", "--port", "0"], {
+  const child = spawn(process.env.CARTOLINE_E2E_BIN!, ["serve", "--port", "0"], {
     // HOME too: the folder picker and the registry never see the real one.
-    env: { ...process.env, CARTOGRAPH_HOME: home, HOME: home, USERPROFILE: home, NO_COLOR: "1", PATH: E2E_PATH,
+    env: { ...process.env, CARTOLINE_HOME: home, HOME: home, USERPROFILE: home, NO_COLOR: "1", PATH: E2E_PATH,
       // Keys land in credentials.toml under the temp folder, never in this machine's keychain.
-      CARTOGRAPH_KEYSTORE: "file" },
+      CARTOLINE_KEYSTORE: "file" },
     stdio: "ignore",
   });
   const stop = async () => {
@@ -40,7 +40,7 @@ export async function serve(golden = true): Promise<Served & { stop: () => Promi
     } catch { /* written but not listening yet */ }
   }
   await stop();
-  throw new Error("cartograph serve didn't start");
+  throw new Error("cartoline serve didn't start");
 }
 
 const local = (u: URL) => u.hostname === "127.0.0.1" || u.protocol === "data:" || u.protocol === "blob:" || u.protocol === "about:";
@@ -51,11 +51,11 @@ export const test = base.extend<{ go: (path: string, on?: Page) => Promise<void>
   context: async ({ context, workspace }, use) => {
     const off: string[] = [];
     await context.route((u) => !local(u), (r) => { off.push(r.request().url()); return r.abort("blockedbyclient"); });
-    await context.addInitScript((ws) => { try { localStorage.setItem("cartograph.workspace", ws); } catch { /* opaque origin */ } }, workspace);
+    await context.addInitScript((ws) => { try { localStorage.setItem("cartoline.workspace", ws); } catch { /* opaque origin */ } }, workspace);
     await use(context);
     expect(off, "requests that tried to leave the machine").toEqual([]);
   },
-  /** Opens `path` as `cartograph open` would: the session token rides in the fragment once. */
+  /** Opens `path` as `cartoline open` would: the session token rides in the fragment once. */
   go: async ({ page, served }, use) => {
     await use(async (path, on = page) => { await open(on, served, path); });
   },

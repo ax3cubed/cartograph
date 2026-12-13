@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Cartograph</title>
-<meta name="description" content="Cartograph is an open-source codebase map. Services, modules and files each get a plain description, and every link between them is tied to the git commit that added or removed it. Works on one repository or a whole workspace. MIT licensed.">
+<title>Cartoline</title>
+<meta name="description" content="Cartoline is an open-source codebase map. Services, modules and files each get a plain description, and every link between them is tied to the git commit that added or removed it. Works on one repository or a whole workspace. MIT licensed.">
 <link rel="icon" href="assets/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -255,10 +255,10 @@ pre{margin:20px 0 14px;padding:18px 20px;border:1px solid var(--line);border-rad
 
 <header class="hdr" id="top">
   <div class="wrap hdr-in">
-    <a class="brand" href="#top" aria-label="Cartograph, back to top">
-      <img class="mark-dark" src="assets/cartograph-mark-dark.svg" width="28" height="28" alt="">
-      <img class="mark-light" src="assets/cartograph-mark-light.svg" width="28" height="28" alt="">
-      <span>cartograph</span>
+    <a class="brand" href="#top" aria-label="Cartoline, back to top">
+      <img class="mark-dark" src="assets/cartoline-mark-dark.svg" width="28" height="28" alt="">
+      <img class="mark-light" src="assets/cartoline-mark-light.svg" width="28" height="28" alt="">
+      <span>cartoline</span>
     </a>
     <nav class="nav" aria-label="Sections">
       <a href="#features">Features</a>
@@ -271,7 +271,7 @@ pre{margin:20px 0 14px;padding:18px 20px;border:1px solid var(--line);border-rad
         <svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M5.3 18.7l1.5-1.5M17.2 6.8l1.5-1.5"/></svg>
         <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.2A8 8 0 0 1 9.8 4a8 8 0 1 0 10.2 10.2z"/></svg>
       </button>
-      <a class="btn btn-sm" href="https://github.com/ax3cubed/cartograph" rel="noopener">GitHub</a>
+      <a class="btn btn-sm" href="https://github.com/ax3cubed/cartoline" rel="noopener">GitHub</a>
     </div>
   </div>
 </header>
@@ -307,9 +307,9 @@ pre{margin:20px 0 14px;padding:18px 20px;border:1px solid var(--line);border-rad
 
     <div class="hero-text">
       <h1 id="hero-title">Understand a codebase without reading all of it.</h1>
-      <p class="hero-sub">Cartograph draws a workspace as a map of services, modules and files, says in plain words what each one does, and ties every link between them to the commit that added or removed it.</p>
+      <p class="hero-sub">Cartoline draws a workspace as a map of services, modules and files, says in plain words what each one does, and ties every link between them to the commit that added or removed it.</p>
       <div class="cta">
-        <a class="btn btn-primary" href="https://github.com/ax3cubed/cartograph" rel="noopener">View on GitHub</a>
+        <a class="btn btn-primary" href="https://github.com/ax3cubed/cartoline" rel="noopener">View on GitHub</a>
         <a class="btn" href="#research">How the indexer works</a>
       </div>
       <p class="statusline">Open source · MIT · one repository or a whole workspace · runs on your machine</p>
@@ -317,7 +317,7 @@ pre{margin:20px 0 14px;padding:18px 20px;border:1px solid var(--line);border-rad
 
     <figure class="shot">
       <div class="shot-bar" aria-hidden="true"><i></i><i></i><i></i><span>Network</span></div>
-      <img src="assets/screens/network.png" width="1600" height="1000" fetchpriority="high" alt="The Cartograph map in its Network layout: services as large hubs with their modules around them and links drawn between them, a list of services on the left, a side panel with link counts, a trend chart and recent relationship changes on the right, and a month timeline along the bottom.">
+      <img src="assets/screens/network.png" width="1600" height="1000" fetchpriority="high" alt="The Cartoline map in its Network layout: services as large hubs with their modules around them and links drawn between them, a list of services on the left, a side panel with link counts, a trend chart and recent relationship changes on the right, and a month timeline along the bottom.">
     </figure>
   </div>
 </section>
@@ -326,23 +326,23 @@ pre{margin:20px 0 14px;padding:18px 20px;border:1px solid var(--line);border-rad
   <div class="wrap">
     <div class="head">
       <h2 id="features-title">What it does</h2>
-      <p>Cartograph indexes the full git history of your code and turns it into a map you can read, scrub through time and ask questions of. Everything runs on your machine.</p>
+      <p>Cartoline indexes the full git history of your code and turns it into a map you can read, scrub through time and ask questions of. Everything runs on your machine.</p>
     </div>
 
     <article class="feat">
       <div class="feat-text">
         <h3>Point it at your code</h3>
-        <p>Give Cartograph one git repository, a folder of repositories or a VS Code workspace file. It reads the history straight from git, not from your working tree, and it never writes to your repositories.</p>
+        <p>Give Cartoline one git repository, a folder of repositories or a VS Code workspace file. It reads the history straight from git, not from your working tree, and it never writes to your repositories.</p>
         <p>It reads TypeScript, JavaScript, Go, Python and PHP, and finds the services inside each repository from their manifests. Later runs only process the commits that are new.</p>
       </div>
       <pre tabindex="0" aria-label="Example index commands"><code><span class="c"># one repository</span>
-cartograph index .
+cartoline index .
 
 <span class="c"># every repository in a folder</span>
-cartograph index ~/code/acme
+cartoline index ~/code/acme
 
 <span class="c"># a VS Code workspace file</span>
-cartograph index acme.code-workspace</code></pre>
+cartoline index acme.code-workspace</code></pre>
     </article>
 
     <article class="feat feat-flip">
@@ -508,7 +508,7 @@ cartograph index acme.code-workspace</code></pre>
   <div class="wrap">
     <div class="head">
       <h2 id="research-title">The research behind the indexer</h2>
-      <p>The usual way to learn when each link appeared is to check out every commit and index the code again. On a real history that is tens of millions of parses. Cartograph's indexer processes only what each commit changed, parses each version of a file once, and gets exactly the same answer.</p>
+      <p>The usual way to learn when each link appeared is to check out every commit and index the code again. On a real history that is tens of millions of parses. Cartoline's indexer processes only what each commit changed, parses each version of a file once, and gets exactly the same answer.</p>
     </div>
 
     <dl class="stats">
@@ -517,7 +517,7 @@ cartograph index acme.code-workspace</code></pre>
       <div><dt>24 of 24</dt><dd>sampled commits where the result is identical to a from-scratch index</dd></div>
       <div><dt>105 ms</dt><dd>prototype: to take in 100 new commits, held in memory</dd></div>
     </dl>
-    <p class="stats-note">These are the research prototype's numbers: measured on the public remotion repository with a script that finds imports by pattern matching and resolves them from a candidate list, on a laptop under load. The Rust indexer, with a real parser and module resolver, takes longer; its measured times are in the repository's phase 1 notes (docs/research/phase1-indexer.md). Median of nine runs; the speed-up ranged from 266× to 364× across three runs. The method, every number and its limits are in the <a href="research.html">research note</a>, and the script is <a href="https://github.com/ax3cubed/cartograph/tree/main/docs/research" rel="noopener">in the repository</a>.</p>
+    <p class="stats-note">These are the research prototype's numbers: measured on the public remotion repository with a script that finds imports by pattern matching and resolves them from a candidate list, on a laptop under load. The Rust indexer, with a real parser and module resolver, takes longer; its measured times are in the repository's phase 1 notes (docs/research/phase1-indexer.md). Median of nine runs; the speed-up ranged from 266× to 364× across three runs. The method, every number and its limits are in the <a href="research.html">research note</a>, and the script is <a href="https://github.com/ax3cubed/cartoline/tree/main/docs/research" rel="noopener">in the repository</a>.</p>
 
     <div class="stage">
       <div class="stage-head">
@@ -566,7 +566,7 @@ cartograph index acme.code-workspace</code></pre>
         </ul>
         <aside class="note" aria-labelledby="prior-title">
           <h4 id="prior-title">Where it comes from</h4>
-          <p>The parts are established work: per-file analysis keyed by git blob id (GitHub's stack graphs), oldest-first replay that records the commits adding and deleting each symbol (Sourcegraph's Rockskip), revision ranges over whole histories (LISA), and the missing-file watch lists that webpack and TypeScript use in watch mode. The combination and the measurements are Cartograph's own. It is an engineering synthesis, not a peer-reviewed result.</p>
+          <p>The parts are established work: per-file analysis keyed by git blob id (GitHub's stack graphs), oldest-first replay that records the commits adding and deleting each symbol (Sourcegraph's Rockskip), revision ranges over whole histories (LISA), and the missing-file watch lists that webpack and TypeScript use in watch mode. The combination and the measurements are Cartoline's own. It is an engineering synthesis, not a peer-reviewed result.</p>
           <p class="more"><a href="research.html">Read the research note</a></p>
         </aside>
       </div>
@@ -578,28 +578,28 @@ cartograph index acme.code-workspace</code></pre>
   <div class="wrap">
     <div class="head">
       <h2 id="oss-title">Open source, MIT licensed</h2>
-      <p>There is no hosted version, no account and nothing to pay for. Cartograph is code you clone and run.</p>
+      <p>There is no hosted version, no account and nothing to pay for. Cartoline is code you clone and run.</p>
     </div>
 
     <div class="oss">
       <div>
         <h3>Run it locally</h3>
         <p>You need Node.js and pnpm.</p>
-        <pre tabindex="0" aria-label="Commands to run Cartograph locally"><code>git clone https://github.com/ax3cubed/cartograph
-cd cartograph
+        <pre tabindex="0" aria-label="Commands to run Cartoline locally"><code>git clone https://github.com/ax3cubed/cartoline
+cd cartoline
 pnpm install
 pnpm dev</code></pre>
-        <p class="fine">Then run <code>cartograph index</code> on a repository or a folder of them, and open the local address that <code>pnpm dev</code> prints.</p>
+        <p class="fine">Then run <code>cartoline index</code> on a repository or a folder of them, and open the local address that <code>pnpm dev</code> prints.</p>
 
         <h3>Contribute</h3>
-        <p>Contributions are welcome. The <a href="https://github.com/ax3cubed/cartograph/blob/main/docs/ROADMAP.md" rel="noopener">roadmap</a> is the list of what is open, and <a href="https://github.com/ax3cubed/cartograph/issues" rel="noopener">issues</a> and <a href="https://github.com/ax3cubed/cartograph/pulls" rel="noopener">pull requests</a> on GitHub are where the work happens.</p>
+        <p>Contributions are welcome. The <a href="https://github.com/ax3cubed/cartoline/blob/main/docs/ROADMAP.md" rel="noopener">roadmap</a> is the list of what is open, and <a href="https://github.com/ax3cubed/cartoline/issues" rel="noopener">issues</a> and <a href="https://github.com/ax3cubed/cartoline/pulls" rel="noopener">pull requests</a> on GitHub are where the work happens.</p>
       </div>
 
       <div class="support">
         <h3>Support the project</h3>
-        <p>Cartograph is free and MIT licensed. If it is useful to you, star the repo so other people can find it, or buy the maintainer a coffee.</p>
+        <p>Cartoline is free and MIT licensed. If it is useful to you, star the repo so other people can find it, or buy the maintainer a coffee.</p>
         <div class="cta">
-          <a class="btn btn-primary" href="https://github.com/ax3cubed/cartograph" rel="noopener">Star the repo</a>
+          <a class="btn btn-primary" href="https://github.com/ax3cubed/cartoline" rel="noopener">Star the repo</a>
           <a class="btn" href="https://buymeacoffee.com/adeolaakin5" rel="noopener">Buy Me a Coffee</a>
         </div>
       </div>
@@ -611,14 +611,14 @@ pnpm dev</code></pre>
 
 <footer class="foot">
   <div class="wrap foot-in">
-    <a class="brand" href="#top" aria-label="Cartograph, back to top">
-      <img class="mark-dark" src="assets/cartograph-mark-dark.svg" width="22" height="22" alt="" loading="lazy">
-      <img class="mark-light" src="assets/cartograph-mark-light.svg" width="22" height="22" alt="" loading="lazy">
-      <span>cartograph</span>
+    <a class="brand" href="#top" aria-label="Cartoline, back to top">
+      <img class="mark-dark" src="assets/cartoline-mark-dark.svg" width="22" height="22" alt="" loading="lazy">
+      <img class="mark-light" src="assets/cartoline-mark-light.svg" width="22" height="22" alt="" loading="lazy">
+      <span>cartoline</span>
     </a>
     <p>Released under the MIT licence.</p>
     <ul>
-      <li><a href="https://github.com/ax3cubed/cartograph" rel="noopener">GitHub</a></li>
+      <li><a href="https://github.com/ax3cubed/cartoline" rel="noopener">GitHub</a></li>
       <li><a href="get-started.html">Get started</a></li>
       <li><a href="cli.html">Commands</a></li>
       <li><a href="config.html">Configuration</a></li>
@@ -632,7 +632,7 @@ pnpm dev</code></pre>
 
 <script>
 (function(){
-  var root=document.documentElement,btn=document.getElementById('theme'),key='cartograph-theme',saved;
+  var root=document.documentElement,btn=document.getElementById('theme'),key='cartoline-theme',saved;
   var mq=window.matchMedia?matchMedia('(prefers-color-scheme: light)'):null;
   try{saved=localStorage.getItem(key)}catch(e){}
   if(saved==='light'||saved==='dark')root.dataset.theme=saved;

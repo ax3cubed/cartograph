@@ -1,0 +1,7 @@
+---
+source: crates/cartoline-cli/tests/frame.rs
+expression: text(&o.stderr)
+---
+error: no home folder found
+  why: neither HOME nor USERPROFILE is set, so ~/.cartoline has no location
+  try: set CARTOLINE_HOME to a local folder

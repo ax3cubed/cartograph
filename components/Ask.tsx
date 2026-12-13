@@ -192,7 +192,7 @@ export default function Ask({ t, answer, onAnswer, onOpen, onCitation, context, 
               <AiMark size={page ? 36 : 28} />
               <h2>{ctx ? `Ask about ${ctx.name}` : "Ask about this codebase"}</h2>
               <p>Answers come from the map and cite the files they use, so you can check each one. Type @ to name a file, or / for a tool.</p>
-              {!live && <p className="ask-notice" role="status">Ask needs the local Cartograph server. Open this page from cartograph open.</p>}
+              {!live && <p className="ask-notice" role="status">Ask needs the local Cartoline server. Open this page from cartoline open.</p>}
               <div className="ask-starters" aria-label="Suggested questions" role="group">
                 {starters.map(({ q, icon: Icon }) => (
                   <button type="button" key={q} className="ask-starter" onClick={() => ask(q, ctx ? { ids: [ctx.id] } : {})}>

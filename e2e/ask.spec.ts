@@ -30,7 +30,7 @@ const ask = async (page: Page, text: string) => {
 for (const theme of THEMES) {
   test.describe(`Ask with no model, ${theme}`, () => {
     test.beforeEach(async ({ context }) => {
-      await context.addInitScript((t) => localStorage.setItem("cartograph:appearance", JSON.stringify({ theme: t, motion: "reduce" })), theme);
+      await context.addInitScript((t) => localStorage.setItem("cartoline:appearance", JSON.stringify({ theme: t, motion: "reduce" })), theme);
     });
 
     test("a question streams the engine's answer with checked citations, and no key is anywhere", async ({ page, go }) => {
@@ -210,9 +210,9 @@ for (const theme of THEMES) {
     });
 
     test("the floating panel asks from any route", async ({ page, context, go }) => {
-      await context.addInitScript(() => localStorage.setItem("cartograph:ask", JSON.stringify({ mode: "floating", float: "open", threads: [] })));
+      await context.addInitScript(() => localStorage.setItem("cartoline:ask", JSON.stringify({ mode: "floating", float: "open", threads: [] })));
       await go("/entrypoints");
-      const panel = page.getByRole("dialog", { name: "Cartograph AI" });
+      const panel = page.getByRole("dialog", { name: "Cartoline AI" });
       await expect(panel).toBeVisible();
       await panel.locator("#ask-input").fill("What does auth-service do?");
       await send(panel).click();

@@ -1,5 +1,5 @@
 // FE-05 live events. One stream per browser, GET /api/v1/events, read with fetch (EventSource can't send the bearer
-// header). The tab holding the Web Lock "cartograph-events" owns the connection and rebroadcasts each event on a
+// header). The tab holding the Web Lock "cartoline-events" owns the connection and rebroadcasts each event on a
 // BroadcastChannel, so 8 tabs hold 1 of the browser's 6 HTTP/1.1 connections. Reconnects resume with Last-Event-ID,
 // backing off from 0.5 s to 15 s with jitter. Events reach the app coalesced per animation frame.
 //
@@ -143,7 +143,7 @@ async function connect(signal: AbortSignal, deliver: (e: Wire) => void) {
       res = await fetch("/api/v1/events", { headers: h, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", signal });
     } catch {
       if (signal.aborted) return;
-      deliver({ event: "_up", data: { up: false } }); // nothing listens: "Cartograph isn't running"
+      deliver({ event: "_up", data: { up: false } }); // nothing listens: "Cartoline isn't running"
     }
     if (res) {
       deliver({ event: "_up", data: { up: true } });
@@ -175,10 +175,10 @@ let stop: (() => void) | null = null;
 export function startEvents(): () => void {
   if (stop) return stop;
   const ac = new AbortController();
-  const ch = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("cartograph-events");
+  const ch = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("cartoline-events");
   if (ch) ch.onmessage = (m: MessageEvent<Wire>) => receive(m.data);
   const own = () => connect(ac.signal, (e) => { ch?.postMessage(e); receive(e); });
-  if (navigator.locks) navigator.locks.request("cartograph-events", { signal: ac.signal }, () => own()).catch(() => { /* aborted while waiting */ });
+  if (navigator.locks) navigator.locks.request("cartoline-events", { signal: ac.signal }, () => own()).catch(() => { /* aborted while waiting */ });
   else void own();
   stop = () => { ac.abort(); ch?.close(); stop = null; };
   return stop;

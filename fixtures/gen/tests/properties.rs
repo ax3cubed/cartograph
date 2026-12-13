@@ -6,17 +6,17 @@
 //! every later run.
 //!
 //! The properties that need the sync command (incremental equals full, SIGKILL) run the binary and
-//! live in `crates/cartograph-cli/tests/props.rs`.
+//! live in `crates/cartoline-cli/tests/props.rs`.
 
 mod support;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use cartograph_facts::{FactCache, from_scratch};
-use cartograph_git::Repo;
-use cartograph_index::build::{links_at, walk_and_extract};
-use cartograph_parse::extractor_for;
-use cartograph_store::Index;
+use cartoline_facts::{FactCache, from_scratch};
+use cartoline_git::Repo;
+use cartoline_index::build::{links_at, walk_and_extract};
+use cartoline_parse::extractor_for;
+use cartoline_store::Index;
 use proptest::prelude::*;
 use proptest::test_runner::FileFailurePersistence;
 use support::{Commit, import};
@@ -144,16 +144,16 @@ proptest! {
         let d = tempfile::tempdir().unwrap();
         let dir = d.path().join("repo");
         import(&dir, &history(&steps));
-        let out = d.path().join("index.cartograph");
+        let out = d.path().join("index.cartoline");
         let mut cache = FactCache::open(&d.path().join("facts.db")).unwrap();
-        cartograph_index::build_single(&dir, None, &out, &mut cache, 1).unwrap();
+        cartoline_index::build_single(&dir, None, &out, &mut cache, 1).unwrap();
         let ix = Index::open_read(&out).unwrap();
 
         let repo = Repo::open(&dir).unwrap();
         let (walked, facts, ..) = walk_and_extract(&repo, repo.head().unwrap(), &mut cache, 1).unwrap();
         prop_assert_eq!(walked.len(), steps.len());
         for (seq, step) in walked.iter().enumerate() {
-            let tree = repo.tree_at(step.sha, cartograph_parse::tracked).unwrap();
+            let tree = repo.tree_at(step.sha, cartoline_parse::tracked).unwrap();
             let direct = tree
                 .iter()
                 .map(|(p, o)| (p.clone(), facts[&(*o, extractor_for(p).unwrap().1)].clone()))

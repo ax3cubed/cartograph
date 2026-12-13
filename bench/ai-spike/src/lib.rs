@@ -442,7 +442,7 @@ pub fn key_header(kind: AdapterKind) -> &'static str {
 /// set, get, delete, then get again (expects NoEntry) under a throwaway service name.
 pub fn keyring_roundtrip() -> Result<Vec<String>, String> {
     let mut log = Vec::new();
-    let entry = keyring::Entry::new("cartograph-spike", "phase0").map_err(|e| e.to_string())?;
+    let entry = keyring::Entry::new("cartoline-spike", "phase0").map_err(|e| e.to_string())?;
     log.push(format!(
         "store_status: {:?}",
         keyring::Entry::store_status()
@@ -470,7 +470,7 @@ pub fn keyring_roundtrip() -> Result<Vec<String>, String> {
 
 /// One step of the upgrade check, so set and get can run from different binaries.
 pub fn keyring_step(step: &str) -> Result<String, String> {
-    let entry = keyring::Entry::new("cartograph-spike", "upgrade").map_err(|e| e.to_string())?;
+    let entry = keyring::Entry::new("cartoline-spike", "upgrade").map_err(|e| e.to_string())?;
     match step {
         "set" => entry
             .set_password("not-a-real-key")
@@ -487,7 +487,7 @@ pub fn keyring_step(step: &str) -> Result<String, String> {
 
 // ---------------------------------------------------------------- ACP
 
-/// The client capabilities Cartograph would send in `initialize`: the default, which offers
+/// The client capabilities Cartoline would send in `initialize`: the default, which offers
 /// no file system and no terminal.
 pub fn acp_client_caps_default() -> Value {
     serde_json::to_value(agent_client_protocol::v1::schema::ClientCapabilities::default()).unwrap()

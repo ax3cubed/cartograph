@@ -58,7 +58,7 @@ export default function MapRoute() {
   if (mode === "checking") return null;
   return (
     <div className="sh-frame"><AppShell /><div className="sh-body">
-      <EmptyState icon={MonitorOff} title="The map draws your index" body="Nothing answered at this address, so there is no index to draw. Open the app from the CLI with cartograph open." />
+      <EmptyState icon={MonitorOff} title="The map draws your index" body="Nothing answered at this address, so there is no index to draw. Open the app from the CLI with cartoline open." />
     </div></div>
   );
 }
@@ -70,8 +70,8 @@ const token = (i: number) => (i >= 0 && i < 6 ? `--hue-${i + 1}` : "--steel");
 const NOUN: Record<Level, { one: string; many: string }> = { service: { one: "service", many: "services" }, module: { one: "module", many: "modules" }, file: { one: "file", many: "files" } };
 const LOD: Record<Depth, Level> = { 1: "service", 2: "module", 3: "file" };
 const DEPTH: Record<Level, Depth> = { service: 1, module: 2, file: 3 };
-const RAIL_KEY = "cartograph:rail";
-const PINS_KEY = "cartograph:pins";
+const RAIL_KEY = "cartoline:rail";
+const PINS_KEY = "cartoline:pins";
 const LINK_KINDS: [string, string][] = [["all", "All links"], ["imports", "Imports"], ["calls", "Calls"], ["http", "HTTP"], ["event", "Events"], ["db", "Database"]];
 const MIN_USED = [0, 1, 2, 5, 10];
 
@@ -134,7 +134,7 @@ function LiveMap() {
   const structure = useStructure(ws).data;
   const svcList = useServices(ws);
   // the map's data is the slice and the structure it rolls up into (FE-08's gate is timed from here)
-  useEffect(() => { if (s && structure && !performance.getEntriesByName("cartograph:map-data").length) performance.mark("cartograph:map-data"); }, [s, structure]);
+  useEffect(() => { if (s && structure && !performance.getEntriesByName("cartoline:map-data").length) performance.mark("cartoline:map-data"); }, [s, structure]);
   const commitRes = useCommits(ws);
   const commitList = commitRes.data;
   const commits: Tick[] = useMemo(() => (commitList ?? []).map((c) => ({ sha: c.sha, ms: Date.parse(c.date), repo: c.repo, message: c.message })), [commitList]);
@@ -630,7 +630,7 @@ function LiveMap() {
 
   let body: ReactNode;
   if (g.error) body = <MapFailed error={g.error} workspace={current?.name ?? ""} onRetry={() => bump(ws ?? "")} />;
-  else if (!current && !wsLoading) body = <div className="lm-msg"><b>No workspace yet</b><p>Index a repository with cartograph index, then reload.</p></div>;
+  else if (!current && !wsLoading) body = <div className="lm-msg"><b>No workspace yet</b><p>Index a repository with cartoline index, then reload.</p></div>;
   else if (!s && !gl) body = <MapOpening name={current?.name ?? ""} steps={{ ...opening, counts: { services: structure?.services.length, files: current?.files } }} />;
   else if (show === "table" || lost) {
     body = !levelSlice ? <MapOpening name={current?.name ?? ""} steps={opening} /> : <TableView s={levelSlice} shown={levelVis} deg={levelDeg} sel={gl ? (selLevel === glLevel ? selI : null) : selI} onOpen={open}

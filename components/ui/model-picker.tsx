@@ -5,7 +5,7 @@
 // - an optional `footer` slot renders below the thinking track (Ask puts its ultra toggle,
 //   key status and "Manage models" link there);
 // - `anchorRef` anchors the panel to a wider element (the composer bar) instead of the trigger;
-// - restyled to Cartograph's system: one flat slab with hairlines and the app's shadow, Sora labels
+// - restyled to Cartoline's system: one flat slab with hairlines and the app's shadow, Sora labels
 //   (mono stays for paths), no capability chips, 28px thinking targets, Enter in search picks and closes.
 // Tailwind runs for this file only (app/tw.css), and its shadcn tokens map onto the app's theme.
 

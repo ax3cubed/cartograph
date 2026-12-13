@@ -1,5 +1,0 @@
-{
-  "mcpServers": {
-    "cartograph": { "command": "cartograph", "args": ["mcp"] }
-  }
-}

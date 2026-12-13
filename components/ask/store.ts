@@ -36,7 +36,7 @@ interface State {
   live: string | null; // the turn streaming now
 }
 
-const KEY = "cartograph:ask";
+const KEY = "cartoline:ask";
 const MAX_THREADS = 30;
 /** "Now" off the map, where there is no timeline. */
 export const LATEST = Date.now();
@@ -183,7 +183,7 @@ export async function run(text: string, ws: string | undefined, opts: { ids?: st
   const live = isLive() && !!ws;
   const first: Answer = live
     ? { ...blank(q, opts.at ?? now, ws), req }
-    : { ...blank(q, opts.at ?? now, ws ?? ""), status: "failed", notice: "Ask needs the local Cartograph server. Start it with cartograph open and use the address it prints." };
+    : { ...blank(q, opts.at ?? now, ws ?? ""), status: "failed", notice: "Ask needs the local Cartoline server. Start it with cartoline open and use the address it prints." };
   const turn: ChatTurn = { id: `s${now.toString(36)}`, a: first, at: now };
 
   const s = get();

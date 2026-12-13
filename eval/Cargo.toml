@@ -1,5 +1,5 @@
 [package]
-name = "cartograph-eval"
+name = "cartoline-eval"
 description = "Dev only: link precision and recall on labelled workspaces (XS-07). Never shipped."
 version.workspace = true
 edition.workspace = true
@@ -9,10 +9,10 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-cartograph-facts.workspace = true
-cartograph-git.workspace = true
-cartograph-index.workspace = true
-cartograph-store.workspace = true
+cartoline-facts.workspace = true
+cartoline-git.workspace = true
+cartoline-index.workspace = true
+cartoline-store.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true

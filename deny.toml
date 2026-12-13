@@ -13,7 +13,7 @@ ignore = [
   # heapless 0.8.0: nine "unsound" advisories (RUSTSEC-2026-0574 to 0582), published together on
   # 18 Nov 2026. It arrives only through gix 0.90 → gix-hash → faster-hex 0.10.1, the latest gix on
   # 22 Nov 2026; faster-hex 2.x drops heapless, but gix hasn't moved to it. faster-hex uses heapless
-  # only for internal hex buffers; Cartograph builds no heapless collection of its own.
+  # only for internal hex buffers; Cartoline builds no heapless collection of its own.
   # Remove all nine when `cargo tree -i heapless` comes back empty after a gix update.
   { id = "RUSTSEC-2026-0574", reason = "heapless 0.8 via gix → faster-hex 0.10; no gix release fixes it yet" },
   { id = "RUSTSEC-2026-0575", reason = "heapless 0.8 via gix → faster-hex 0.10; no gix release fixes it yet" },
@@ -64,13 +64,13 @@ deny = [
   # I2: AGPL.
   { crate = "forceatlas2", reason = "I2: AGPL; use graphology's layout or our own Barnes-Hut" },
   # No network client in the indexing crates (IDX-01). Ask's model client is the one exception: it
-  # is hand-written on hyper in cartograph-server, with TLS from tokio-rustls (ring, no
+  # is hand-written on hyper in cartoline-server, with TLS from tokio-rustls (ring, no
   # aws-lc-rs) and the OS trust store. The high-level clients stay banned, and the TLS crates may
-  # only be pulled in by cartograph-server.
+  # only be pulled in by cartoline-server.
   { crate = "reqwest", reason = "IDX-01: no network crates outside Ask" },
   { crate = "ureq", reason = "IDX-01: no network crates outside Ask" },
-  { crate = "hyper-rustls", wrappers = ["cartograph-server"], reason = "IDX-01: TLS only in Ask" },
-  { crate = "tokio-rustls", wrappers = ["cartograph-server"], reason = "IDX-01: TLS only in Ask" },
+  { crate = "hyper-rustls", wrappers = ["cartoline-server"], reason = "IDX-01: TLS only in Ask" },
+  { crate = "tokio-rustls", wrappers = ["cartoline-server"], reason = "IDX-01: TLS only in Ask" },
 ]
 
 [sources]

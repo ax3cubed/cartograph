@@ -1,4 +1,4 @@
-// AI-10: the move of keys out of localStorage["cartograph:ai"]. Run: pnpm check
+// AI-10: the move of keys out of localStorage["cartoline:ai"]. Run: pnpm check
 import assert from "node:assert/strict";
 import { findLegacyKeys, LEGACY_KEY, migrateLegacyKeys } from "./aiMigrate.ts";
 

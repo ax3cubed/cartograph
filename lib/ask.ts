@@ -1,5 +1,5 @@
 // AI-05: what the app knows about an Ask turn. The binary owns retrieval, planning, citations and wording (the run
-// API, crates/cartograph-server/src/ask); the browser folds the run's events into an Answer and shows it. Every
+// API, crates/cartoline-server/src/ask); the browser folds the run's events into an Answer and shows it. Every
 // string in an Answer came from the server and from repository text through it, so it is shown as text only: no
 // HTML, no markdown, no autolinking. Links to the map come from checked citations (decision G6), never from prose.
 import type { DroppedCitation, HandleOutcome as HandleOutcomeWire, McpToolName, RunStatus, Sentence, TurnContext } from "./api/types.gen.ts";

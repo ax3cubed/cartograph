@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import "./addedHint.css";
 
-const SEEN = "cartograph.start-hint-seen";
+const SEEN = "cartoline.start-hint-seen";
 
 /**
  * One-time "Start here" hint on the map after the add-workspace flow ends at /#added=northwind.

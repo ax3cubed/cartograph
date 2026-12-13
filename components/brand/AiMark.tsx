@@ -1,4 +1,4 @@
-// Cartograph AI mark: the brand dial (open ring, spoke, accent node) drawn as a speech bubble.
+// Cartoline AI mark: the brand dial (open ring, spoke, accent node) drawn as a speech bubble.
 // "Answers drawn from the map". One 2px stroke on a 24 grid; reads from 14px up.
 // The accent node takes `--aimark-accent` (default `var(--accent)`); set it to `currentColor`
 // on accent-filled grounds. `active` draws the spoke out to the accent node while an answer streams.

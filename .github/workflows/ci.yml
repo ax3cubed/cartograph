@@ -59,7 +59,7 @@ jobs:
           ci='^\.github/'
           # fixtures/ and the demo data that northwind is generated from feed the Rust goldens (HD-03).
           hit "^(crates/|fixtures/|fuzz/|xtask/|site/|scripts/egress\.sh$|scripts/fuzz\.sh$|lib/workspace\.ts$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|deny\.toml$|\.gitattributes$)|$ci" && echo rust=true >> "$GITHUB_OUTPUT" || echo rust=false >> "$GITHUB_OUTPUT"
-          hit "^(app/|components/|lib/|public/|site/|scripts/|e2e/|playwright\.config\.ts$|crates/cartograph-api/|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$|next\.config\.ts$|postcss\.config\.mjs$|\.node-version$|\.npmrc$)|$ci" && echo web=true >> "$GITHUB_OUTPUT" || echo web=false >> "$GITHUB_OUTPUT"
+          hit "^(app/|components/|lib/|public/|site/|scripts/|e2e/|playwright\.config\.ts$|crates/cartoline-api/|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$|next\.config\.ts$|postcss\.config\.mjs$|\.node-version$|\.npmrc$)|$ci" && echo web=true >> "$GITHUB_OUTPUT" || echo web=false >> "$GITHUB_OUTPUT"
           hit "^(Cargo\.lock|bench/Cargo\.lock|fuzz/Cargo\.lock|pnpm-lock\.yaml|package\.json|deny\.toml|scripts/check-licenses\.mjs)$|$ci" && echo deps=true >> "$GITHUB_OUTPUT" || echo deps=false >> "$GITHUB_OUTPUT"
           hit "^bench/|$ci" && echo bench=true >> "$GITHUB_OUTPUT" || echo bench=false >> "$GITHUB_OUTPUT"
           if [ "$full" = true ]; then
@@ -121,11 +121,11 @@ jobs:
     # the full matrix run the phase 2 gate's 100 kill points, and the nightly runs 10,000 cases.
     env:
       PROPTEST_CASES: ${{ github.event_name == 'pull_request' && '32' || '256' }}
-      CARTOGRAPH_KILL_POINTS: ${{ github.event_name == 'pull_request' && '10' || '100' }}
-      CARTOGRAPH_KILLS: ${{ github.event_name == 'pull_request' && '10' || '100' }}
+      CARTOLINE_KILL_POINTS: ${{ github.event_name == 'pull_request' && '10' || '100' }}
+      CARTOLINE_KILLS: ${{ github.event_name == 'pull_request' && '10' || '100' }}
       # HD-08: the chaos test's kill loop (the fault tests need `--features failpoints` and run in the
       # nightly job: `cargo xtask chaos`).
-      CARTOGRAPH_CHAOS_KILLS: ${{ github.event_name == 'pull_request' && '5' || '25' }}
+      CARTOLINE_CHAOS_KILLS: ${{ github.event_name == 'pull_request' && '5' || '25' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Toolchain from rust-toolchain.toml
@@ -143,7 +143,7 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # HD-15: the reference pages are written from the binary: site/cli.html from --help, config.html
-      # from `cartograph schema`, mcp.html from the MCP server's tools/list, adapters.html from the
+      # from `cartoline schema`, mcp.html from the MCP server's tools/list, adapters.html from the
       # bundled guide and the adapter schemas. If the code changed without the page, this diff fails
       # and shows what to commit.
       - name: Reference pages are current (HD-15)
@@ -153,7 +153,7 @@ jobs:
           git diff --exit-code -- site/cli.html site/config.html site/mcp.html site/adapters.html
       # nextest builds what it tests, so there is no separate `cargo build`. Also checks the generated contract.
       # On Linux the binary's black-box suite runs in the next step instead, under the egress check.
-      - run: cargo nextest run --workspace --locked --no-tests=warn ${{ runner.os == 'Linux' && '--exclude cartograph-cli' || '' }}
+      - run: cargo nextest run --workspace --locked --no-tests=warn ${{ runner.os == 'Linux' && '--exclude cartoline-cli' || '' }}
       # HD-11: every connect() the black-box suite (the binary, git, the tests) makes must be loopback.
       # The check first has to catch a deliberate violation, so a broken check can't pass quietly.
       - name: Black-box suite under the egress check (HD-11)
@@ -163,8 +163,8 @@ jobs:
           if scripts/egress.sh python3 -c 'import socket; socket.socket().connect_ex(("198.51.100.1", 9))'; then
             echo "::error::the egress check missed a deliberate violation"; exit 1
           fi
-          cargo test --locked -p cartograph-cli --no-run
-          scripts/egress.sh cargo nextest run --locked --offline -p cartograph-cli --no-tests=warn
+          cargo test --locked -p cartoline-cli --no-run
+          scripts/egress.sh cargo nextest run --locked --offline -p cartoline-cli --no-tests=warn
       - run: cargo test --workspace --locked --doc
       # The phase 0 spikes stay compiling; they are a separate workspace and never ship.
       - name: Bench workspace
@@ -196,8 +196,8 @@ jobs:
           tool: cargo-nextest
       - name: Gates
         env:
-          CARTOGRAPH_PERF_CSV: ${{ github.workspace }}/perf.csv
-        run: cargo nextest run --locked --cargo-profile perf --test-threads 1 -p cartograph-fixtures -p cartograph-cli -p cartograph-index -E 'test(/^perf_/)' --no-tests=warn
+          CARTOLINE_PERF_CSV: ${{ github.workspace }}/perf.csv
+        run: cargo nextest run --locked --cargo-profile perf --test-threads 1 -p cartoline-fixtures -p cartoline-cli -p cartoline-index -E 'test(/^perf_/)' --no-tests=warn
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -258,7 +258,7 @@ jobs:
       - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-fuzz
-      # cartograph-server's build script watches out/; a missing path counts as changed on every
+      # cartoline-server's build script watches out/; a missing path counts as changed on every
       # cargo call, which rebuilt the fuzz crate before each target. An empty out/ embeds the
       # placeholder page and stays put.
       - name: Empty app export
@@ -303,9 +303,9 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           rustup show active-toolchain > /dev/null || rustup toolchain install
-          cargo run --locked -q -p cartograph-api --bin gen-contract
+          cargo run --locked -q -p cartoline-api --bin gen-contract
           pnpm gen:types
-          git diff --exit-code -- crates/cartograph-api/openapi.json crates/cartograph-api/schema.json lib/api/types.gen.ts
+          git diff --exit-code -- crates/cartoline-api/openapi.json crates/cartoline-api/schema.json lib/api/types.gen.ts
       # One production build is enough; macOS and Windows already type-check and run the checks above.
       - if: runner.os == 'Linux'
         run: pnpm build
@@ -384,8 +384,8 @@ jobs:
         run: |
           mkdir -p sbom
           cargo cyclonedx --format json --spec-version 1.6 --override-filename sbom-crates
-          mv crates/cartograph-cli/sbom-crates.json sbom/cartograph-crates.cdx.json
-          pnpm sbom --sbom-format cyclonedx --prod > sbom/cartograph-npm.cdx.json
+          mv crates/cartoline-cli/sbom-crates.json sbom/cartoline-crates.cdx.json
+          pnpm sbom --sbom-format cyclonedx --prod > sbom/cartoline-npm.cdx.json
       - if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

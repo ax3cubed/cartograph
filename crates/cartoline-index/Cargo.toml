@@ -1,0 +1,47 @@
+[package]
+name = "cartoline-index"
+description = "Orchestration: sync, rebuild, overlays, layout and freshness (D1)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+failpoints = ["cartoline-core/failpoints"]
+
+[dependencies]
+cartoline-core.workspace = true
+cartoline-discovery.workspace = true
+cartoline-git.workspace = true
+cartoline-facts.workspace = true
+cartoline-store.workspace = true
+cartoline-parse.workspace = true
+bstr.workspace = true
+globset.workspace = true
+imara-diff.workspace = true
+gix-ignore.workspace = true
+rayon.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_norway.workspace = true
+sha2.workspace = true
+sqlparser.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+# A dev-dependency cycle (the fixtures build indexes with this crate); integration tests only.
+cartoline-fixtures = { path = "../../fixtures/gen" }
+proptest.workspace = true
+insta.workspace = true
+tempfile.workspace = true
+tree-sitter.workspace = true
+tree-sitter-javascript.workspace = true
+tree-sitter-typescript.workspace = true
+
+[lints]
+workspace = true

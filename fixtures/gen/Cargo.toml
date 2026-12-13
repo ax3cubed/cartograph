@@ -1,5 +1,5 @@
 [package]
-name = "cartograph-fixtures"
+name = "cartoline-fixtures"
 description = "Generated fixture repositories and their golden indexes (HD-03). Test support only."
 version.workspace = true
 edition.workspace = true
@@ -9,11 +9,11 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-cartograph-facts.workspace = true
-cartograph-git.workspace = true
-cartograph-index.workspace = true
-cartograph-parse.workspace = true
-cartograph-store.workspace = true
+cartoline-facts.workspace = true
+cartoline-git.workspace = true
+cartoline-index.workspace = true
+cartoline-parse.workspace = true
+cartoline-store.workspace = true
 regex.workspace = true
 sha2.workspace = true
 

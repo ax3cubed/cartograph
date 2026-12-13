@@ -1,4 +1,4 @@
-/* Cartograph AI mark (components/brand/AiMark.tsx). */
+/* Cartoline AI mark (components/brand/AiMark.tsx). */
 .aimark { flex: none; overflow: visible; }
 .aimark-node { fill: var(--aimark-accent, var(--accent)); transform-box: fill-box; transform-origin: center; }
 

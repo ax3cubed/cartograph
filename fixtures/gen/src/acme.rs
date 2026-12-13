@@ -14,7 +14,7 @@ use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use cartograph_git::fixture::Fixture;
+use cartoline_git::fixture::Fixture;
 
 use crate::{Rng, relative, share};
 

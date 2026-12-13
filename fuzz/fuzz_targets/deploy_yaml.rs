@@ -8,6 +8,6 @@ fuzz_target!(|data: &[u8]| {
         "values.yaml",
         ".env.example",
     ] {
-        cartograph_fuzz::extract(p, data);
+        cartoline_fuzz::extract(p, data);
     }
 });

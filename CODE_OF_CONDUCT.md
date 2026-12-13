@@ -1,6 +1,6 @@
 # Code of Conduct
 
-Cartograph adopts the [Contributor Covenant, version 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/). The full text at that link applies to this project. This page is a short summary.
+Cartoline adopts the [Contributor Covenant, version 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/). The full text at that link applies to this project. This page is a short summary.
 
 ## Expected behaviour
 
@@ -17,7 +17,7 @@ Cartograph adopts the [Contributor Covenant, version 2.1](https://www.contributo
 
 ## Scope
 
-This applies in every project space: issues, pull requests, reviews and any other channel used for Cartograph. It also applies when someone represents the project in public.
+This applies in every project space: issues, pull requests, reviews and any other channel used for Cartoline. It also applies when someone represents the project in public.
 
 ## Reporting
 

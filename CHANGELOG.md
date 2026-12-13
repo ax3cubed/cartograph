@@ -16,12 +16,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - The map is back on live data (FE-06, FE-08): three layouts (Network, Adaptive, Ontology) from a tab control or keys 1, 2 and 3, with an animated morph between them (none under reduced motion); a focus view on one node (`#focus=`, Enter on a node, Esc to go back); a left rail of domains and services with pins; the KPI panel and the mounted sidebar; hover cards; drag and pan; clickable links that open the link inspector; a node and link context menu; and the table one key away (V).
 - Small workspaces show their services and modules instead of one blob. Services group into domain bundles, "+N" aggregates expand in place, and one colour module (`components/map/domains.ts`) serves the map, the rail and the legend. Checks cover the colours, the model, the bundling and the layouts.
 - Real opening, empty, no-match and failed states for the map. A failed index says whether it is damaged, written by a newer version, or unreachable, and offers the matching next step. The server now answers `index_damaged` and `index_too_new` (both 503) in place of one `index_unavailable`, and the app switches on the code, not on the message.
-- The release pipeline publishes (SRV-27, SRV-28, HD-13). A `vX.Y.Z` tag builds, signs and install-tests every target, then, behind the protected `release` environment, creates the GitHub Release and publishes the npm packages (npm: `@ax3cubed/cartograph`; the `@cartograph` scope belongs to someone else), the crates (`cargo install cartograph-cli`, with the app embedded) and the Homebrew formula (`cartograph`). The product name is settled as "cartograph" (ruling N1). Nothing has been published yet; CONTRIBUTING.md lists the one-time GitHub setup.
+- The release pipeline publishes (SRV-27, SRV-28, HD-13). A `vX.Y.Z` tag builds, signs and install-tests every target, then, behind the protected `release` environment, creates the GitHub Release and publishes the npm packages (npm: `@ax3cubed/cartoline`), the crates (`cargo install cartoline-cli`, with the app embedded) and the Homebrew formula (`cartoline`). The product name is "cartoline" (ruling N1). Nothing has been published yet; CONTRIBUTING.md lists the one-time GitHub setup.
 
 ### Changed
 
+- Renamed from Cartograph to Cartoline: the command, crates (`cartoline-*`), npm packages, Homebrew formula, `CARTOLINE_*` environment variables, the home folder (`~/.cartoline`), HTTP headers (`Cartoline-State`, `Cartoline-Generation`), docs and site. Another code-mapping tool publishes as `cartograph`; the C mark stays and the wordmark is redrawn. Nothing had been published under the old name.
 - Index format 6: each distinct fact payload is stored once, in a new `fact_payload` table, and `fact` points at it. On openai-node the index is 8% smaller (11% after a migration, which also vacuums). A format 5 index is migrated in place on the next sync or serve; a format 5 binary refuses a format 6 index and asks for an upgrade.
-- The fact hash is v2: each fact enters it as the SHA-256 of its payload, not the payload, so it reads each distinct payload once (647 ms to 79 ms on openai-node). Hashes stored by earlier versions differ; a migration recomputes the stored one, and `cartograph verify` compares a format 5 index with a format 6 one by the same rules.
+- The fact hash is v2: each fact enters it as the SHA-256 of its payload, not the payload, so it reads each distinct payload once (647 ms to 79 ms on openai-node). Hashes stored by earlier versions differ; a migration recomputes the stored one, and `cartoline verify` compares a format 5 index with a format 6 one by the same rules.
 - The removal notice under an Ask answer, and the CLI's line after it, now read as on board G13: "1 citation was dropped. The model cited `<label>`, but `<why>`. The sentence that relied on it was removed." A removed sentence that cited nothing is counted on its own. The rule-4 reason for two unjoined nodes reads "…, and no cited link, path or commit joins them".
 - The app builds as a static export to `out/` (FE-01), for the binary to embed and serve on loopback. `pnpm build` also writes `out/csp.json`, the SHA-256 hashes of each page's inline scripts. `pnpm check:export` checks the route list and the size budget (6 MB raw, 1.8 MB brotli) in CI.
 - Fonts are vendored under `app/fonts/` (SIL OFL 1.1) and loaded with `next/font/local`, so the build needs no network.
@@ -35,10 +36,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
-- `cartograph index --rebuild` and migrations work on Windows again. Before renaming the new index into place they flush it to disk through a read-only handle, which Windows refuses ("Access is denied."), so every rebuild failed and left the old index as it was. The file is now opened for writing to flush it.
-- `cartograph serve` no longer grows its heap with every sync on Linux. glibc's allocator kept each sync's freed memory in its per-thread arenas, so on remotion the heap climbed from 0.6 GB to 1.9 GB over the first ten minutes of syncs. The binary now uses mimalloc: the heap holds between 0.4 and 0.76 GB over 90 syncs, reads are about 20% faster, and a cold index of remotion takes 1:22 instead of 1:47 to 2:08 (peak resident memory 1.22 GB, up from 1.12 GB).
+- `cartoline index --rebuild` and migrations work on Windows again. Before renaming the new index into place they flush it to disk through a read-only handle, which Windows refuses ("Access is denied."), so every rebuild failed and left the old index as it was. The file is now opened for writing to flush it.
+- `cartoline serve` no longer grows its heap with every sync on Linux. glibc's allocator kept each sync's freed memory in its per-thread arenas, so on remotion the heap climbed from 0.6 GB to 1.9 GB over the first ten minutes of syncs. The binary now uses mimalloc: the heap holds between 0.4 and 0.76 GB over 90 syncs, reads are about 20% faster, and a cold index of remotion takes 1:22 instead of 1:47 to 2:08 (peak resident memory 1.22 GB, up from 1.12 GB).
 - A sync killed while SQLite copied its log into the index no longer leaves the index reported as damaged. The open check called a main file shorter than its header says "cut", but that is the normal state part way through a checkpoint, with the missing pages still in the `-wal`; a reader opening during a sync's checkpoint could hit it too. The check now reads the `-wal`'s committed frames as SQLite's recovery does and calls the file damaged only when they don't hold the missing pages.
-- `cartograph mcp --http` keeps serving when whoever started it stops reading its stdout. It used to panic on the broken pipe while printing its second start-up line, and requests already waiting on its port were reset.
+- `cartoline mcp --http` keeps serving when whoever started it stops reading its stdout. It used to panic on the broken pipe while printing its second start-up line, and requests already waiting on its port were reset.
 - The app server's guard (Host, Origin, token and the rest) reads a request's body, up to 64 KB and 1 s, before it refuses, as the MCP server does. A client that sends the body after the headers now reads its 401 or 403 instead of a connection reset.
 - Map labels no longer cover each other. Service and module names (and the "+N" counts) are placed in order of importance, below, above, right or left of their dot, on a layer over every dot; a name with no free spot is left out, and the zoom line counts the names drawn.
 - Adaptive no longer looks like Network on a dense workspace. On both maps, nodes are pulled together by their links and towards the middle, not held at their Network place. On the SVG map the camera steps back when the result outgrows the view.
@@ -48,7 +49,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 ### Removed
 
 - `docs/research/spike.mjs`, replaced by `bench.mjs`.
-- `POST /api/ai` and its settings `CARTOGRAPH_AI_BASE_URL`, `CARTOGRAPH_AI_API_KEY` and `CARTOGRAPH_ALLOW_CLIENT_PROVIDER`. A static export has no server routes. Ask answers from the map until the binary serves model calls (FE-20).
+- `POST /api/ai` and its settings `CARTOLINE_AI_BASE_URL`, `CARTOLINE_AI_API_KEY` and `CARTOLINE_ALLOW_CLIENT_PROVIDER`. A static export has no server routes. Ask answers from the map until the binary serves model calls (FE-20).
 - `pnpm start`; serve `out/` with any static server instead.
 
 ## [0.2.0] - 2026-11-10
@@ -59,12 +60,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - Model picker in the composer: model per row, reasoning effort per column, and an ULTRA lever that sends the whole map as context.
 - Model settings dialog: provider preset or custom base URL, API key, model list loaded from the provider, up to six models in the picker.
 - `POST /api/ai`: one provider-neutral route for any OpenAI-compatible endpoint. It streams chat completions as plain text, lists a provider's models, and retries without `reasoning_effort` when a provider rejects it.
-- Server settings `CARTOGRAPH_AI_BASE_URL`, `CARTOGRAPH_AI_API_KEY` and `CARTOGRAPH_ALLOW_CLIENT_PROVIDER`.
+- Server settings `CARTOLINE_AI_BASE_URL`, `CARTOLINE_AI_API_KEY` and `CARTOLINE_ALLOW_CLIENT_PROVIDER`.
 - Checks for the SSE parser, prompt assembly and evidence linking in `pnpm check`.
 - Research note on the indexing method, content-addressed fact replay, with the experiment script that produced its numbers (`docs/research`).
 
 ### Changed
 
+- Renamed from Cartograph to Cartoline: the command, crates (`cartoline-*`), npm packages, Homebrew formula, `CARTOLINE_*` environment variables, the home folder (`~/.cartoline`), HTTP headers (`Cartoline-State`, `Cartoline-Generation`), docs and site. Another code-mapping tool publishes as `cartograph`; the C mark stays and the wordmark is redrawn. Nothing had been published under the old name.
 - `Answer` has an optional `by` field naming the model that worded it.
 - The landing page (`site/`) now describes the finished product and has a research section in place of the roadmap. The README and `docs/ROADMAP.md` remain the record of what is built.
 
@@ -85,6 +87,6 @@ First release. An interactive map running on a bundled demo workspace called `no
 - "Ask the map": a deterministic graph engine that answers questions about the impact of a change, the path between two things, what changed since a date, and what something does. Answers cite the files and commits used as clickable evidence.
 - `pnpm check`: assertions over the demo data and the Ask engine.
 
-[Unreleased]: https://github.com/ax3cubed/cartograph/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/ax3cubed/cartograph/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/ax3cubed/cartograph/releases/tag/v0.1.0
+[Unreleased]: https://github.com/ax3cubed/cartoline/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ax3cubed/cartoline/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/ax3cubed/cartoline/releases/tag/v0.1.0

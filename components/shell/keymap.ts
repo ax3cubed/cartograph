@@ -7,7 +7,7 @@ import { loadKeymap, KEYMAP_EVENT, type Shortcut } from "@/lib/settings";
 import { matchKey, type Hit, type KeyLike } from "@/lib/keys";
 
 /** Window event carrying a fired shortcut: `detail` is `{ id, key }`. */
-export const ACTION_EVENT = "cartograph:action";
+export const ACTION_EVENT = "cartoline:action";
 
 let keymap: Shortcut[] | null = null;
 /** The keymap with the person's changes applied, read once and refreshed when Settings (or another tab) changes it. */
@@ -17,12 +17,12 @@ export function getKeymap(): Shortcut[] {
     keymap = loadKeymap();
     const refresh = () => { keymap = loadKeymap(); window.dispatchEvent(new Event(KEYMAP_CHANGED)); };
     window.addEventListener(KEYMAP_EVENT, refresh);
-    window.addEventListener("storage", (e) => { if (e.key === null || e.key.includes("cartograph:keys")) refresh(); });
+    window.addEventListener("storage", (e) => { if (e.key === null || e.key.includes("cartoline:keys")) refresh(); });
   }
   return keymap;
 }
 /** Fired after `getKeymap` has re-read, so the help list can redraw. */
-export const KEYMAP_CHANGED = "cartograph:keymap-changed";
+export const KEYMAP_CHANGED = "cartoline:keymap-changed";
 
 /** What a key event is under the current keymap. Parts that handle keys on one element (the map walk) ask here too. */
 export const actionOf = (e: KeyLike): Hit | null => matchKey(getKeymap(), e);

@@ -8,7 +8,7 @@
 //!   runner doesn't fail a pull request. A debug build skips them.
 //!
 //! Each measurement is printed as `perf,<gate>,<value>,<budget>,<unit>` and, when
-//! `CARTOGRAPH_PERF_CSV` names a file, appended to it (CI uploads it; a release appends it to
+//! `CARTOLINE_PERF_CSV` names a file, appended to it (CI uploads it; a release appends it to
 //! `bench/perf.csv`).
 
 mod support;
@@ -16,9 +16,9 @@ mod support;
 use std::path::Path;
 use std::time::Instant;
 
-use cartograph_facts::{FactCache, Replay};
-use cartograph_git::Repo;
-use cartograph_index::build::{changes_of, walk_and_extract};
+use cartoline_facts::{FactCache, Replay};
+use cartoline_git::Repo;
+use cartoline_index::build::{changes_of, walk_and_extract};
 use support::{import, wide_history};
 
 /// New commits per measurement: the research's "100 new commits on an indexed history".
@@ -29,7 +29,7 @@ const LARGE: usize = 3200;
 pub fn record(gate: &str, value: f64, budget: f64, unit: &str) {
     let line = format!("perf,{gate},{value:.3},{budget},{unit}");
     println!("{line}");
-    if let Some(p) = std::env::var_os("CARTOGRAPH_PERF_CSV") {
+    if let Some(p) = std::env::var_os("CARTOLINE_PERF_CSV") {
         use std::io::Write;
         let mut f = std::fs::OpenOptions::new()
             .create(true)
@@ -42,7 +42,7 @@ pub fn record(gate: &str, value: f64, budget: f64, unit: &str) {
 
 /// A repository of `files` files and `NEW` later commits, its steps' changes ready to replay.
 struct Prepared {
-    changes: Vec<Vec<cartograph_facts::replay::Change>>,
+    changes: Vec<Vec<cartoline_facts::replay::Change>>,
 }
 
 fn prepare(root: &Path, files: usize) -> Prepared {
@@ -121,12 +121,12 @@ fn perf_replay_of_new_commits_does_not_grow_with_the_tree() {
 
 /// The replay benchmark without a remotion clone (`support::tsconfig_monorepo_history`): the whole
 /// history, then its last 100 commits, with the replayed links checked against a from-scratch
-/// index at sampled steps. `cargo test --profile perf -p cartograph-fixtures --test perf --
-/// --ignored --nocapture replay_bench`; `CARTOGRAPH_BENCH_COMMITS` sets the history's length.
+/// index at sampled steps. `cargo test --profile perf -p cartoline-fixtures --test perf --
+/// --ignored --nocapture replay_bench`; `CARTOLINE_BENCH_COMMITS` sets the history's length.
 #[test]
 #[ignore = "a benchmark, not a gate"]
 fn replay_bench_tsconfig_monorepo() {
-    let commits: usize = std::env::var("CARTOGRAPH_BENCH_COMMITS")
+    let commits: usize = std::env::var("CARTOLINE_BENCH_COMMITS")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(1000);
@@ -140,7 +140,7 @@ fn replay_bench_tsconfig_monorepo() {
     let n = changes.len();
     // `prep` stops here and `replay` skips the oracle, so `/usr/bin/time -l` on the two gives the
     // replay's instructions on a loaded machine.
-    let phase = std::env::var("CARTOGRAPH_BENCH_PHASE").unwrap_or_default();
+    let phase = std::env::var("CARTOLINE_BENCH_PHASE").unwrap_or_default();
     if phase == "prep" {
         return;
     }
@@ -172,7 +172,7 @@ fn replay_bench_tsconfig_monorepo() {
         if seq % (n / 6).max(1) == 0 || seq == n - 1 {
             assert_eq!(
                 check.links(),
-                cartograph_facts::replay::from_scratch(check.tree()),
+                cartoline_facts::replay::from_scratch(check.tree()),
                 "replay differs from a from-scratch index at step {seq}"
             );
         }
@@ -180,9 +180,9 @@ fn replay_bench_tsconfig_monorepo() {
     assert_eq!(check.links(), r.links());
 }
 
-/// I1's fixture as an index (`cartograph_fixtures::scale`).
-fn scale_index(path: &Path) -> cartograph_store::Index {
-    cartograph_fixtures::scale::index(path)
+/// I1's fixture as an index (`cartoline_fixtures::scale`).
+fn scale_index(path: &Path) -> cartoline_store::Index {
+    cartoline_fixtures::scale::index(path)
 }
 
 /// IDX-25's gate: the 60k-file, 200k-link fixture lays out in under 30 s on a first index and
@@ -190,10 +190,10 @@ fn scale_index(path: &Path) -> cartograph_store::Index {
 #[test]
 fn perf_layout_of_60k_files_and_200k_links() {
     let d = tempfile::tempdir().unwrap();
-    let ix = scale_index(&d.path().join("scale.cartograph"));
+    let ix = scale_index(&d.path().join("scale.cartoline"));
     let c = &ix.conn;
     let t = Instant::now();
-    let parents = cartograph_index::layout::run(c, 0, None).unwrap();
+    let parents = cartoline_index::layout::run(c, 0, None).unwrap();
     let first = t.elapsed().as_secs_f64();
     assert!(parents > 1_000, "every parent was laid out");
     let placed: i64 = c
@@ -208,18 +208,18 @@ fn perf_layout_of_60k_files_and_200k_links() {
             .unwrap();
         c.execute(
             "INSERT INTO node (id, kind, file, parent, service) VALUES (?1, 'file', ?2, ?3, ?4)",
-            cartograph_store::rusqlite::params![10_000 + f, f, 1_000 + m, 1 + m % 62],
+            cartoline_store::rusqlite::params![10_000 + f, f, 1_000 + m, 1 + m % 62],
         )
         .unwrap();
         c.execute(
             "INSERT INTO file_path (file, path, from_seq) VALUES (?1, ?2, 0)",
-            cartograph_store::rusqlite::params![f, format!("new/{f}.ts")],
+            cartoline_store::rusqlite::params![f, format!("new/{f}.ts")],
         )
         .unwrap();
     }
     c.execute_batch("COMMIT").unwrap();
     let t = Instant::now();
-    let again = cartograph_index::layout::run(c, 1, None).unwrap();
+    let again = cartoline_index::layout::run(c, 1, None).unwrap();
     let sync = t.elapsed().as_secs_f64();
     assert_eq!(
         again, 100,
@@ -247,7 +247,7 @@ fn perf_layout_of_60k_files_and_200k_links() {
 #[test]
 fn perf_search_finds_invoice_repo_in_the_top_3() {
     let d = tempfile::tempdir().unwrap();
-    let ix = scale_index(&d.path().join("scale.cartograph"));
+    let ix = scale_index(&d.path().join("scale.cartoline"));
     let c = &ix.conn;
     c.execute_batch("BEGIN").unwrap();
     let rows: Vec<(i64, String)> = c
@@ -258,19 +258,19 @@ fn perf_search_finds_invoice_repo_in_the_top_3() {
         .map(Result::unwrap)
         .collect();
     for (id, path) in &rows {
-        cartograph_store::search::put(c, *id, path.rsplit('/').next().unwrap(), path).unwrap();
+        cartoline_store::search::put(c, *id, path.rsplit('/').next().unwrap(), path).unwrap();
     }
     c.execute_batch("COMMIT").unwrap();
     let mut times = Vec::new();
     for _ in 0..40 {
         let t = Instant::now();
-        let hits = cartograph_store::search::search(c, "invoice repo", None, 3).unwrap();
+        let hits = cartoline_store::search::search(c, "invoice repo", None, 3).unwrap();
         times.push(t.elapsed().as_secs_f64() * 1000.0);
         assert_eq!(hits[0].node, 10_000 + 4_242, "{hits:?}");
     }
     for q in ["\" or NEAR(", "*", "AND OR NOT", "invoice\"", "^"] {
         assert!(
-            cartograph_store::search::search(c, q, Some(0), 10).is_ok(),
+            cartoline_store::search::search(c, q, Some(0), 10).is_ok(),
             "{q}"
         );
     }
@@ -286,8 +286,8 @@ fn perf_search_finds_invoice_repo_in_the_top_3() {
 /// rebuild, and a moved file keeps one lineage. Counts gates: they hold in every build.
 #[test]
 fn perf_rewrite_of_50_commits_equals_a_rebuild_and_a_move_keeps_its_lineage() {
-    use cartograph_git::fixture::Fixture;
-    use cartograph_index::sync::{SyncOptions, SyncOutcome, Workspace, sync};
+    use cartoline_git::fixture::Fixture;
+    use cartoline_index::sync::{SyncOptions, SyncOutcome, Workspace, sync};
     let d = tempfile::tempdir().unwrap();
     let mut f = Fixture::init(&d.path().join("repo"));
     let mut shas = Vec::new();
@@ -301,7 +301,7 @@ fn perf_rewrite_of_50_commits_equals_a_rebuild_and_a_move_keeps_its_lineage() {
     let repo_dir = f.dir.clone();
     let ws = |name: &str| Workspace {
         dir: d.path().join(name),
-        repos: vec![cartograph_index::timeline::RepoSpec {
+        repos: vec![cartoline_index::timeline::RepoSpec {
             name: "repo".into(),
             path: repo_dir.clone(),
             ..Default::default()
@@ -339,8 +339,8 @@ fn perf_rewrite_of_50_commits_equals_a_rebuild_and_a_move_keeps_its_lineage() {
     let fresh = ws("fresh");
     run(&fresh, &mut cache);
     let hash = |w: &Workspace| {
-        let ix = cartograph_store::Index::open_read(&w.index_path()).unwrap();
-        cartograph_store::fact_hash(&ix.conn).unwrap().to_string()
+        let ix = cartoline_store::Index::open_read(&w.index_path()).unwrap();
+        cartoline_store::fact_hash(&ix.conn).unwrap().to_string()
     };
     let equal = hash(&inc) == hash(&fresh);
     record(
@@ -351,7 +351,7 @@ fn perf_rewrite_of_50_commits_equals_a_rebuild_and_a_move_keeps_its_lineage() {
     );
     record("rewrite_50_sync_ms", ms, 0.0, "ms");
     assert!(equal, "a rewrite of 50 commits differs from a rebuild");
-    let ix = cartograph_store::Index::open_read(&inc.index_path()).unwrap();
+    let ix = cartoline_store::Index::open_read(&inc.index_path()).unwrap();
     let paths: Vec<String> = ix
         .conn
         .prepare(

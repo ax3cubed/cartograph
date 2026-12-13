@@ -9,7 +9,7 @@ use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use cartograph_git::fixture::Fixture;
+use cartoline_git::fixture::Fixture;
 
 /// One commit: each path with its new content, or `None` to delete it.
 pub type Commit = BTreeMap<String, Option<String>>;

@@ -7,7 +7,7 @@ dataflow diagrams of 17 open-source Java/Spring microservice applications. The e
 [github.com/tuhh-softsec/code2DFD](https://github.com/tuhh-softsec/code2DFD).
 
 ```sh
-node bench/code2dfd/fetch.mjs /path/to/scratch      # default: $TMPDIR/cartograph-code2dfd
+node bench/code2dfd/fetch.mjs /path/to/scratch      # default: $TMPDIR/cartoline-code2dfd
 ```
 
 It clones the dataset at a pinned commit, then each application bare and blobless at the commit the

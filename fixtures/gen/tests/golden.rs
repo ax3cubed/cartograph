@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
 
-use cartograph_fixtures::{acme, fact_hash, fact_list, history, index, layout, northwind};
+use cartoline_fixtures::{acme, fact_hash, fact_list, history, index, layout, northwind};
 
 fn golden(name: &str, text: &str) {
     insta::with_settings!({ snapshot_path => "../../golden", prepend_module_to_snapshot => false }, {
@@ -42,13 +42,13 @@ fn indexed(repo: &Path) -> String {
 
 #[test]
 fn northwind_golden() {
-    let repo = cartograph_fixtures::northwind();
+    let repo = cartoline_fixtures::northwind();
     golden("northwind", &indexed(&repo));
 }
 
 #[test]
 fn northwind_is_the_demo() {
-    let repo = cartograph_fixtures::northwind();
+    let repo = cartoline_fixtures::northwind();
     let demo = northwind::demo();
     assert_eq!(demo.services.len(), 6);
     assert_eq!(demo.commits.len(), 22);
@@ -75,12 +75,12 @@ fn northwind_is_the_demo() {
 
 #[test]
 fn history_golden() {
-    golden("history", &indexed(&cartograph_fixtures::history()));
+    golden("history", &indexed(&cartoline_fixtures::history()));
 }
 
 #[test]
 fn history_has_every_case() {
-    let repo = cartograph_fixtures::history();
+    let repo = cartoline_fixtures::history();
     let commit = |msg: &str| git(&repo, &["log", "--format=%H", "-F", "--grep", msg, "main"]);
     let renames = |msg: &str| {
         let c = commit(msg);
@@ -147,8 +147,8 @@ fn history_has_every_case() {
 
 #[test]
 fn layout_has_every_shape() {
-    use cartograph_git::Repo;
-    let root = cartograph_fixtures::layout();
+    use cartoline_git::Repo;
+    let root = cartoline_fixtures::layout();
     assert!(Repo::open(&root.join("shallow")).unwrap().is_shallow());
     assert!(Repo::open(&root.join("bare.git")).unwrap().is_bare());
     let wts = git(&root.join("monorepo"), &["worktree", "list", "--porcelain"]);
@@ -174,7 +174,7 @@ fn layout_has_every_shape() {
 #[test]
 fn acme_scale_has_board_00s_numbers() {
     let t = Instant::now();
-    let root = cartograph_fixtures::acme_scale();
+    let root = cartoline_fixtures::acme_scale();
     let took = t.elapsed();
     assert!(took.as_secs() < 60, "acme-scale took {took:?}");
     let (mut commits, mut files) = (0, 0);
@@ -193,11 +193,11 @@ fn acme_scale_has_board_00s_numbers() {
 
 /// acme-scale's fact hash per repository. Ignored by default: indexing its 35,439 commits takes
 /// about 16 s in a debug build (3 s in release). Run it with
-/// `cargo test --release -p cartograph-fixtures --test golden -- --ignored`.
+/// `cargo test --release -p cartoline-fixtures --test golden -- --ignored`.
 #[test]
 #[ignore = "slow: indexes all of acme-scale"]
 fn acme_scale_golden() {
-    let root = cartograph_fixtures::acme_scale();
+    let root = cartoline_fixtures::acme_scale();
     let mut text = String::new();
     for name in acme::repo_names() {
         let d = tempfile::tempdir().unwrap();

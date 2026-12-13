@@ -13,11 +13,11 @@ import { rememberOrigin } from "./origin";
 import { pickWorkspace, useLive, useWorkspaces } from "@/lib/api/live";
 import "./workspaceSwitcher.css";
 
-const KEY = "cartograph.recent-indexes";
+const KEY = "cartoline.recent-indexes";
 interface Recent { name: string; file: string; at: number }
 const load = (): Recent[] => { try { return JSON.parse(localStorage.getItem(KEY) ?? "[]"); } catch { return []; } };
 const save = (r: Recent[]) => { try { localStorage.setItem(KEY, JSON.stringify(r)); } catch { /* storage can be blocked */ } };
-const initials = (n: string) => n.replace(/\.cartograph$/, "").split(/[-_ ]/).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
+const initials = (n: string) => n.replace(/\.cartoline$/, "").split(/[-_ ]/).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
 
 /** Decision I9 / board G01: the workspace menu. Recent indexes, open an index file, add a workspace, the demo workspace. */
 export default function WorkspaceSwitcher() {
@@ -43,10 +43,10 @@ export default function WorkspaceSwitcher() {
     if (to >= 0) { e.preventDefault(); items[to].focus(); }
   };
   const drop = (r: Recent) => { const next = recents.filter((x) => x.file !== r.file); setRecents(next); save(next); };
-  /** FE-17: a pasted cartograph:// link. The workspace is found by name in the registry; the rest is a view state read against the schema. */
+  /** FE-17: a pasted cartoline:// link. The workspace is found by name in the registry; the rest is a view state read against the schema. */
   const openLink = () => {
     const l = parseLink(pasted);
-    if (!l) { setLinkErr("That isn't a Cartograph link. A link starts with cartograph:// and the workspace name."); return; }
+    if (!l) { setLinkErr("That isn't a Cartoline link. A link starts with cartoline:// and the workspace name."); return; }
     const w = reg.data?.find((x) => x.name === l.workspace);
     if (!w) { setLinkErr(`This machine has no workspace named ${l.workspace}. Add it with that name, then open the link again.`); return; }
     pickWorkspace(w.id);
@@ -60,9 +60,9 @@ export default function WorkspaceSwitcher() {
     if (!f) return;
     setOpen(false);
     // nothing is added to Recent: an entry the app can't open would be a dead end
-    toast(f.name.endsWith(".cartograph")
-      ? `Can't open ${f.name} yet. This version of Cartograph can't read index files. The northwind demo is available.`
-      : `${f.name} isn't an index. Index files end in .cartograph.`);
+    toast(f.name.endsWith(".cartoline")
+      ? `Can't open ${f.name} yet. This version of Cartoline can't read index files. The northwind demo is available.`
+      : `${f.name} isn't an index. Index files end in .cartoline.`);
   };
 
   return (
@@ -89,7 +89,7 @@ export default function WorkspaceSwitcher() {
             {linking && (
               <form className="sh-wsm-link" onSubmit={(e) => { e.preventDefault(); openLink(); }}>
                 <label><span>Paste a link</span>
-                  <input type="text" value={pasted} autoFocus spellCheck={false} autoComplete="off" placeholder="cartograph://northwind/#v=1…" aria-describedby={linkErr ? "sh-wsm-link-err" : undefined} aria-invalid={linkErr ? "true" : undefined}
+                  <input type="text" value={pasted} autoFocus spellCheck={false} autoComplete="off" placeholder="cartoline://northwind/#v=1…" aria-describedby={linkErr ? "sh-wsm-link-err" : undefined} aria-invalid={linkErr ? "true" : undefined}
                     onChange={(e) => { setPasted(e.target.value); setLinkErr(""); }} onKeyDown={(e) => { if (e.key !== "Escape") e.stopPropagation(); }} />
                 </label>
                 <button type="submit" className="btn" disabled={!pasted.trim()}>Open</button>
@@ -109,7 +109,7 @@ export default function WorkspaceSwitcher() {
             </div>
           ))}
           {recents.length > 0 && <p className="sh-pop-note">Removing an index only clears it from this list. The file stays on disk.</p>}
-          <input ref={file} type="file" accept=".cartograph" hidden onChange={(e) => { picked(e.target.files?.[0]); e.target.value = ""; }} />
+          <input ref={file} type="file" accept=".cartoline" hidden onChange={(e) => { picked(e.target.files?.[0]); e.target.value = ""; }} />
           <button type="button" role="menuitem" className="sh-wsm-act" onClick={() => file.current?.click()}><FileDown size={17} aria-hidden />Open index file…</button>
           <Link href="/welcome/add" role="menuitem" className="sh-wsm-act" onClick={() => { rememberOrigin(); setOpen(false); }}><FolderPlus size={17} aria-hidden />Add workspace…</Link>
           <hr />

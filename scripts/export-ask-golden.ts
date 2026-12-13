@@ -1,6 +1,6 @@
 // AI-03: runs the TypeScript engine on the demo workspace and writes what the Rust engine must give on
 // the northwind fixture: the plan, the nodes and links as paths (Rust ids are opaque), the title.
-//   node --experimental-strip-types scripts/export-ask-golden.ts > crates/cartograph-server/tests/ask_golden.json
+//   node --experimental-strip-types scripts/export-ask-golden.ts > crates/cartoline-server/tests/ask_golden.json
 
 import { SUGGESTIONS, ask } from "./ask-engine.ts";
 import { LINKS, dayMs, byId } from "../lib/workspace.ts";

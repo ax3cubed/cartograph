@@ -4,7 +4,7 @@
 import { expect, test } from "./fixtures";
 import { ROUTES } from "./routes";
 
-const SET = (v: object) => { try { localStorage.setItem("cartograph:appearance", JSON.stringify(v)); } catch { /* opaque origin */ } };
+const SET = (v: object) => { try { localStorage.setItem("cartoline:appearance", JSON.stringify(v)); } catch { /* opaque origin */ } };
 
 test.describe("compact density", () => {
   for (const r of ROUTES) {

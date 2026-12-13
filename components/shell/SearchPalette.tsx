@@ -16,7 +16,7 @@ const GROUPS: { kind: Kind; label: string }[] = [
   { kind: "symbol", label: "Symbols" }, { kind: "concept", label: "Concepts" }, { kind: "operation", label: "Operations" },
 ];
 const PER_GROUP = 12; // the All scope shows the top rows of each kind; a kind scope shows them all
-const KEY = "cartograph.recent-search"; // ids only (FE-10): names are read back from the index
+const KEY = "cartoline.recent-search"; // ids only (FE-10): names are read back from the index
 const loadRecent = (): string[] => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? "[]"); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; } };
 
 const Hit = ({ text, q }: { text: string; q: string }) => {

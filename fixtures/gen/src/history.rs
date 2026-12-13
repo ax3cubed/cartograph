@@ -9,7 +9,7 @@
 
 use std::path::Path;
 
-use cartograph_git::fixture::Fixture;
+use cartoline_git::fixture::Fixture;
 
 pub(crate) const SOURCE: &str = include_str!("history.rs");
 

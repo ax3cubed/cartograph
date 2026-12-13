@@ -1,6 +1,6 @@
 // FE-17: the map's view state as one schema (architecture 4.4):
 //   #v=1&t=&lod=&focus=&trace=&commit=&cmp=&kinds=&minc=&view=&q=&mode=
-//   cartograph://<workspace-name>/<route>#<the same hash>
+//   cartoline://<workspace-name>/<route>#<the same hash>
 // A link comes from another person, so everything here is input. parse() reads against the schema: unknown keys
 // and bad values are dropped, every length is capped, and no field is ever used as a route or a URL. The ids it
 // returns (focus, trace, commit) are only names to look up: the app resolves them through the API and ignores
@@ -139,13 +139,13 @@ function wire(s: ViewState): Partial<Record<"t" | "lod" | "focus" | "trace" | "c
 export const normalise = (s: ViewState): ViewState => parse(serialise(s));
 
 /**
- * A share link: cartograph://<workspace>/<route>#<hash>. Never longer than MAX_LINK: when the state is too long
+ * A share link: cartoline://<workspace>/<route>#<hash>. Never longer than MAX_LINK: when the state is too long
  * for it, the least important fields go first (the filter text, then the trace, the focus, the kinds). The back
  * route is a way home for this machine and is never in a link.
  */
 export function toLink(workspace: string, route: (typeof ROUTES)[number], s: ViewState): string {
   const r = ROUTES.includes(route) ? route : "/";
-  const head = `cartograph://${encodeURIComponent(workspace.slice(0, MAX_WS).replace(LONE, "�"))}${r}#`;
+  const head = `cartoline://${encodeURIComponent(workspace.slice(0, MAX_WS).replace(LONE, "�"))}${r}#`;
   const state: ViewState = { ...s };
   delete state.back;
   for (const drop of [null, "q", "trace", "focus", "kinds", "cmp", "mode"] as const) {
@@ -158,12 +158,12 @@ export function toLink(workspace: string, route: (typeof ROUTES)[number], s: Vie
 
 export interface ParsedLink { workspace: string; route: (typeof ROUTES)[number]; state: ViewState }
 
-/** Reads a pasted link. Null when it isn't a cartograph:// link with a workspace name and a known route. */
+/** Reads a pasted link. Null when it isn't a cartoline:// link with a workspace name and a known route. */
 export function parseLink(input: string): ParsedLink | null {
   if (typeof input !== "string") return null;
   const raw = input.trim();
   if (raw.length > MAX_INPUT) return null;
-  const m = /^cartograph:\/\/([^/#?]+)(\/[^#?]*)?(?:#([\s\S]*))?$/i.exec(raw);
+  const m = /^cartoline:\/\/([^/#?]+)(\/[^#?]*)?(?:#([\s\S]*))?$/i.exec(raw);
   if (!m) return null;
   let workspace: string;
   try { workspace = decodeURIComponent(m[1]); } catch { return null; }

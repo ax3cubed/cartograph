@@ -3,8 +3,8 @@
 **Status.** Source-reading spike, not a live run. No provider key was available and the rule for this
 wave is no outbound connection, so every "live" cell below is **not run**. The cells marked *source*
 were checked by reading `genai 0.7.6` and `keyring 4.2.0` as downloaded from crates.io into a
-scratch project (nothing from them is linked into Cartograph yet). The live checks belong in ignored
-integration tests that run on demand with real keys (`cargo test -p cartograph-server -- --ignored`,
+scratch project (nothing from them is linked into Cartoline yet). The live checks belong in ignored
+integration tests that run on demand with real keys (`cargo test -p cartoline-server -- --ignored`,
 written with AI-07's real client).
 
 ## genai 0.7.6
@@ -43,9 +43,9 @@ Findings and named fallbacks:
 | --- | --- |
 | API | `v1` feature keeps `Entry::new(service, user)`, `set_password`, `get_password`, `delete_credential`; native stores are separate crates (`apple-native-keyring-store`, `windows-native-keyring-store`, `zbus-secret-service-keyring-store`). source |
 | macOS set / get / delete | not run (would touch the user's real keychain) |
-| Windows, Linux with and without Secret Service | not run. source: Linux uses Secret Service over D-Bus, so with none running `Entry` calls fail with a platform error; AI-08 falls back to `~/.cartograph/credentials.toml` (0600) on that error. |
+| Windows, Linux with and without Secret Service | not run. source: Linux uses Secret Service over D-Bus, so with none running `Entry` calls fail with a platform error; AI-08 falls back to `~/.cartoline/credentials.toml` (0600) on that error. |
 | macOS prompt after the binary is replaced | not run; documented behaviour of Keychain ACLs tied to the code signature. `doctor` explains it (AI-08). |
-| Mock store | `keyring-core` ships one; Cartograph's tests use their own in-memory `Vault` instead, so no test can reach a real keychain. |
+| Mock store | `keyring-core` ships one; Cartoline's tests use their own in-memory `Vault` instead, so no test can reach a real keychain. |
 
 Fallback: if the keychain misbehaves, the 0600 file is the tested path (AI-08), and the env backend
 needs neither.

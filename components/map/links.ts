@@ -9,8 +9,8 @@ export const MAX_REASON = 500;
 export const VERBS: { verb: CorrectionAction; label: string; help: string }[] = [
   { verb: "remove", label: "Remove", help: "Hide this link: it isn't a real dependency." },
   { verb: "retarget", label: "Retarget", help: "Keep the link, but point it at another file." },
-  { verb: "set", label: "Set level", help: "Fix how sure Cartograph is about this link." },
-  { verb: "add", label: "Add a link", help: "Open a link between two files that Cartograph didn't find." },
+  { verb: "set", label: "Set level", help: "Fix how sure Cartoline is about this link." },
+  { verb: "add", label: "Add a link", help: "Open a link between two files that Cartoline didn't find." },
 ];
 
 export const LEVELS: ConfidenceLevel[] = ["exact", "likely", "guessed"];

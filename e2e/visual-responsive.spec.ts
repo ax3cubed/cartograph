@@ -12,7 +12,7 @@ for (const size of [{ width: 390, height: 844 }, { width: 820, height: 1180 }]) 
   test.describe(`${size.width} x ${size.height}`, () => {
     test.use({ viewport: size });
     test.beforeEach(async ({ context, page }) => {
-      await context.addInitScript(() => localStorage.setItem("cartograph:appearance", JSON.stringify({ theme: "dark", motion: "reduce" })));
+      await context.addInitScript(() => localStorage.setItem("cartoline:appearance", JSON.stringify({ theme: "dark", motion: "reduce" })));
       await page.clock.setFixedTime(TODAY);
     });
     for (const r of ROUTES) {

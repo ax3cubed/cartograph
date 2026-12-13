@@ -39,7 +39,7 @@ const stream = { Accept: "text/event-stream" };
 export const startRun = (ws: string, req: RunRequest, signal: AbortSignal) =>
   call(runsRoute(ws), {
     method: "POST", signal,
-    headers: { ...authHeaders(), ...stream, "X-Cartograph": "1", "Content-Type": "application/json" },
+    headers: { ...authHeaders(), ...stream, "X-Cartoline": "1", "Content-Type": "application/json" },
     body: JSON.stringify(req),
   });
 
@@ -50,7 +50,7 @@ export const attachRun = (ws: string, id: string, after: number, signal: AbortSi
 /** Stop. A run already gone is stopped as far as the person cares. */
 export async function stopRun(ws: string, id: string): Promise<void> {
   try {
-    await call(`${runsRoute(ws)}/${encodeURIComponent(id)}`, { method: "DELETE", headers: { ...authHeaders(), "X-Cartograph": "1" } });
+    await call(`${runsRoute(ws)}/${encodeURIComponent(id)}`, { method: "DELETE", headers: { ...authHeaders(), "X-Cartoline": "1" } });
   } catch (e) {
     if (!(e instanceof RequestError) || e.status !== 404) throw e;
   }

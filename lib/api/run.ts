@@ -97,7 +97,7 @@ export async function follow(
     if (a.status !== "running" || signal.aborted) break;
     if (!a.run) { a = failed(a, "The connection dropped before the run started. Ask again."); break; }
     idle = (a.run.after ?? -1) > before ? 0 : idle + 1;
-    if (idle >= MAX_REATTACH) { a = failed(a, "The connection to Cartograph was lost. The run may still be going; reload to reattach."); break; }
+    if (idle >= MAX_REATTACH) { a = failed(a, "The connection to Cartoline was lost. The run may still be going; reload to reattach."); break; }
     await wait(backoff(idle), signal);
   }
   onAnswer(a);

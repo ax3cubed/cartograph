@@ -1,0 +1,7 @@
+---
+source: crates/cartoline-cli/tests/frame.rs
+expression: text(&o.stderr)
+---
+error: `cartoline clean` is not built yet
+  why: this early build registers every command, but only some of them work
+  try: run `cartoline index <dir>` to index one repository

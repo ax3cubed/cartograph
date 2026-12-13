@@ -41,7 +41,7 @@
     "bench",
     "fuzz",
     "eval",
-    "crates/cartograph-facts/adapters",
+    "crates/cartoline-facts/adapters",
     "target"
   ]
 }

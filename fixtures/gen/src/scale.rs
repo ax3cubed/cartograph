@@ -8,13 +8,13 @@ use std::path::Path;
 /// I1's fixture as an index: 62 services, 1,140 modules, 60,000 files and 200,000 live links,
 /// written straight into the tables the layout and search read. The file `InvoiceRepo.ts` is
 /// among them. Returns the open connection.
-pub fn index(path: &Path) -> cartograph_store::Index {
-    use cartograph_store::rusqlite::params;
+pub fn index(path: &Path) -> cartoline_store::Index {
+    use cartoline_store::rusqlite::params;
     const SERVICES: i64 = 62;
     const MODULES: i64 = 1_140;
     const FILES: i64 = 60_000;
     const LINKS: i64 = 200_000;
-    let ix = cartograph_store::Index::create(path).unwrap();
+    let ix = cartoline_store::Index::create(path).unwrap();
     let c = &ix.conn;
     c.execute_batch(
         "BEGIN; INSERT INTO repo (id, name, path, shallow) VALUES (1, 'scale', '/x', 0);
@@ -121,7 +121,7 @@ pub fn index(path: &Path) -> cartograph_store::Index {
 }
 
 /// [`index`] with its search rows written as the indexer writes them, and the per-node fan-in.
-pub fn indexed(path: &Path) -> cartograph_store::Index {
+pub fn indexed(path: &Path) -> cartoline_store::Index {
     let ix = index(path);
     let c = &ix.conn;
     c.execute_batch("BEGIN").unwrap();
@@ -133,7 +133,7 @@ pub fn indexed(path: &Path) -> cartograph_store::Index {
         .map(Result::unwrap)
         .collect();
     for (id, path) in &rows {
-        cartograph_store::search::put(c, *id, path.rsplit('/').next().unwrap(), path).unwrap();
+        cartoline_store::search::put(c, *id, path.rsplit('/').next().unwrap(), path).unwrap();
     }
     c.execute_batch(
         "CREATE TEMP TABLE fi AS SELECT dst, count(*) AS n FROM link GROUP BY dst;

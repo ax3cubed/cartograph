@@ -1,8 +1,8 @@
 node_modules
 .next
 /out
-# SRV-27: a copy of out/ the release job puts in the cartograph-server crate package
-/crates/cartograph-server/ui-dist
+# SRV-27: a copy of out/ the release job puts in the cartoline-server crate package
+/crates/cartoline-server/ui-dist
 next-env.d.ts
 *.tsbuildinfo
 

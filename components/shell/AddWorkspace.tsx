@@ -114,7 +114,7 @@ export default function AddWorkspace() {
     const finish = (e: Extract<ServerEvent, { event: "job.finished" }>) => {
       stop();
       if (e.data.ok) { setJob((j) => j && { ...j, done: j.total }); setFinished(true); }
-      else setFailed(e.data.error ?? { what: "The first index stopped", why: "the server didn't say why", try: "check cartograph doctor, then build again" });
+      else setFailed(e.data.error ?? { what: "The first index stopped", why: "the server didn't say why", try: "check cartoline doctor, then build again" });
     };
     unsub.current = onEvent((e) => {
       if (e.event !== "job.progress" && e.event !== "job.finished") return;
@@ -124,7 +124,7 @@ export default function AddWorkspace() {
       else setJob((j) => j && { ...j, done: e.data.done, total: e.data.total, stage: e.data.stage, repo: e.data.repo, eta: e.data.eta_s });
     });
     try {
-      // manifest: the server writes cartograph.yaml beside the workspace file (C7), the file the aside tells you to commit.
+      // manifest: the server writes cartoline.yaml beside the workspace file (C7), the file the aside tells you to commit.
       const c = await send<CreatedWorkspace>("POST", "/api/v1/workspaces", { path: src.path, workspace_file: src.file, name: null, manifest: true });
       if (cancelled.current) {
         // Cancelled while the server was still setting up: stop the first index it started, so nothing is added.
@@ -167,7 +167,7 @@ export default function AddWorkspace() {
         {step === 0 && (
           <section className="aw-sec aw-narrow" aria-labelledby="aw-h">
             <h1 id="aw-h" ref={title} tabIndex={-1}>Pick a folder or workspace file</h1>
-            <p className="aw-sub">Cartograph reads the folders listed in a <code>.code-workspace</code> file, the same file VS Code and Cursor open. In a folder, it looks for that file up to two levels down, then for repositories up to three. Nothing leaves this machine.</p>
+            <p className="aw-sub">Cartoline reads the folders listed in a <code>.code-workspace</code> file, the same file VS Code and Cursor open. In a folder, it looks for that file up to two levels down, then for repositories up to three. Nothing leaves this machine.</p>
             <FolderPicker busy={busy} onPick={discover} />
             {err && <p className="aw-err" role="alert">{err}</p>}
             {/* Served by the binary, the map shows registered workspaces only: the demo walkthrough would end nowhere. */}
@@ -189,7 +189,7 @@ export default function AddWorkspace() {
               {none && (
                 <div className="aw-empty" role="status">
                   <FolderX size={28} aria-hidden />
-                  <b>Cartograph found nothing to index</b>
+                  <b>Cartoline found nothing to index</b>
                   <p>Each folder has to be inside a git work tree. {src.rows.length ? "The reason for each folder is below." : "There were no folders to check: no workspace file, and no repository up to three levels down."} Check the path, then choose again.</p>
                 </div>
               )}
@@ -216,7 +216,7 @@ export default function AddWorkspace() {
                 <li>Each folder must be inside a git work tree. A folder inside a repo becomes a scope of it.</li>
                 <li>Several folders in one repo make one repo with several scopes. Its history is walked once.</li>
                 <li>Folders on another machine, and folders that aren&apos;t git repositories, are listed as skipped with the reason.</li>
-                <li>With no workspace file, Cartograph walks up to three levels down and never follows symlinks.</li>
+                <li>With no workspace file, Cartoline walks up to three levels down and never follows symlinks.</li>
               </ol>
             </aside>
           </div>
@@ -243,8 +243,8 @@ export default function AddWorkspace() {
             </section>
             <aside className="aw-sec" aria-labelledby="aw-mf">
               <h2 id="aw-mf">Share the set with your team</h2>
-              {/* The server writes the manifest itself (CreateWorkspace.manifest, C7), so it is the one cartograph init reads. */}
-              <p className="aw-sub">Building the first index writes <code>cartograph.yaml</code> beside {src.file ? <code>{src.file}</code> : "the folder you picked"}, listing these repositories; one that is already there is kept. Commit it, so teammates and CI index the same set.</p>
+              {/* The server writes the manifest itself (CreateWorkspace.manifest, C7), so it is the one cartoline init reads. */}
+              <p className="aw-sub">Building the first index writes <code>cartoline.yaml</code> beside {src.file ? <code>{src.file}</code> : "the folder you picked"}, listing these repositories; one that is already there is kept. Commit it, so teammates and CI index the same set.</p>
             </aside>
           </div>
         )}
@@ -252,7 +252,7 @@ export default function AddWorkspace() {
         {step === 3 && src && (
           <section className="aw-sec aw-narrow" aria-labelledby="aw-h">
             <h1 id="aw-h" ref={title} tabIndex={-1}>{failed ? `The first index of ${src.name} stopped` : done ? `${src.name} is indexed` : `Building the first index of ${src.name}`}</h1>
-            <p className="aw-sub">The index is written outside your repositories, under <code>~/.cartograph/workspaces/</code>.{building && !demo && src.estimate ? ` It should take about ${Math.ceil(src.estimate / 60)} min.` : ""}</p>
+            <p className="aw-sub">The index is written outside your repositories, under <code>~/.cartoline/workspaces/</code>.{building && !demo && src.estimate ? ` It should take about ${Math.ceil(src.estimate / 60)} min.` : ""}</p>
             {failed ? <p className="aw-err" role="alert">{say(failed)}</p> : (
               <div className="aw-prog">
                 {/* Only a change of stage or the end is announced; the percentage ticks too often to be read out. */}

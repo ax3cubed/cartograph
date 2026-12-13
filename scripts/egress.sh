@@ -3,7 +3,7 @@
 # process it starts, and fails if any of them calls connect() on an IPv4 or IPv6 address that isn't
 # loopback, whether or not the connection succeeds. Unix sockets and netlink are allowed.
 #
-#   scripts/egress.sh cargo nextest run -p cartograph-cli --offline
+#   scripts/egress.sh cargo nextest run -p cartoline-cli --offline
 #
 # Linux only (CI runs it on ubuntu-latest). The deliberate violation that proves it works:
 #   scripts/egress.sh python3 -c 'import socket; socket.socket().connect_ex(("198.51.100.1", 9))'

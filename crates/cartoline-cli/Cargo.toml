@@ -1,0 +1,54 @@
+[package]
+name = "cartoline-cli"
+description = "The cartoline command: clap commands, output and exit codes."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+readme = "../../README.md"
+keywords = ["code-map", "dependency-graph", "mcp", "cli", "git"]
+categories = ["command-line-utilities", "development-tools"]
+
+[[bin]]
+name = "cartoline"
+path = "src/main.rs"
+
+[features]
+# HD-08: `xtask chaos` builds with this; FAILPOINTS="name=return(kind)" then injects faults.
+failpoints = [
+  "cartoline-core/failpoints", "cartoline-store/failpoints", "cartoline-facts/failpoints",
+  "cartoline-index/failpoints",
+]
+
+[dependencies]
+cartoline-api.workspace = true
+cartoline-core.workspace = true
+cartoline-discovery.workspace = true
+cartoline-facts.workspace = true
+cartoline-index.workspace = true
+cartoline-query.workspace = true
+cartoline-server.workspace = true
+cartoline-store.workspace = true
+clap.workspace = true
+mimalloc.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# HD-11 generates its rejection tests from the route table; HD-06 compares fact hashes.
+cartoline-fixtures = { path = "../../fixtures/gen" }
+cartoline-git.workspace = true
+cartoline-store.workspace = true
+insta.workspace = true
+proptest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
+
+# SRV-27: the only package cargo-dist ships (dist-workspace.toml turns it off for the rest).
+[package.metadata.dist]
+dist = true
+# The formula is named for the command (ruling N1), not the crate: `brew install <tap>/cartoline`.
+formula = "cartoline"

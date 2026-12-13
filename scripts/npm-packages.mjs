@@ -6,7 +6,7 @@
 // publishing is a separate, disabled job (see .github/workflows/release.yml).
 //
 // Usage: node scripts/npm-packages.mjs --archives <dir> --out <dir> [--version X.Y.Z] [--pack]
-//   <dir> holds cartograph-cli-<target>.tar.gz, as `dist build` writes them.
+//   <dir> holds cartoline-cli-<target>.tar.gz, as `dist build` writes them.
 
 import { execFileSync } from "node:child_process";
 import {
@@ -17,11 +17,11 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// The product name is "cartograph" (ruling N1, E4). The unscoped npm name is taken, so the
+// The product name is "cartoline" (ruling N1, E4). The unscoped npm name is taken, so the
 // packages are scoped. npm/launcher.js repeats the scope.
 export const SCOPE = "@ax3cubed";
-export const NAME = "cartograph";
-const BIN = "cartograph"; // the [[bin]] name of cartograph-cli
+export const NAME = "cartoline";
+const BIN = "cartoline"; // the [[bin]] name of cartoline-cli
 
 // target -> npm os / cpu / libc and the suffix of the platform package.
 export const PLATFORMS = [
@@ -37,7 +37,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const common = (version) => ({
   version,
   license: "MIT",
-  repository: { type: "git", url: "git+https://github.com/ax3cubed/cartograph.git" },
+  repository: { type: "git", url: "git+https://github.com/ax3cubed/cartoline.git" },
   publishConfig: { access: "public", provenance: true },
 });
 
@@ -56,7 +56,7 @@ export function build({ archives, out, version, pack }) {
   mkdirSync(out, { recursive: true });
   const optional = {};
   for (const p of PLATFORMS) {
-    const archive = join(archives, `cartograph-cli-${p.target}.tar.gz`);
+    const archive = join(archives, `cartoline-cli-${p.target}.tar.gz`);
     if (!existsSync(archive)) throw new Error(`missing archive ${archive}`);
     const scratch = mkdtempSync(join(tmpdir(), "npm-pkg-"));
     execFileSync("tar", ["-xzf", archive, "-C", scratch]);
@@ -75,7 +75,7 @@ export function build({ archives, out, version, pack }) {
     const pkg = {
       name,
       ...common(version),
-      description: `The ${p.suffix} binary of cartograph. Install ${SCOPE}/${NAME} instead.`,
+      description: `The ${p.suffix} binary of cartoline. Install ${SCOPE}/${NAME} instead.`,
       os: [p.os],
       cpu: [p.cpu],
       ...(p.libc ? { libc: [p.libc] } : {}),
@@ -88,13 +88,13 @@ export function build({ archives, out, version, pack }) {
   const dir = join(out, NAME);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, "bin"), { recursive: true });
-  cpSync(join(root, "npm", "launcher.js"), join(dir, "bin", "cartograph.js"));
+  cpSync(join(root, "npm", "launcher.js"), join(dir, "bin", "cartoline.js"));
   cpSync(join(root, "LICENSE"), join(dir, "LICENSE"));
   const main = {
     name: `${SCOPE}/${NAME}`,
     ...common(version),
-    description: "Cartograph: a map of your code, on your machine.",
-    bin: { [BIN]: "bin/cartograph.js" },
+    description: "Cartoline: a map of your code, on your machine.",
+    bin: { [BIN]: "bin/cartoline.js" },
     files: ["bin/", "LICENSE"],
     engines: { node: ">=18" },
     // No "scripts": nothing runs at install time.

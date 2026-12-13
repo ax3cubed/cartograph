@@ -8,10 +8,10 @@ export const MAX_SVG_ELEMENTS = 2000;
 /** The WebGL map's hand-off: LiveMap holds this object, the map fills `png` in once sigma is up. */
 export interface GLExport { png?: () => Promise<Blob> }
 
-/** `cartograph-<workspace>-<day>.<ext>`: letters, digits and dashes only, so it can't carry a path. */
+/** `cartoline-<workspace>-<day>.<ext>`: letters, digits and dashes only, so it can't carry a path. */
 export const fileName = (workspace: string, ext: "png" | "svg", day = new Date().toISOString().slice(0, 10)) => {
   const slug = workspace.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "map";
-  return `cartograph-${slug}-${day.replace(/[^0-9-]/g, "").slice(0, 10)}.${ext}`;
+  return `cartoline-${slug}-${day.replace(/[^0-9-]/g, "").slice(0, 10)}.${ext}`;
 };
 
 /** Elements an SVG export would hold; `<title>` tooltips are text on the elements, not drawn ones. */

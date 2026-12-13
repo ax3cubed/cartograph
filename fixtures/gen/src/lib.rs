@@ -6,28 +6,28 @@
 //! are generated, never downloaded, and cached under the OS temp folder by a hash of the generator's
 //! own source; a changed generator builds a new folder.
 //!
-//! Getting a fixture index in another test (add `cartograph-fixtures` as a dev-dependency):
+//! Getting a fixture index in another test (add `cartoline-fixtures` as a dev-dependency):
 //!
 //! ```no_run
 //! let dir = tempfile::tempdir().unwrap();
-//! let index = cartograph_fixtures::index(&cartograph_fixtures::northwind(), dir.path());
-//! // `index` is a complete index.cartograph file; open it with cartograph_store::Index::open_read.
+//! let index = cartoline_fixtures::index(&cartoline_fixtures::northwind(), dir.path());
+//! // `index` is a complete index.cartoline file; open it with cartoline_store::Index::open_read.
 //! ```
 //!
 //! Goldens live in `fixtures/golden/` as insta snapshots: the fact hash and the fact list. Any
 //! change to an extractor, the replay or the generators shows up there as a diff. Review it with
 //! `cargo insta review`, or accept every change with
-//! `INSTA_UPDATE=always cargo test -p cartograph-fixtures`.
+//! `INSTA_UPDATE=always cargo test -p cartoline-fixtures`.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use cartograph_facts::FactCache;
-use cartograph_parse::{BlobFacts, Fact};
-use cartograph_store::Index;
-use cartograph_store::rusqlite::{self, Row};
+use cartoline_facts::FactCache;
+use cartoline_parse::{BlobFacts, Fact};
+use cartoline_store::Index;
+use cartoline_store::rusqlite::{self, Row};
 use sha2::{Digest, Sha256};
 
 pub mod acme;
@@ -37,7 +37,7 @@ pub mod layout;
 pub mod northwind;
 pub mod scale;
 
-const FIXTURE_RS: &str = include_str!("../../../crates/cartograph-git/src/fixture.rs");
+const FIXTURE_RS: &str = include_str!("../../../crates/cartoline-git/src/fixture.rs");
 const LIB_RS: &str = include_str!("lib.rs");
 
 /// The `northwind` repository: the demo's 6 services and 22 commits.
@@ -78,17 +78,17 @@ pub fn acme_scale() -> PathBuf {
     cached("acme-scale", &[acme::SOURCE], acme::generate, |_| {})
 }
 
-/// Builds the index of `repo` into `dir/index.cartograph`, with a fresh fact cache in `dir`, so a
+/// Builds the index of `repo` into `dir/index.cartoline`, with a fresh fact cache in `dir`, so a
 /// stale cache entry can never hide an extractor change. Returns the index path.
 pub fn index(repo: &Path, dir: &Path) -> PathBuf {
-    let out = dir.join("index.cartograph");
+    let out = dir.join("index.cartoline");
     let mut cache = FactCache::open(&dir.join("facts.db")).expect("a fact cache");
-    cartograph_index::build_single(
+    cartoline_index::build_single(
         repo,
         None,
         &out,
         &mut cache,
-        cartograph_index::default_workers(),
+        cartoline_index::default_workers(),
     )
     .unwrap_or_else(|e| panic!("indexing {}: {e}", repo.display()));
     out
@@ -217,10 +217,10 @@ fn fact(f: &Fact) -> String {
     }
 }
 
-/// The fact hash of an index (IDX-17, B4), as `meta.fact_hash` and `cartograph verify` show it.
+/// The fact hash of an index (IDX-17, B4), as `meta.fact_hash` and `cartoline verify` show it.
 pub fn fact_hash(index: &Path) -> String {
     let ix = Index::open_read(index).expect("the index opens");
-    cartograph_store::fact_hash(&ix.conn)
+    cartoline_store::fact_hash(&ix.conn)
         .expect("the fact hash")
         .to_string()
 }
@@ -229,7 +229,7 @@ fn hex(b: &[u8]) -> String {
     b.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Generates a fixture once per generator hash into `<temp>/cartograph-fixtures/<name>-<hash>`.
+/// Generates a fixture once per generator hash into `<temp>/cartoline-fixtures/<name>-<hash>`.
 /// The generator writes into a private folder that is renamed into place, so concurrent test
 /// processes never see a half-built fixture; `after_move` fixes anything that recorded the old path.
 fn cached(name: &str, sources: &[&str], generate: fn(&Path), after_move: fn(&Path)) -> PathBuf {
@@ -239,7 +239,7 @@ fn cached(name: &str, sources: &[&str], generate: fn(&Path), after_move: fn(&Pat
         h.update([0]);
     }
     let key = &hex(&h.finalize())[..16];
-    let root = std::env::temp_dir().join("cartograph-fixtures");
+    let root = std::env::temp_dir().join("cartoline-fixtures");
     let dir = root.join(format!("{name}-{key}"));
     if dir.join(".done").exists() {
         return dir;

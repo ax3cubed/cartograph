@@ -1,6 +1,6 @@
-# Contributing to Cartograph
+# Contributing to Cartoline
 
-Thanks for considering a contribution. Cartograph is an early prototype, so there is a lot of room to shape it. This guide covers setup, the checks to run, and the conventions the project follows.
+Thanks for considering a contribution. Cartoline is an early prototype, so there is a lot of room to shape it. This guide covers setup, the checks to run, and the conventions the project follows.
 
 By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
@@ -9,15 +9,15 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 You need Node 22 or newer and pnpm 11. `pnpm check` uses Node's built-in type stripping, which needs Node 22.6 or newer.
 
 ```sh
-git clone https://github.com/ax3cubed/cartograph.git
-cd cartograph
+git clone https://github.com/ax3cubed/cartoline.git
+cd cartoline
 pnpm install
 pnpm dev
 ```
 
 Open http://localhost:3000. The app runs on the bundled demo workspace, so there is nothing else to configure.
 
-The `cartograph` binary is a Rust workspace. Install Rust with [rustup](https://rustup.rs); `rust-toolchain.toml` pins the version. Run `pnpm build` first, because the binary embeds `out/`, then `cargo run -p cartograph-cli -- --help`.
+The `cartoline` binary is a Rust workspace. Install Rust with [rustup](https://rustup.rs); `rust-toolchain.toml` pins the version. Run `pnpm build` first, because the binary embeds `out/`, then `cargo run -p cartoline-cli -- --help`.
 
 Use pnpm for everything. `pnpm-lock.yaml` is the lockfile. Commit changes to it when dependencies change, and do not commit lockfiles from other package managers.
 
@@ -49,7 +49,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo nextest run --workspace --locked   # or: cargo test --workspace --locked
 ```
 
-If you change behaviour in `lib/`, add or update an assertion in the matching `*.check.ts` file. If you change a Rust type that crosses the wire, run `cargo run -q -p cartograph-api --bin gen-contract` and `pnpm gen:types`, and commit what they write.
+If you change behaviour in `lib/`, add or update an assertion in the matching `*.check.ts` file. If you change a Rust type that crosses the wire, run `cargo run -q -p cartoline-api --bin gen-contract` and `pnpm gen:types`, and commit what they write.
 
 ### The site and the command reference
 
@@ -59,11 +59,11 @@ If you change behaviour in `lib/`, add or update an assertion in the matching `*
 cargo xtask docs
 ```
 
-CI runs the same command and fails if `site/cli.html` changes. The commands in `site/get-started.html` are run against the binary too (`crates/cartograph-cli/tests/site.rs`): a block `<pre><code class="cmd">` holds `$ cartograph …` lines followed by the output they print, with `[..]` standing for text that varies. If you change what a documented command prints, update the page.
+CI runs the same command and fails if `site/cli.html` changes. The commands in `site/get-started.html` are run against the binary too (`crates/cartoline-cli/tests/site.rs`): a block `<pre><code class="cmd">` holds `$ cartoline …` lines followed by the output they print, with `[..]` standing for text that varies. If you change what a documented command prints, update the page.
 
 ### End-to-end and visual tests
 
-`pnpm test:e2e` builds the app, the `cartograph` binary that embeds it and the golden fixture, then runs Playwright against the real binary in Chromium, Firefox and WebKit: each route's smoke test and axe scan, and the journeys in `e2e/journeys.spec.ts`. Any browser request off 127.0.0.1 is aborted and fails the test. Run `pnpm exec playwright install chromium firefox webkit` once first. Add `--no-build` to reuse `out/` and `target/debug`, and pass Playwright arguments after it (`pnpm test:e2e --no-build -g "keyboard"`).
+`pnpm test:e2e` builds the app, the `cartoline` binary that embeds it and the golden fixture, then runs Playwright against the real binary in Chromium, Firefox and WebKit: each route's smoke test and axe scan, and the journeys in `e2e/journeys.spec.ts`. Any browser request off 127.0.0.1 is aborted and fails the test. Run `pnpm exec playwright install chromium firefox webkit` once first. Add `--no-build` to reuse `out/` and `target/debug`, and pass Playwright arguments after it (`pnpm test:e2e --no-build -g "keyboard"`).
 
 Screenshots depend on the host's fonts and rasteriser, so they are only taken in one pinned image, `mcr.microsoft.com/playwright` for linux/amd64 (the digest is in `scripts/e2e.mjs`). On any other browser the visual tests are skipped, not failed. With Docker running:
 
@@ -150,7 +150,7 @@ The project is on Next.js 16, which differs from earlier versions in APIs and co
 
 ## The `ponytail:` convention
 
-Cartograph prefers the simplest thing that works today. When code takes a deliberate shortcut, it is marked with a comment that starts with `ponytail:`. The comment names the ceiling of the shortcut and the upgrade path. An example from `lib/workspace.ts`:
+Cartoline prefers the simplest thing that works today. When code takes a deliberate shortcut, it is marked with a comment that starts with `ponytail:`. The comment names the ceiling of the shortcut and the upgrade path. An example from `lib/workspace.ts`:
 
 ```ts
 // ponytail: hand-authored data, swap for a generated JSON when the indexer exists.
@@ -184,7 +184,7 @@ Stage 1 unblocks most of the rest, so help there has the widest effect. Bug repo
 
 ### Cutting a release
 
-A `vX.Y.Z` tag runs `.github/workflows/release.yml`. It builds and smoke-tests six targets, builds the installers, signs everything (attestations and keyless cosign), packs and install-tests the npm packages, and then waits: each publish job runs in the protected `release` environment and starts only when a reviewer approves it. The jobs publish, in order, the GitHub Release, the npm packages (npm: `@ax3cubed/cartograph` and one `@ax3cubed/cartograph-<platform>` each), the crates (`cartograph-cli` and the crates it depends on) and the Homebrew formula (`cartograph`, in `ax3cubed/homebrew-tap`).
+A `vX.Y.Z` tag runs `.github/workflows/release.yml`. It builds and smoke-tests six targets, builds the installers, signs everything (attestations and keyless cosign), packs and install-tests the npm packages, and then waits: each publish job runs in the protected `release` environment and starts only when a reviewer approves it. The jobs publish, in order, the GitHub Release, the npm packages (npm: `@ax3cubed/cartoline` and one `@ax3cubed/cartoline-<platform>` each), the crates (`cartoline-cli` and the crates it depends on) and the Homebrew formula (`cartoline`, in `ax3cubed/homebrew-tap`).
 
 1. Bump the version in `Cargo.toml` (`[workspace.package]` and the `=X.Y.Z` requirements of the internal crates in `[workspace.dependencies]`) and in `package.json`, then run `cargo check` so `Cargo.lock` follows.
 2. Move the Unreleased entries under `## [X.Y.Z] - <date>`. The GitHub Release notes come from that section.
@@ -209,4 +209,4 @@ Use the issue forms for bugs and feature requests. Do not open a public issue fo
 
 ## Licence
 
-Cartograph is released under the [MIT licence](LICENSE). Contributions you submit are licensed under the same terms.
+Cartoline is released under the [MIT licence](LICENSE). Contributions you submit are licensed under the same terms.

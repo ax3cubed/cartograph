@@ -1,16 +1,16 @@
 {
-  "name": "cartograph",
+  "name": "cartoline",
   "version": "0.2.0",
   "description": "A codebase map: what each part does, how the parts link, and how those links changed over git history.",
   "license": "MIT",
   "private": true,
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ax3cubed/cartograph.git"
+    "url": "git+https://github.com/ax3cubed/cartoline.git"
   },
-  "homepage": "https://github.com/ax3cubed/cartograph#readme",
+  "homepage": "https://github.com/ax3cubed/cartoline#readme",
   "bugs": {
-    "url": "https://github.com/ax3cubed/cartograph/issues"
+    "url": "https://github.com/ax3cubed/cartoline/issues"
   },
   "packageManager": "pnpm@11.23.0+sha512.f00082e5b283a199b74e079da28d155c008fe232f44c8a06ea7ddfa014ecf719fc362f790ecc67b28106ddac2afb24c49a9a079159da560b2ce7d1e98efd11af",
   "engines": {
@@ -25,7 +25,7 @@
     "build": "next build && node scripts/csp.mjs",
     "check:export": "node scripts/check-export.mjs",
     "check": "node --experimental-strip-types lib/workspace.check.ts && node --experimental-strip-types lib/viewState.check.ts && node --experimental-strip-types lib/api/sse.check.ts && node --experimental-strip-types lib/api/live.check.ts && node --experimental-strip-types lib/api/ask.check.ts && node --experimental-strip-types lib/ask.inspector.check.ts && node --experimental-strip-types lib/api/ai.check.ts && node --experimental-strip-types components/map/table.check.ts && node --experimental-strip-types components/map/levels.check.ts && node --experimental-strip-types components/map/domains.check.ts && node --experimental-strip-types components/map/graphModel.check.ts && node --experimental-strip-types components/map/glModes.check.ts && node --experimental-strip-types components/map/labels.check.ts && node --experimental-strip-types components/map/linkEvidence.check.ts && node --experimental-strip-types components/map/links.check.ts && node --experimental-strip-types components/timeline/bins.check.ts && node --experimental-strip-types lib/date.check.ts && node --experimental-strip-types lib/keys.check.ts && node --experimental-strip-types lib/api/yaml.check.ts && node --experimental-strip-types components/views/risk.check.ts && node scripts/check-plugin.mjs && node scripts/check-design.mjs && node scripts/check-contrast.mjs && node scripts/check-site.mjs",
-    "gen:types": "json2ts --input crates/cartograph-api/schema.json --output lib/api/types.gen.ts --bannerComment \"// Generated from crates/cartograph-api (INT-01) by pnpm gen:types. Do not edit.\" --unreachableDefinitions --additionalProperties=false",
+    "gen:types": "json2ts --input crates/cartoline-api/schema.json --output lib/api/types.gen.ts --bannerComment \"// Generated from crates/cartoline-api (INT-01) by pnpm gen:types. Do not edit.\" --unreachableDefinitions --additionalProperties=false",
     "lint:commits": "commitlint --from origin/main --to HEAD --verbose",
     "lint:branch": "node scripts/check-branch.mjs",
     "test:e2e": "node scripts/e2e.mjs"

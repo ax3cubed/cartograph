@@ -11,8 +11,8 @@ import { Chip, SettingsPage } from "./ui";
 import { fmtDate } from "@/lib/date";
 import "./editor.css";
 
-const PLUGIN = "/plugin marketplace add ax3cubed/cartograph\n/plugin install cartograph";
-const CONFIG = `{\n  "mcpServers": {\n    "cartograph": {\n      "command": "cartograph",\n      "args": ["mcp"]\n    }\n  }\n}`;
+const PLUGIN = "/plugin marketplace add ax3cubed/cartoline\n/plugin install cartoline";
+const CONFIG = `{\n  "mcpServers": {\n    "cartoline": {\n      "command": "cartoline",\n      "args": ["mcp"]\n    }\n  }\n}`;
 
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [done, setDone] = useState(false);
@@ -26,7 +26,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 /** Each agent's own config snippet (F5). VS Code names the key `servers`; Codex reads TOML. */
 const SNIPPET: Record<string, string> = {
   vscode: CONFIG.replace('"mcpServers"', '"servers"'),
-  codex: '[mcp_servers.cartograph]\ncommand = "cartograph"\nargs = ["mcp"]',
+  codex: '[mcp_servers.cartoline]\ncommand = "cartoline"\nargs = ["mcp"]',
 };
 
 export default function Editor() {
@@ -46,7 +46,7 @@ export default function Editor() {
         <div className="set-col">
           <section className="set-sec" aria-labelledby="set-ed-cc">
             <h2 id="set-ed-cc">Claude Code</h2>
-            <p className="set-note">Install the Cartograph plugin. One step adds the server, a skill and a session hook.</p>
+            <p className="set-note">Install the Cartoline plugin. One step adds the server, a skill and a session hook.</p>
             <pre className="set-pre">{PLUGIN}</pre>
             <div><CopyButton text={PLUGIN} label="Copy commands" /></div>
           </section>
@@ -65,8 +65,8 @@ export default function Editor() {
               <dt>Index</dt><dd>{ws?.name}{fresh?.builtAt ? <> · built {fmtDate(fresh.builtAt, "md", "local")}</> : null}</dd>
               {live && ws && <><dt>Workspace</dt><dd className="set-mono" title={ws.path}>{ws.path}</dd></>}
             </dl>
-            {live && <p className="set-note">The index itself lives in Cartograph&apos;s data folder (<span className="set-mono">~/.cartograph/workspaces/{ws?.id ?? "<workspace>"}/index.cartograph</span>, or under <span className="set-mono">CARTOGRAPH_HOME</span> when that is set), never inside the workspace.</p>}
-            <p className="set-note">Your editor starts cartograph mcp itself and talks to it over standard input and output. Nothing listens on a port.</p>
+            {live && <p className="set-note">The index itself lives in Cartoline&apos;s data folder (<span className="set-mono">~/.cartoline/workspaces/{ws?.id ?? "<workspace>"}/index.cartoline</span>, or under <span className="set-mono">CARTOLINE_HOME</span> when that is set), never inside the workspace.</p>}
+            <p className="set-note">Your editor starts cartoline mcp itself and talks to it over standard input and output. Nothing listens on a port.</p>
           </section>
           {live && <Agents list={agents.data} error={agents.error} loading={agents.loading} />}
           <section className="set-sec" aria-labelledby="set-ed-tl">
@@ -115,7 +115,7 @@ function Agents({ list, error, loading }: { list?: AgentStatus[]; error?: Reques
                     </span>
                   </div>
                   {a.config_path && <p className="set-note set-ed-path">Config: <span className="set-mono" title={a.config_path}>{a.config_path}</span></p>}
-                  {a.config_path && a.id === "claude-code" && <p className="set-note">With the Cartograph plugin installed, Claude Code needs no entry here.</p>}
+                  {a.config_path && a.id === "claude-code" && <p className="set-note">With the Cartoline plugin installed, Claude Code needs no entry here.</p>}
                   <details className="set-adv"><summary>Config snippet</summary><div><pre className="set-pre">{SNIPPET[a.id] ?? CONFIG}</pre><CopyButton text={SNIPPET[a.id] ?? CONFIG} label="Copy snippet" /></div></details>
                   {mine?.error && <p className="set-note" role="alert">{mine.error}</p>}
                   {mine?.diffs && !mine.done && (
@@ -128,7 +128,7 @@ function Agents({ list, error, loading }: { list?: AgentStatus[]; error?: Reques
                       </div>
                     </div>
                   )}
-                  {mine?.done && <p className="set-note" role="status">{a.name} is set up. Restart it to load Cartograph.</p>}
+                  {mine?.done && <p className="set-note" role="status">{a.name} is set up. Restart it to load Cartoline.</p>}
                 </li>
               );
             })}

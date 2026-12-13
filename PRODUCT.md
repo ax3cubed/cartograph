@@ -35,5 +35,5 @@ Both equally:
 
 ## Open decisions
 
-- ~~Product name~~ Decided 10 Dec 2026: "Cartograph", command `cartograph`. Packages: crate `cartograph-cli`, Homebrew formula `cartograph`; npm: `@ax3cubed/cartograph` (12 Dec 2026: unscoped `cartograph` on npm is taken and the `@cartograph` organisation belongs to someone else). See docs/decisions.html (E4).
+- ~~Product name~~ Decided 10 Dec 2026, renamed 13 Dec 2026 from "Cartograph": "Cartoline", command `cartoline`. Packages: crate `cartoline-cli`, Homebrew formula `cartoline`; npm: `@ax3cubed/cartoline` (the owner's scope; another code-mapping tool already publishes as `cartograph`, the reason for the rename). See docs/decisions.html (E4).
 - ~~How real indexing runs~~ Decided 21 Nov 2026: one Rust binary indexes into SQLite and serves the app (static export), the CLI, MCP and Ask through one query layer. See docs/decisions.html (A1).

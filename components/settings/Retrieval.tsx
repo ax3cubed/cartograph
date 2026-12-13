@@ -12,7 +12,7 @@ interface Prefs { on: string[]; scan: boolean }
 const DEFAULTS: Prefs = { on: CHUNKS.filter((c) => c.on).map((c) => c.id), scan: true };
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
-/** FE-13: `retrieval:` in cartograph.yaml. A key is written only while it differs from the default, so the file stays
+/** FE-13: `retrieval:` in cartoline.yaml. A key is written only while it differs from the default, so the file stays
  * as short as the choices. No embedding model (G7): search matches words. */
 const YAML: YamlMap<Prefs> = {
   read: (y) => { const r = readRetrieval(y); return { ...(r.include && { on: r.include }), ...(r.secret_scan !== undefined && { scan: r.secret_scan }) }; },
@@ -86,7 +86,7 @@ export default function Retrieval() {
               <span><b>Only this machine</b><small>The index file stays local. The editor server only accepts connections from this machine.</small></span><Chip tone="ok">Active</Chip>
             </div>
             <div className="set-ret-who">
-              <span><b>Sharing with a teammate</b><small>Cartograph has no server. Commit <span className="set-mono">cartograph.yaml</span> and each person builds the same index on their own machine.</small></span>
+              <span><b>Sharing with a teammate</b><small>Cartoline has no server. Commit <span className="set-mono">cartoline.yaml</span> and each person builds the same index on their own machine.</small></span>
             </div>
           </section>
         </div>

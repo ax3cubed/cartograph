@@ -236,7 +236,7 @@ test("failed: an index that needs a rebuild says what to run, and Try again retr
   const alert = page.getByRole("alert").filter({ hasText: "can't be read" });
   await expect(alert).toBeVisible();
   await expect(alert).toContainText("File damaged");
-  await expect(alert).toContainText("cartograph index --rebuild");
+  await expect(alert).toContainText("cartoline index --rebuild");
   await expect(alert.getByRole("button", { name: "Copy command" })).toBeVisible();
   await expect(alert.getByRole("link", { name: "Open another index" })).toHaveAttribute("href", /\/welcome/);
   fail = false;
@@ -245,8 +245,8 @@ test("failed: an index that needs a rebuild says what to run, and Try again retr
   await expect(alert).toHaveCount(0);
 });
 
-test("failed: an index written by a newer Cartograph is told apart from a damaged one", async ({ page, go }) => {
-  await page.route("**/api/v1/w/*/graph*", (r) => r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "index_too_new", what: "the index schema is newer than this app", why: "it was written by Cartograph 9", try: "update the app" } }) }));
+test("failed: an index written by a newer Cartoline is told apart from a damaged one", async ({ page, go }) => {
+  await page.route("**/api/v1/w/*/graph*", (r) => r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "index_too_new", what: "the index schema is newer than this app", why: "it was written by Cartoline 9", try: "update the app" } }) }));
   await go("/");
   const alert = page.locator(".lm-open[role=alert]");
   await expect(alert).toContainText("Schema newer than this app");

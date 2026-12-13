@@ -18,14 +18,14 @@ import "./indexing.css";
 interface Summaries { on: boolean; model: string; scope: "modules" | "files" }
 interface Prefs { hooks: boolean; fetch: boolean; excludes: string; off: string[]; summ: Summaries }
 const DEFAULTS: Prefs = { hooks: false, fetch: false, excludes: "", off: [], summ: { on: false, model: "", scope: "modules" } };
-/** Folders every walk skips, whatever cartograph.yaml says (IDX-20). */
+/** Folders every walk skips, whatever cartoline.yaml says (IDX-20). */
 const BUILT_IN_SKIPS = ["node_modules", "vendor", "dist", "build", ".next"];
 
 const secs = (r: IndexRun) => (r.finished_at ? Math.max(0, Math.round((Date.parse(r.finished_at) - Date.parse(r.started_at)) / 1000)) : null);
 const took = (s: number | null) => (s === null ? "Stopped" : s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`);
 const parsedPct = (r: IndexRun) => (r.files_total ? `${+((100 * (r.files_parsed ?? 0)) / r.files_total).toFixed(1)}%` : "–");
 
-/** FE-13: "Left out" is options.exclude in cartograph.yaml. The other controls have no manifest key yet. */
+/** FE-13: "Left out" is options.exclude in cartoline.yaml. The other controls have no manifest key yet. */
 const YAML: YamlMap<Prefs> = {
   read: (y) => ({ excludes: readExcludes(y).join("\n") }),
   write: (y, v) => setExcludes(y, v.excludes.split("\n").map((l) => l.trim()).filter(Boolean)),
@@ -44,7 +44,7 @@ export default function Indexing() {
   const extractors = (live ? liveExtractors.data : getExtractors()) ?? [];
   const runs = (live ? liveRuns.data : getRuns()) ?? [];
   const lastBuild = runs.map(secs).find((s) => s !== null);
-  /** Controls with no cartograph.yaml key or route yet: shown, not editable, with the binary. */
+  /** Controls with no cartoline.yaml key or route yet: shown, not editable, with the binary. */
   const later = live;
   const p: Prefs = { ...DEFAULTS, ...f.value };
   const edit = (patch: Partial<Prefs>) => f.edit({ ...p, ...patch });
@@ -58,14 +58,14 @@ export default function Indexing() {
 
   return (
     <SettingsPage title="Indexing" saves="file" file={{ count: f.count, onSave: f.save, onDiscard: f.discard, ...f.file }}
-      intro="Choose what Cartograph reads and when it brings the index up to date.">
+      intro="Choose what Cartoline reads and when it brings the index up to date.">
       <section className="set-sec set-idx-state" aria-labelledby="set-idx-state-h">
         <CircleCheck size={22} aria-hidden />
         <div>
           <h2 id="set-idx-state-h">The index is {fresh.state === "current" ? "up to date" : fresh.state}</h2>
           <p className="set-note">Built {built}. {fresh.behind === 0 ? "No commits waiting." : `${fresh.behind} commits behind HEAD.`}</p>
           <Advanced>
-            <p className="set-note">Version {fresh.indexVersion}. Stored at <span className="set-mono">~/.cartograph/workspaces/{id}/index.cartograph</span>, outside the workspace folder so a sync client can&apos;t damage it.</p>
+            <p className="set-note">Version {fresh.indexVersion}. Stored at <span className="set-mono">~/.cartoline/workspaces/{id}/index.cartoline</span>, outside the workspace folder so a sync client can&apos;t damage it.</p>
           </Advanced>
         </div>
         <button type="button" className="set-btn" aria-expanded={confirm} aria-controls="set-idx-confirm" onClick={() => setConfirm(!confirm)}>Rebuild index</button>
@@ -91,7 +91,7 @@ export default function Indexing() {
       <div className="set-grid set-idx-grid">
         <section className="set-sec" aria-labelledby="set-idx-ex">
           <h2 id="set-idx-ex">File types</h2>
-          <p className="set-note">Choose which kinds of files Cartograph reads. Turn off the ones your repositories don&apos;t have.{later && " Readers can't be turned off from here yet."}</p>
+          <p className="set-note">Choose which kinds of files Cartoline reads. Turn off the ones your repositories don&apos;t have.{later && " Readers can't be turned off from here yet."}</p>
           <ul className="set-idx-ext">
             <li className="set-idx-th" aria-hidden><span className="set-k">Reads</span><span className="set-k">Files found</span><span className="set-k">On</span></li>
             {extractors.map((x) => {
@@ -115,14 +115,14 @@ export default function Indexing() {
         <div className="set-col">
           <section className="set-sec" aria-labelledby="set-idx-up">
             <h2 id="set-idx-up">When to update</h2>
-            <p className="set-note">Choose how soon changes in your repositories show up in the map.{later && " These choices aren't stored in cartograph.yaml yet; run cartograph hooks and cartograph schedule from the terminal."}</p>
+            <p className="set-note">Choose how soon changes in your repositories show up in the map.{later && " These choices aren't stored in cartoline.yaml yet; run cartoline hooks and cartoline schedule from the terminal."}</p>
             <label className="set-radio"><input type="checkbox" checked disabled /><span>Keep it current as you work<small>Always on. Answers come straight away and the index catches up in the background.</small></span></label>
             <label className="set-radio"><input type="checkbox" disabled={later} checked={p.hooks} onChange={(e) => edit({ hooks: e.target.checked })} /><span>Also update after each commit or pull<small>Adds a git hook to each repository on this machine.</small></span></label>
-            <label className="set-radio"><input type="checkbox" disabled={later} checked={p.fetch} onChange={(e) => edit({ fetch: e.target.checked })} /><span>Also fetch every hour<small>Runs git fetch, the only time Cartograph uses the network.</small></span></label>
+            <label className="set-radio"><input type="checkbox" disabled={later} checked={p.fetch} onChange={(e) => edit({ fetch: e.target.checked })} /><span>Also fetch every hour<small>Runs git fetch, the only time Cartoline uses the network.</small></span></label>
           </section>
           <section className="set-sec" aria-labelledby="set-idx-sc">
             <h2 id="set-idx-sc">Left out</h2>
-            <p className="set-note">Paths Cartograph skips. {BUILT_IN_SKIPS.join(", ")} folders, binary files and files over 2 MB are always skipped. History starts at the first commit.</p>
+            <p className="set-note">Paths Cartoline skips. {BUILT_IN_SKIPS.join(", ")} folders, binary files and files over 2 MB are always skipped. History starts at the first commit.</p>
             <label className="set-label">Paths to leave out, one per line
               <textarea className="set-area" rows={5} readOnly={f.file.readOnly} value={p.excludes} onChange={(e) => edit({ excludes: e.target.value })} />
             </label>
@@ -151,7 +151,7 @@ export default function Indexing() {
             <div className="set-sec-head"><h2 id="set-idx-rl">Recent runs</h2><span className="set-note">Full figures are on the Coverage view.</span></div>
             <ul className="set-idx-runs">
               <li aria-hidden><span className="set-k">Run</span><span className="set-k">Duration</span><span className="set-k">Files read</span></li>
-              {runs.map((r) => <li key={r.id}><span>{r.finished_at ? fmtDate(r.finished_at, "dmy-hm", "local") : fmtDate(r.started_at, "dmy-hm", "local")} · Cartograph {r.writer_version}</span><span className="set-mono">{took(secs(r))}</span><span className="set-mono">{r.files_total ? <Check size={12} aria-hidden /> : null} {parsedPct(r)}</span></li>)}
+              {runs.map((r) => <li key={r.id}><span>{r.finished_at ? fmtDate(r.finished_at, "dmy-hm", "local") : fmtDate(r.started_at, "dmy-hm", "local")} · Cartoline {r.writer_version}</span><span className="set-mono">{took(secs(r))}</span><span className="set-mono">{r.files_total ? <Check size={12} aria-hidden /> : null} {parsedPct(r)}</span></li>)}
               {runs.length === 0 && <li><span className="set-note">No runs recorded yet.</span></li>}
             </ul>
           </section>

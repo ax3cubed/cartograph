@@ -12,7 +12,7 @@ export type { AgentInstall, AgentStatus, ConfigFile, FileDiff, McpTool };
 export const AGENTS = "/api/v1/agents";
 export const MCP_TOOLS = "/api/v1/mcp/tools";
 
-// ---------- cartograph.yaml over the API (FE-13): the browser sends values as YAML text, never a path ----------
+// ---------- cartoline.yaml over the API (FE-13): the browser sends values as YAML text, never a path ----------
 
 
 export const getConfig = (id: string) => get<ConfigFile>(ws(id, "config")).then((r) => r.data);
@@ -24,7 +24,7 @@ export async function putConfig(id: string, yaml: string, etag: string): Promise
   try {
     res = await fetch(ws(id, "config"), {
       method: "PUT", credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer",
-      headers: { ...authHeaders(), "X-Cartograph": "1", "Content-Type": "application/json", "If-Match": etag },
+      headers: { ...authHeaders(), "X-Cartoline": "1", "Content-Type": "application/json", "If-Match": etag },
       body: JSON.stringify({ yaml }),
     });
   } catch { setUp(false); throw OFFLINE; }

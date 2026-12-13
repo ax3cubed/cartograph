@@ -29,7 +29,7 @@ for (const ap of APPEARANCES) {
       // Dates are written by lib/date.ts, not the runtime's locale, so the HTML Node renders matches every browser's.
       const errors: string[] = [];
       // Motion off, so axe never samples a colour mid-fade.
-      await context.addInitScript((a) => { try { localStorage.setItem("cartograph:appearance", JSON.stringify({ ...a, motion: "reduce" })); } catch { /* opaque origin */ } }, ap.a);
+      await context.addInitScript((a) => { try { localStorage.setItem("cartoline:appearance", JSON.stringify({ ...a, motion: "reduce" })); } catch { /* opaque origin */ } }, ap.a);
       // Known, not ours: Firefox 1572's content process sometimes crashes while axe's script is evaluated (about one
       // scan in ten, on any route, with or without load). A crashed scan is run once more on a fresh page.
       let page = context.pages()[0];

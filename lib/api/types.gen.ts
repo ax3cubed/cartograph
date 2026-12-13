@@ -1,62 +1,62 @@
-// Generated from crates/cartograph-api (INT-01) by pnpm gen:types. Do not edit.
+// Generated from crates/cartoline-api (INT-01) by pnpm gen:types. Do not edit.
 
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ActivityKind".
  */
 export type ActivityKind = "index" | "sync" | "correction" | "warning";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "AdapterKind".
  */
 export type AdapterKind = "built_in" | "query" | "subprocess";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ConfidenceLevel".
  */
 export type ConfidenceLevel = "exact" | "likely" | "guessed";
 /**
  * A node: workspace, service, module, file, operation, channel, table, entrypoint, symbol.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "NodeId".
  */
 export type NodeId = string;
 /**
  * A repository in a workspace: its canonical path's registry key.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "RepoId".
  */
 export type RepoId = string;
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "FileChange".
  */
 export type FileChange = "added" | "modified" | "deleted";
 /**
  * `lib/model.ts` Evidence kinds, `name-match` spelled `name_match`.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "EvidenceKind".
  */
 export type EvidenceKind = "parsed" | "contract" | "name_match" | "env" | "history" | "model";
 /**
  * A link between two nodes.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "LinkId".
  */
 export type LinkId = string;
 /**
  * Link kinds on every wire (ruling R28).
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "LinkKind".
  */
 export type LinkKind = "imports" | "calls" | "http" | "event" | "db";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "EntrypointKind".
  */
 export type EntrypointKind = ("http" | "event") | "job" | "cli" | "export" | "ui";
@@ -65,91 +65,91 @@ export type EntrypointKind = ("http" | "event") | "job" | "cli" | "export" | "ui
  * never "no symbols touched": it can be unchanged text, binary, over the size cap, or indexed
  * before hunks were kept.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "HunkStatus".
  */
 export type HunkStatus = ("mapped" | "unknown") | "too_large";
 /**
  * How a touched symbol changed: it is new, it is gone, or its lines changed.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "SymbolChange".
  */
 export type SymbolChange = "added" | "removed" | "modified";
 /**
  * What a symbol is (XS-25).
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "SymbolKind".
  */
 export type SymbolKind = "function" | "method" | "class" | "type";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ConceptDecisionKind".
  */
 export type ConceptDecisionKind = "keep_separate" | "same_concept";
 /**
  * Where a concept is carried.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ConceptLayer".
  */
 export type ConceptLayer = "contract" | "data" | "event" | "code" | "docs";
 /**
  * How a member joined its concept. `overridden` is a decision of the overrides file.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ConceptLevel".
  */
 export type ConceptLevel = "overridden" | "exact" | "likely";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ConceptStatus".
  */
 export type ConceptStatus = "settled" | "needs_decision";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "SpecKind".
  */
 export type SpecKind = "openapi" | "events" | "proto";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Method".
  */
 export type Method = ("GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS" | "HEAD" | "TRACE" | "EVENT") | "RPC";
 /**
  * Whether the code agrees with the spec about an operation (XS-08 drift).
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "OperationStatus".
  */
 export type OperationStatus = "sync" | "spec-only";
 /**
  * H3's four verbs (ruling R6).
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "CorrectionAction".
  */
 export type CorrectionAction = "remove" | "retarget" | "set" | "add";
 /**
  * `lib/model.ts` IndexState, with `needs-migrate` spelled `needs_migrate`.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "IndexState".
  */
 export type IndexState = "none" | "current" | "behind" | "syncing" | "rewritten" | "needs_migrate" | "failed";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "FolderResult".
  */
 export type FolderResult = "repo" | "scope" | "skipped";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "SchemaMismatchKind".
  */
 export type SchemaMismatchKind = "removed" | "extra" | "missing";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ErrorCode".
  */
 export type ErrorCode =
@@ -175,12 +175,12 @@ export type ErrorCode =
 /**
  * Level of detail of a graph slice.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Lod".
  */
 export type Lod = "workspace" | "service" | "module" | "file";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "NodeKind".
  */
 export type NodeKind =
@@ -196,111 +196,111 @@ export type NodeKind =
   | "owner"
   | "concept";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "AutoSync".
  */
 export type AutoSync = "background" | "never";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Actor".
  */
 export type Actor = "app" | "cli" | "mcp" | "hook" | "background";
 /**
  * A fixed enum: nothing else can be started over HTTP.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "JobKind".
  */
 export type JobKind = ("sync" | "rebuild") | "summarize";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "JobState".
  */
 export type JobState = "queued" | "running" | "done" | "failed" | "cancelled";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "LineageVia".
  */
 export type LineageVia = "add" | "rename_exact" | "rename_similar";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Change".
  */
 export type Change = "added" | "removed";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Layer".
  */
 export type Layer = "base" | "config" | "contract" | "correction" | "overlay";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Access".
  */
 export type Access = "read" | "write";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "McpToolName".
  */
 export type McpToolName = "status" | "find" | "describe" | "neighbors" | "path" | "impact" | "sync" | "correct";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Lang".
  */
 export type Lang = "ts" | "js" | "go" | "py" | "php" | "other";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "OwnerKind".
  */
 export type OwnerKind = "team" | "person";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "PathDirection".
  */
 export type PathDirection = "forward" | "backward" | "mixed";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Contrast".
  */
 export type Contrast = "standard" | "more";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Density".
  */
 export type Density = "comfortable" | "compact";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Hues".
  */
 export type Hues = "default" | "safe";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Motion".
  */
 export type Motion = "follow" | "reduce" | "full";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Theme".
  */
 export type Theme = "system" | "light" | "dark";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "AskPlacement".
  */
 export type AskPlacement = "panel" | "page";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "KeySource".
  */
 export type KeySource = "env" | "keychain" | "file" | "none";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ProviderKind".
  */
 export type ProviderKind = "openai" | "anthropic" | "gemini" | "ollama" | "openai_compatible";
 /**
  * `POST …/ask/runs`: the run's own stream.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "RunEvent".
  */
 export type RunEvent =
@@ -391,17 +391,17 @@ export type RunEvent =
       event: "done";
     };
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "RunActor".
  */
 export type RunActor = "engine" | "model";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "RunStatus".
  */
 export type RunStatus = ("done" | "stopped" | "failed") | "fallback";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "SearchKind".
  */
 export type SearchKind = "service" | "module" | "file" | "symbol" | "concept" | "operation";
@@ -409,7 +409,7 @@ export type SearchKind = "service" | "module" | "file" | "symbol" | "concept" | 
  * `GET /api/v1/events`: one stream for every workspace (ruling R15). The current state is sent on
  * connect.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ServerEvent".
  */
 export type ServerEvent =
@@ -481,32 +481,32 @@ export type ServerEvent =
       event: "workspaces.changed";
     };
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Bin".
  */
 export type Bin = "day" | "week" | "month";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "MarkerKind".
  */
 export type MarkerKind = "rename" | "rewrite";
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ContextHandleKind".
  */
 export type ContextHandleKind = "node" | "link" | "commit" | "operation";
 /**
  * What became of one row the turn reached (AI-17).
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "HandleOutcome".
  */
 export type HandleOutcome = "cited" | "dropped" | "context" | "cut";
 
 /**
- * Every Cartograph HTTP wire type. Generated from crates/cartograph-api; do not edit.
+ * Every Cartoline HTTP wire type. Generated from crates/cartoline-api; do not edit.
  */
-export interface CartographApi {
+export interface CartolineApi {
   ActivityItem: ActivityItem;
   ActivityRead: ActivityRead;
   Adapter: Adapter;
@@ -614,13 +614,13 @@ export interface CartographApi {
  * One row of the activity list (FE-16), kept in the workspace's ask.db. `text` and `detail` hold
  * repo and author names, which are untrusted: the app renders them as text. Never file contents.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ActivityItem".
  */
 export interface ActivityItem {
   at: string;
   /**
-   * Who ran it and which version: "Indexed by the background sync · cartograph 0.4.0".
+   * Who ran it and which version: "Indexed by the background sync · cartoline 0.4.0".
    */
   detail: string;
   /**
@@ -641,7 +641,7 @@ export interface ActivityItem {
   ws: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ActivityRead".
  */
 export interface ActivityRead {
@@ -651,7 +651,7 @@ export interface ActivityRead {
   ids: string[];
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Adapter".
  */
 export interface Adapter {
@@ -663,7 +663,7 @@ export interface Adapter {
 /**
  * A symbol that depends on a touched one: it calls it, directly or through others.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "AffectedSymbol".
  */
 export interface AffectedSymbol {
@@ -687,7 +687,7 @@ export interface AffectedSymbol {
   via: NodeId;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "AgentInstall".
  */
 export interface AgentInstall {
@@ -695,7 +695,7 @@ export interface AgentInstall {
   shared?: boolean;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "AgentStatus".
  */
 export interface AgentStatus {
@@ -706,7 +706,7 @@ export interface AgentStatus {
   name: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "AskCommand".
  */
 export interface AskCommand {
@@ -714,7 +714,7 @@ export interface AskCommand {
   summary: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Commit".
  */
 export interface Commit {
@@ -729,7 +729,7 @@ export interface Commit {
   sha: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "CommitContractVersion".
  */
 export interface CommitContractVersion {
@@ -747,7 +747,7 @@ export interface CommitContractVersion {
  * One file a commit touched. Lines come from the stored hunks; a file with none (binary, over
  * the size cap, or indexed before hunks were kept) says `counted: false` and counts 0.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "CommitFile".
  */
 export interface CommitFile {
@@ -762,7 +762,7 @@ export interface CommitFile {
  * `GET …/commits/{sha}/impact` (XS-21): what one commit did to the links, the entrypoints, the
  * contracts and the files, and where it sits on its first-parent line.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "CommitImpact".
  */
 export interface CommitImpact {
@@ -823,7 +823,7 @@ export interface CommitImpact {
 /**
  * `lib/workspace.ts` Link: `type` becomes `kind`, and commits are given with their timeline step.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Link".
  */
 export interface Link {
@@ -839,7 +839,7 @@ export interface Link {
   to: NodeId;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "CommitRef".
  */
 export interface CommitRef {
@@ -849,7 +849,7 @@ export interface CommitRef {
 /**
  * The server sends `level`; clients never derive it from `score` (ruling R20).
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Confidence".
  */
 export interface Confidence {
@@ -858,7 +858,7 @@ export interface Confidence {
   score: number;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Evidence".
  */
 export interface Evidence {
@@ -871,7 +871,7 @@ export interface Evidence {
   note: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "CrossServiceCounts".
  */
 export interface CrossServiceCounts {
@@ -881,7 +881,7 @@ export interface CrossServiceCounts {
 /**
  * An entrypoint whose reach (what it reaches over live links) differs across a commit.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "EntrypointReachDelta".
  */
 export interface EntrypointReachDelta {
@@ -903,7 +903,7 @@ export interface EntrypointReachDelta {
 /**
  * Where a commit sits on a branch overlay.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "OverlayPosition".
  */
 export interface OverlayPosition {
@@ -927,7 +927,7 @@ export interface OverlayPosition {
 /**
  * A link between two paths that an overlay commit opens or closes.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "PathLinkChange".
  */
 export interface PathLinkChange {
@@ -945,7 +945,7 @@ export interface PathLinkChange {
 /**
  * `GET …/commits/{sha}/symbols`: what a commit changed, by symbol, and what calls it (XS-26).
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "CommitSymbols".
  */
 export interface CommitSymbols {
@@ -979,7 +979,7 @@ export interface CommitSymbols {
 /**
  * A changed file of a commit and the symbols its hunks touch.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "FileHunks".
  */
 export interface FileHunks {
@@ -992,7 +992,7 @@ export interface FileHunks {
 /**
  * One hunk with the symbols it touches, on either side of the diff.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "HunkRange".
  */
 export interface HunkRange {
@@ -1008,7 +1008,7 @@ export interface HunkRange {
 /**
  * A symbol a commit touched, with the lines changed inside it and not inside a symbol nested in it.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "TouchedSymbol".
  */
 export interface TouchedSymbol {
@@ -1025,7 +1025,7 @@ export interface TouchedSymbol {
 /**
  * The totals the Impact view heads with: "46 symbols in 19 files across 3 services".
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "SymbolTotals".
  */
 export interface SymbolTotals {
@@ -1037,7 +1037,7 @@ export interface SymbolTotals {
  * A named idea and what carries it in each layer (XS-28). Names are repo text: untrusted, at
  * most 100 characters.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Concept".
  */
 export interface Concept {
@@ -1066,7 +1066,7 @@ export interface Concept {
   summary: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ConceptMember".
  */
 export interface ConceptMember {
@@ -1084,9 +1084,9 @@ export interface ConceptMember {
 }
 /**
  * A decision about a concept (XS-28, ruling N7), written to the `concepts:` section of
- * `cartograph.overrides.yaml`.
+ * `cartoline.overrides.yaml`.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ConceptDecision".
  */
 export interface ConceptDecision {
@@ -1098,7 +1098,7 @@ export interface ConceptDecision {
   reason: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ConfigFile".
  */
 export interface ConfigFile {
@@ -1109,7 +1109,7 @@ export interface ConfigFile {
   yaml: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ConfigWrite".
  */
 export interface ConfigWrite {
@@ -1119,7 +1119,7 @@ export interface ConfigWrite {
  * Who calls an entrypoint: a link into its operation or channel, or a client the manifest
  * declares. Corrections and declared clients carry `overridden`, the view's "override" chip.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Consumer".
  */
 export interface Consumer {
@@ -1138,7 +1138,7 @@ export interface Consumer {
 /**
  * `lib/model.ts` Spec. Served from `…/contracts`.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Contract".
  */
 export interface Contract {
@@ -1157,7 +1157,7 @@ export interface Contract {
 /**
  * The four counts of the Contracts view.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ContractCounts".
  */
 export interface ContractCounts {
@@ -1169,7 +1169,7 @@ export interface ContractCounts {
 /**
  * An operation of a spec. `id` is `o<row>`, not a node.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Operation".
  */
 export interface Operation {
@@ -1195,7 +1195,7 @@ export interface Operation {
   summary?: string | null;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Caller".
  */
 export interface Caller {
@@ -1205,7 +1205,7 @@ export interface Caller {
 /**
  * A route of a service that has a spec, which no spec lists.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "UndocumentedRoute".
  */
 export interface UndocumentedRoute {
@@ -1222,7 +1222,7 @@ export interface UndocumentedRoute {
 /**
  * `…/contracts/{id}/diff`: every change between two versions, recomputed on request.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ContractDiff".
  */
 export interface ContractDiff {
@@ -1237,7 +1237,7 @@ export interface ContractDiff {
 /**
  * One change of a diff, breaking or not.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "SpecChange".
  */
 export interface SpecChange {
@@ -1249,7 +1249,7 @@ export interface SpecChange {
 /**
  * A spec's history (XS-19): one row per distinct spec along first-parent history, oldest first.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ContractVersion".
  */
 export interface ContractVersion {
@@ -1280,7 +1280,7 @@ export interface ContractVersion {
   summary: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "BreakingChange".
  */
 export interface BreakingChange {
@@ -1299,7 +1299,7 @@ export interface BreakingChange {
   summary: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Correction".
  */
 export interface Correction {
@@ -1319,7 +1319,7 @@ export interface Correction {
 /**
  * A link named by people-readable parts (ruling R28: the nested key object).
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "LinkKey".
  */
 export interface LinkKey {
@@ -1333,7 +1333,7 @@ export interface LinkKey {
 /**
  * `POST …/corrections`, and MCP `correct`. `reason` is 1 to 500 characters.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "CorrectionRequest".
  */
 export interface CorrectionRequest {
@@ -1345,7 +1345,7 @@ export interface CorrectionRequest {
   to?: string | null;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "CoverageRow".
  */
 export interface CoverageRow {
@@ -1369,7 +1369,7 @@ export interface CoverageRow {
 /**
  * A what, why and try triple inside a payload (not an HTTP error).
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Problem".
  */
 export interface Problem {
@@ -1380,7 +1380,7 @@ export interface Problem {
 /**
  * The unresolved rows of one reason (XS-14). `reason` can carry repo text: untrusted text (F8).
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "GapGroup".
  */
 export interface GapGroup {
@@ -1388,12 +1388,12 @@ export interface GapGroup {
   rows: number;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "CreateWorkspace".
  */
 export interface CreateWorkspace {
   /**
-   * Also write `cartograph.yaml` in the workspace folder (C7); never overwrites one.
+   * Also write `cartoline.yaml` in the workspace folder (C7); never overwrites one.
    */
   manifest?: boolean;
   name?: string | null;
@@ -1401,7 +1401,7 @@ export interface CreateWorkspace {
   workspace_file?: string | null;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "CreatedWorkspace".
  */
 export interface CreatedWorkspace {
@@ -1409,7 +1409,7 @@ export interface CreatedWorkspace {
   workspace: WorkspaceSummary;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "WorkspaceSummary".
  */
 export interface WorkspaceSummary {
@@ -1426,7 +1426,7 @@ export interface WorkspaceSummary {
   state: IndexState;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "DiscoverRequest".
  */
 export interface DiscoverRequest {
@@ -1434,7 +1434,7 @@ export interface DiscoverRequest {
   workspace_file?: string | null;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Discovery".
  */
 export interface Discovery {
@@ -1448,7 +1448,7 @@ export interface Discovery {
 /**
  * One row of the C1 and C2 resolution table.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "DiscoveredFolder".
  */
 export interface DiscoveredFolder {
@@ -1459,12 +1459,12 @@ export interface DiscoveredFolder {
   result: FolderResult;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Service".
  */
 export interface Service {
   /**
-   * The file that rule read, repository-relative: `cartograph.yaml`, a catalog or workspace file,
+   * The file that rule read, repository-relative: `cartoline.yaml`, a catalog or workspace file,
    * or a package's own manifest; none for `repo` (board S04's "Detected from").
    */
   detect_source?: string | null;
@@ -1487,7 +1487,7 @@ export interface Service {
 /**
  * What starts work in a service (XS-20). `id` is not a node.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Entrypoint".
  */
 export interface Entrypoint {
@@ -1516,7 +1516,7 @@ export interface Entrypoint {
  * `GET …/entrypoints/counts`: the numbers the Entrypoints view's heading and filters show, so the
  * list can be paged without counting it on the client.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "EntrypointCounts".
  */
 export interface EntrypointCounts {
@@ -1528,7 +1528,7 @@ export interface EntrypointCounts {
   total: number;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "KindCount".
  */
 export interface KindCount {
@@ -1536,7 +1536,7 @@ export interface KindCount {
   kind: EntrypointKind;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "EntrypointDetail".
  */
 export interface EntrypointDetail {
@@ -1553,7 +1553,7 @@ export interface EntrypointDetail {
  * A handler's response type against the spec's response schema (XS-29), read from source text:
  * the level is always `likely`. `callers` is filled for a `removed` field.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "SchemaMismatch".
  */
 export interface SchemaMismatch {
@@ -1581,7 +1581,7 @@ export interface SchemaMismatch {
 /**
  * A code site that reads a field off the typed response of an operation's client call.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "FieldCaller".
  */
 export interface FieldCaller {
@@ -1598,7 +1598,7 @@ export interface FieldCaller {
 /**
  * What an entrypoint reaches over the links valid at the date, by service, biggest first.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ReachSummary".
  */
 export interface ReachSummary {
@@ -1612,7 +1612,7 @@ export interface ReachSummary {
 /**
  * The nodes an entrypoint reaches in one service.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ServiceReach".
  */
 export interface ServiceReach {
@@ -1620,7 +1620,7 @@ export interface ServiceReach {
   service: NodeId;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Environment".
  */
 export interface Environment {
@@ -1639,7 +1639,7 @@ export interface Environment {
 /**
  * Every error response, whatever the status code.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ErrorBody".
  */
 export interface ErrorBody {
@@ -1649,7 +1649,7 @@ export interface ErrorBody {
 /**
  * E1 on the wire: what, why and what to try.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ApiError".
  */
 export interface ApiError {
@@ -1662,7 +1662,7 @@ export interface ApiError {
 /**
  * An extractor the index holds facts from (IDX-21), with the live files it read.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ExtractorInfo".
  */
 export interface ExtractorInfo {
@@ -1676,7 +1676,7 @@ export interface ExtractorInfo {
 /**
  * What a write to a committed file did, or would do.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "FileDiff".
  */
 export interface FileDiff {
@@ -1687,7 +1687,7 @@ export interface FileDiff {
 /**
  * What every read says about how current the index is (D1).
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Freshness".
  */
 export interface Freshness {
@@ -1706,7 +1706,7 @@ export interface Freshness {
   state: IndexState;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "RepoBehind".
  */
 export interface RepoBehind {
@@ -1720,7 +1720,7 @@ export interface RepoBehind {
  * asked for, never inside a child, so listing home can't raise macOS privacy prompts for Desktop,
  * Documents or Downloads; the flags are null (unknown) and a folder is read when it is opened.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "FsEntry".
  */
 export interface FsEntry {
@@ -1730,7 +1730,7 @@ export interface FsEntry {
   name: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "GraphParams".
  */
 export interface GraphParams {
@@ -1754,7 +1754,7 @@ export interface GraphParams {
  * `GET …/graph`: one level's nodes and links, columnar so 60k nodes and 200k links stay small.
  * Column `i` of every node array describes node `i`; links index into the node columns.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "GraphSlice".
  */
 export interface GraphSlice {
@@ -1772,13 +1772,13 @@ export interface GraphSlice {
   scope?: NodeId | null;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "LinkColumns".
  */
 export interface LinkColumns {
   added_seq: number[];
   /**
-   * A correction in `cartograph.overrides.yaml` decides this link (XS-12).
+   * A correction in `cartoline.overrides.yaml` decides this link (XS-12).
    */
   corrected: boolean[];
   from: number[];
@@ -1797,7 +1797,7 @@ export interface LinkColumns {
   weight: number[];
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "NodeColumns".
  */
 export interface NodeColumns {
@@ -1823,7 +1823,7 @@ export interface NodeColumns {
  * `POST …/impact` carries exactly one of these. A `ref` refreshes that branch overlay (IDX-24);
  * nothing else writes, and the working tree is never written to the index.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ImpactRequest".
  */
 export interface ImpactRequest {
@@ -1836,7 +1836,7 @@ export interface ImpactRequest {
  * What depends on the changed nodes, directly or not. A node's level is the weakest link on its
  * strongest path from a changed node.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ImpactResult".
  */
 export interface ImpactResult {
@@ -1869,7 +1869,7 @@ export interface ImpactResult {
 /**
  * The chain of links from a changed node to an affected one.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ImpactRoute".
  */
 export interface ImpactRoute {
@@ -1884,7 +1884,7 @@ export interface ImpactRoute {
  * One index run (IDX-22): when it ran, the binary that wrote it, and its coverage totals. The
  * totals are absent on a run that stopped before its end.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "IndexRun".
  */
 export interface IndexRun {
@@ -1898,7 +1898,7 @@ export interface IndexRun {
   writer_version: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "IndexingSettings".
  */
 export interface IndexingSettings {
@@ -1908,7 +1908,7 @@ export interface IndexingSettings {
   hourly_fetch: boolean;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ExtractorSetting".
  */
 export interface ExtractorSetting {
@@ -1917,7 +1917,7 @@ export interface ExtractorSetting {
   version: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Job".
  */
 export interface Job {
@@ -1931,7 +1931,7 @@ export interface Job {
   ws: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "JobRequest".
  */
 export interface JobRequest {
@@ -1941,7 +1941,7 @@ export interface JobRequest {
 /**
  * One key found in the browser's old `localStorage`, for `POST /api/v1/ai/migrate`.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "KeyMigration".
  */
 export interface KeyMigration {
@@ -1951,7 +1951,7 @@ export interface KeyMigration {
 /**
  * The only request body with a key.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "KeyWrite".
  */
 export interface KeyWrite {
@@ -1960,7 +1960,7 @@ export interface KeyWrite {
 /**
  * One row of `…/nodes/{id}/history` (board G10): a path the node had, and how it got it.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Lineage".
  */
 export interface Lineage {
@@ -1979,7 +1979,7 @@ export interface Lineage {
 /**
  * One row of `…/nodes/{id}/changes`: a commit that added or removed a link touching the scope.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "LinkChange".
  */
 export interface LinkChange {
@@ -1988,7 +1988,7 @@ export interface LinkChange {
   link: Link;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "LinkDetail".
  */
 export interface LinkDetail {
@@ -2003,7 +2003,7 @@ export interface LinkDetail {
    */
   config: LinkConfig[];
   /**
-   * The entry of `cartograph.overrides.yaml` that decided this link, `c<position>-<fingerprint>`.
+   * The entry of `cartoline.overrides.yaml` that decided this link, `c<position>-<fingerprint>`.
    */
   correction_id?: string | null;
   /**
@@ -2041,7 +2041,7 @@ export interface LinkDetail {
 /**
  * A link's values before a correction (XS-12), for the inspector and for undo.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "LinkBase".
  */
 export interface LinkBase {
@@ -2055,7 +2055,7 @@ export interface LinkBase {
 /**
  * One step of the chain from a call site to a service: key, value, host (XS-09).
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "LinkConfig".
  */
 export interface LinkConfig {
@@ -2068,7 +2068,7 @@ export interface LinkConfig {
    */
   key: string;
   /**
-   * The file that sets it, repo-relative as the index sees paths; `cartograph.yaml` for a
+   * The file that sets it, repo-relative as the index sees paths; `cartoline.yaml` for a
    * value set by hand.
    */
   source: string;
@@ -2080,7 +2080,7 @@ export interface LinkConfig {
 /**
  * Evidence by role. Contract rows wait for contracts (XS-08).
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "EvidenceGroups".
  */
 export interface EvidenceGroups {
@@ -2091,7 +2091,7 @@ export interface EvidenceGroups {
 /**
  * One place in a file that backs a link. `snippet` is repo text: show it as text, never markup.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "EvidenceSite".
  */
 export interface EvidenceSite {
@@ -2114,7 +2114,7 @@ export interface EvidenceSite {
 /**
  * `[from_seq, to_seq)` on the merged first-parent timeline.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Interval".
  */
 export interface Interval {
@@ -2122,7 +2122,7 @@ export interface Interval {
   to_seq?: number | null;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "LinkOperation".
  */
 export interface LinkOperation {
@@ -2136,7 +2136,7 @@ export interface LinkOperation {
   template: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "McpTool".
  */
 export interface McpTool {
@@ -2151,7 +2151,7 @@ export interface McpTool {
 /**
  * `GET /api/v1/meta` (A4).
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Meta".
  */
 export interface Meta {
@@ -2163,7 +2163,7 @@ export interface Meta {
 /**
  * The only body that carries several keys. Nothing comes back but provider ids.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "MigrateKeys".
  */
 export interface MigrateKeys {
@@ -2172,7 +2172,7 @@ export interface MigrateKeys {
 /**
  * What a migration saved and what it left, by provider id.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Migrated".
  */
 export interface Migrated {
@@ -2180,7 +2180,7 @@ export interface Migrated {
   skipped: string[];
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Node".
  */
 export interface Node {
@@ -2197,7 +2197,7 @@ export interface Node {
   summary?: string | null;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "NodeDetail".
  */
 export interface NodeDetail {
@@ -2212,7 +2212,7 @@ export interface NodeDetail {
   summary?: NodeSummary | null;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Metrics".
  */
 export interface Metrics {
@@ -2229,7 +2229,7 @@ export interface Metrics {
  * AI-21: what a model wrote about a service, module or file. Untrusted text (F8): render it as
  * text, always with the "Written by a model" chip and this provenance.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "NodeSummary".
  */
 export interface NodeSummary {
@@ -2249,7 +2249,7 @@ export interface NodeSummary {
   written_at: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Owner".
  */
 export interface Owner {
@@ -2260,7 +2260,7 @@ export interface Owner {
   patterns: string[];
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "PathResult".
  */
 export interface PathResult {
@@ -2274,7 +2274,7 @@ export interface PathResult {
 /**
  * Preferences moved to the server by ruling R1.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Prefs".
  */
 export interface Prefs {
@@ -2289,7 +2289,7 @@ export interface Prefs {
 /**
  * `lib/model.ts` AppearanceSettings. `size` is a percentage: 90, 100, 115 or 130.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Appearance".
  */
 export interface Appearance {
@@ -2301,7 +2301,7 @@ export interface Appearance {
   theme: Theme;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Privacy".
  */
 export interface Privacy {
@@ -2318,7 +2318,7 @@ export interface Privacy {
 /**
  * What `GET /api/v1/ai/privacy` reports: the settings and two facts the server computed.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "PrivacyStatus".
  */
 export interface PrivacyStatus {
@@ -2344,7 +2344,7 @@ export interface PrivacyStatus {
 /**
  * A key is write-only: the browser learns `key_saved` and nothing else (G4).
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Provider".
  */
 export interface Provider {
@@ -2365,7 +2365,7 @@ export interface Provider {
   name: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ProviderTest".
  */
 export interface ProviderTest {
@@ -2377,7 +2377,7 @@ export interface ProviderTest {
 /**
  * The only request bodies with a `base_url`.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ProviderWrite".
  */
 export interface ProviderWrite {
@@ -2389,7 +2389,7 @@ export interface ProviderWrite {
  * One row of `…/nodes/{id}/ranking`: a file in the scope and how much depends on it (blast
  * radius), as `lib/workspace.ts` `ranking` computes it.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "RankedNode".
  */
 export interface RankedNode {
@@ -2408,7 +2408,7 @@ export interface RankedNode {
   uses: number;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Reach".
  */
 export interface Reach {
@@ -2422,7 +2422,7 @@ export interface Reach {
 /**
  * Common read parameters. Every read takes them; each route documents which it honours.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ReadParams".
  */
 export interface ReadParams {
@@ -2443,7 +2443,7 @@ export interface ReadParams {
   limit?: number | null;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Repo".
  */
 export interface Repo {
@@ -2468,9 +2468,9 @@ export interface Repo {
   path: string;
 }
 /**
- * An architecture rule of cartograph.yaml with what it finds now (XS-22).
+ * An architecture rule of cartoline.yaml with what it finds now (XS-22).
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Rule".
  */
 export interface Rule {
@@ -2488,7 +2488,7 @@ export interface Rule {
    */
   kind: string;
   /**
-   * `error` fails `cartograph check`; `warn` and `info` only print.
+   * `error` fails `cartoline check`; `warn` and `info` only print.
    */
   severity: string;
   /**
@@ -2499,14 +2499,14 @@ export interface Rule {
 /**
  * One commit of the merged timeline and what the rules say of it (`GET …/rules/commits`).
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "RuleCommit".
  */
 export interface RuleCommit {
   commit: Commit;
   /**
    * Error-severity violations, not baselined, that held after the commit: what fails
-   * `cartograph check` there.
+   * `cartoline check` there.
    */
   failing: number;
   /**
@@ -2515,10 +2515,10 @@ export interface RuleCommit {
   violations: number;
 }
 /**
- * A link a rule forbids, in the natural keys of cartograph.baseline.json. It carries the link's
+ * A link a rule forbids, in the natural keys of cartoline.baseline.json. It carries the link's
  * intervals, so whether a commit passes is a lookup.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "RuleViolation".
  */
 export interface RuleViolation {
@@ -2546,7 +2546,7 @@ export interface RuleViolation {
   to: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Sentence".
  */
 export interface Sentence {
@@ -2555,7 +2555,7 @@ export interface Sentence {
   text: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Usage".
  */
 export interface Usage {
@@ -2573,7 +2573,7 @@ export interface Usage {
   prompt_tokens: number;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "RunRequest".
  */
 export interface RunRequest {
@@ -2587,7 +2587,7 @@ export interface RunRequest {
   ultra?: boolean;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "SearchResult".
  */
 export interface SearchResult {
@@ -2601,7 +2601,7 @@ export interface SearchResult {
  * `GET …/search`: the hits best first (bm25, then fan-in, then shorter paths), and when nothing
  * matched, the nearest name (board G05's "did you mean").
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "SearchResults".
  */
 export interface SearchResults {
@@ -2609,7 +2609,7 @@ export interface SearchResults {
   results: SearchResult[];
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Selection".
  */
 export interface Selection {
@@ -2630,7 +2630,7 @@ export interface Selection {
  * files of each side are expanded; guessed calls are counted in `hidden_guessed` and listed only
  * with `include=guessed`.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "SymbolCalls".
  */
 export interface SymbolCalls {
@@ -2647,7 +2647,7 @@ export interface SymbolCalls {
   truncated: boolean;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "FileGroup".
  */
 export interface FileGroup {
@@ -2674,7 +2674,7 @@ export interface FileGroup {
 /**
  * A symbol on the other end of a call.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "CalledSymbol".
  */
 export interface CalledSymbol {
@@ -2697,7 +2697,7 @@ export interface CalledSymbol {
 /**
  * A definition of a file, as the focus view lists it (`GET …/nodes/{id}/symbols`).
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "SymbolEntry".
  */
 export interface SymbolEntry {
@@ -2714,7 +2714,7 @@ export interface SymbolEntry {
   exported: boolean;
   kind: SymbolKind;
   /**
-   * A SCIP-style symbol: `cartograph <manager> <package> <version> <descriptor>`, with the
+   * A SCIP-style symbol: `cartoline <manager> <package> <version> <descriptor>`, with the
    * file's first path as its namespace so a moved file keeps its symbols.
    */
   moniker: string;
@@ -2732,7 +2732,7 @@ export interface SymbolEntry {
   symbol: Node;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Thread".
  */
 export interface Thread {
@@ -2742,7 +2742,7 @@ export interface Thread {
   turns: AskTurn[];
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "AskTurn".
  */
 export interface AskTurn {
@@ -2757,7 +2757,7 @@ export interface AskTurn {
   tool_calls: ToolCall[];
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Citation".
  */
 export interface Citation {
@@ -2768,7 +2768,7 @@ export interface Citation {
   node?: NodeId | null;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ToolCall".
  */
 export interface ToolCall {
@@ -2780,7 +2780,7 @@ export interface ToolCall {
   tool: McpToolName;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "TimelineDensity".
  */
 export interface TimelineDensity {
@@ -2792,7 +2792,7 @@ export interface TimelineDensity {
   repos: RepoId[];
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "DensityBin".
  */
 export interface DensityBin {
@@ -2806,7 +2806,7 @@ export interface DensityBin {
   start: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "TimelineMarker".
  */
 export interface TimelineMarker {
@@ -2818,7 +2818,7 @@ export interface TimelineMarker {
  * The retrieval inspector (AI-17): what a turn's model was given and what became of each row.
  * Stored with the turn when it ran, so it reads the same later.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "TurnContext".
  */
 export interface TurnContext {
@@ -2851,7 +2851,7 @@ export interface TurnContext {
 /**
  * One block of the prompt's findings, as the model saw it. Repo text: show it as text.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ContextBlock".
  */
 export interface ContextBlock {
@@ -2869,7 +2869,7 @@ export interface ContextBlock {
 /**
  * One row of the evidence table, with how it got there and what became of it.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ContextHandle".
  */
 export interface ContextHandle {
@@ -2896,7 +2896,7 @@ export interface ContextHandle {
 /**
  * A message as sent, rebuilt from the stored parts; the nonce is `NONCE`.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ContextMessage".
  */
 export interface ContextMessage {
@@ -2907,7 +2907,7 @@ export interface ContextMessage {
  * A sentence the citation checker took out of an answer (AI-12). The answer carries none of
  * these; the retrieval inspector keeps them so a removal can be debugged.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "RemovedSentence".
  */
 export interface RemovedSentence {
@@ -2925,7 +2925,7 @@ export interface RemovedSentence {
 /**
  * A citation dropped with the sentence that relied on it, for the answer's removal notice.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "DroppedCitation".
  */
 export interface DroppedCitation {
@@ -2940,7 +2940,7 @@ export interface DroppedCitation {
   why: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ContextTokens".
  */
 export interface ContextTokens {
@@ -2956,7 +2956,7 @@ export interface ContextTokens {
 /**
  * A tool definition the model was given.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "ContextTool".
  */
 export interface ContextTool {
@@ -2967,7 +2967,7 @@ export interface ContextTool {
  * A reference that didn't resolve (IDX-22). `text` is the raw specifier: untrusted text (F8),
  * shown as text only.
  *
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Unresolved".
  */
 export interface Unresolved {
@@ -2981,7 +2981,7 @@ export interface Unresolved {
   text: string;
 }
 /**
- * This interface was referenced by `CartographApi`'s JSON-Schema
+ * This interface was referenced by `CartolineApi`'s JSON-Schema
  * via the `definition` "Version".
  */
 export interface Version {

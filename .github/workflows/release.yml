@@ -1,7 +1,7 @@
 name: Release
 
 # SRV-27 cargo-dist, HD-13 signed and attested artefacts, SRV-28 npm platform packages.
-# The product name is "cartograph" (ruling N1, E4).
+# The product name is "cartoline" (ruling N1, E4).
 #
 # Three ways in:
 #   - A pull request that touches the release config runs `dist plan` only.
@@ -14,9 +14,9 @@ name: Release
 #
 # Publish jobs (tags only, `environment: release`), in order:
 #   github-release    archives, checksums, installers, cosign bundles  (GITHUB_TOKEN, contents: write)
-#   publish-npm       @ax3cubed/cartograph and six platform packages (secret NPM_TOKEN, provenance)
-#   publish-crates    cartograph-cli and the crates it depends on      (secret CARGO_REGISTRY_TOKEN)
-#   publish-homebrew  cartograph.rb to ax3cubed/homebrew-tap           (secret HOMEBREW_TAP_TOKEN)
+#   publish-npm       @ax3cubed/cartoline and six platform packages (secret NPM_TOKEN, provenance)
+#   publish-crates    cartoline-cli and the crates it depends on      (secret CARGO_REGISTRY_TOKEN)
+#   publish-homebrew  cartoline.rb to ax3cubed/homebrew-tap           (secret HOMEBREW_TAP_TOKEN)
 # The secrets are environment secrets of `release`, so no other job can read them.
 on:
   push:
@@ -57,7 +57,7 @@ env:
 jobs:
   plan:
     name: dist plan
-    if: github.repository == 'ax3cubed/cartograph'
+    if: github.repository == 'ax3cubed/cartoline'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -98,9 +98,9 @@ jobs:
           fi
       # dist plan --tag also fails when the tag does not match the Cargo.toml version.
       - run: dist plan ${{ steps.meta.outputs.tag-flag }}
-      - name: The config opts in cartograph-cli only
+      - name: The config opts in cartoline-cli only
         run: |
-          dist plan ${{ steps.meta.outputs.tag-flag }} --output-format=json | jq -e '[.releases[].app_name] == ["cartograph-cli"]'
+          dist plan ${{ steps.meta.outputs.tag-flag }} --output-format=json | jq -e '[.releases[].app_name] == ["cartoline-cli"]'
       # A job that names an environment GitHub doesn't know creates it, unprotected. So a tag run
       # stops here unless `release` exists and has a required reviewer.
       - name: The release environment is protected
@@ -199,15 +199,15 @@ jobs:
       - name: Smoke test
         run: |
           mkdir smoke
-          tar -xzf "target/distrib/cartograph-cli-${{ matrix.target }}.tar.gz" -C smoke
-          exe=$(find smoke -type f \( -name cartograph -o -name cartograph.exe \) | head -n 1)
+          tar -xzf "target/distrib/cartoline-cli-${{ matrix.target }}.tar.gz" -C smoke
+          exe=$(find smoke -type f \( -name cartoline -o -name cartoline.exe \) | head -n 1)
           scripts/smoke-release.sh "$PWD/$exe" "$(node -p "require('./package.json').version")"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-${{ matrix.target }}
           path: |
-            target/distrib/cartograph-cli-${{ matrix.target }}.tar.gz
-            target/distrib/cartograph-cli-${{ matrix.target }}.tar.gz.sha256
+            target/distrib/cartoline-cli-${{ matrix.target }}.tar.gz
+            target/distrib/cartoline-cli-${{ matrix.target }}.tar.gz.sha256
           if-no-files-found: error
           retention-days: 7
 
@@ -278,7 +278,7 @@ jobs:
         working-directory: dist
         run: sha256sum -c ./*.tar.gz.sha256
       # Build provenance for every archive (HD-13). Verify with:
-      #   gh attestation verify <archive> --repo ax3cubed/cartograph
+      #   gh attestation verify <archive> --repo ax3cubed/cartoline
       - if: inputs.sign || needs.plan.outputs.publishing == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -416,7 +416,7 @@ jobs:
         with:
           name: npm-tarballs
           path: tarballs
-      # Platform packages first, the main package last, so `npm i -g @ax3cubed/cartograph` never
+      # Platform packages first, the main package last, so `npm i -g @ax3cubed/cartoline` never
       # resolves to a version whose platform packages are missing.
       - name: Publish
         env:
@@ -434,11 +434,11 @@ jobs:
             npm publish --provenance --access public --ignore-scripts --tag "$dist_tag" "$1"
           }
           for t in tarballs/*.tgz; do
-            case "$t" in *cartograph-cartograph-[0-9]*) ;; *) publish "$t" ;; esac
+            case "$t" in *cartoline-cartoline-[0-9]*) ;; *) publish "$t" ;; esac
           done
-          publish tarballs/cartograph-cartograph-[0-9]*.tgz
+          publish tarballs/cartoline-cartoline-[0-9]*.tgz
 
-  # SRV-27: `cargo install cartograph-cli` with the app embedded and no Node. The packages are
+  # SRV-27: `cargo install cartoline-cli` with the app embedded and no Node. The packages are
   # published leaves first; the order below is the dependency order, and cargo refuses a crate
   # whose dependencies are not on crates.io yet, so a wrong order fails rather than half-works.
   publish-crates:
@@ -465,19 +465,19 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      # ui-dist/ is git-ignored and named in cartograph-server's `include`, so it ships in that
+      # ui-dist/ is git-ignored and named in cartoline-server's `include`, so it ships in that
       # crate only (see its build.rs).
       - name: Put the app export in the server crate
-        run: cp -R out crates/cartograph-server/ui-dist
+        run: cp -R out crates/cartoline-server/ui-dist
       - name: Publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
-          version=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "cartograph-cli") | .version')
-          for c in cartograph-core cartograph-api cartograph-discovery cartograph-git cartograph-parse \
-                   cartograph-store cartograph-facts cartograph-index cartograph-query cartograph-server \
-                   cartograph-cli; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' -A "ax3cubed/cartograph release" \
+          version=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "cartoline-cli") | .version')
+          for c in cartoline-core cartoline-api cartoline-discovery cartoline-git cartoline-parse \
+                   cartoline-store cartoline-facts cartoline-index cartoline-query cartoline-server \
+                   cartoline-cli; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -A "ax3cubed/cartoline release" \
               "https://crates.io/api/v1/crates/$c/$version")
             if [ "$code" = 200 ]; then
               echo "$c $version is already published"
@@ -486,7 +486,7 @@ jobs:
             # cargo counts the git-ignored ui-dist/ as uncommitted, so the server crate alone needs
             # --allow-dirty, after `git diff --exit-code` shows no tracked file changed.
             dirty=()
-            if [ "$c" = cartograph-server ]; then
+            if [ "$c" = cartoline-server ]; then
               git diff --exit-code
               dirty=(--allow-dirty)
             fi
@@ -530,13 +530,13 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
         run: |
           mkdir -p Formula
-          cp ../global/cartograph.rb Formula/cartograph.rb
+          cp ../global/cartoline.rb Formula/cartoline.rb
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Formula/cartograph.rb
+          git add Formula/cartoline.rb
           if git diff --cached --quiet; then
             echo "the formula is unchanged"
             exit 0
           fi
-          git commit -m "cartograph ${TAG#v}"
+          git commit -m "cartoline ${TAG#v}"
           git push

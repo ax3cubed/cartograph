@@ -1,0 +1,52 @@
+//! `cartoline summarize` (AI-21): the summaries job in this process, with no server. Off until
+//! the summaries setting is on; `local_only` and the secret gate apply as they do in the app.
+//! Services and modules by default, every file too with `--files`.
+
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
+
+use cartoline_core::{ExitCode, Report};
+use cartoline_server::mcp::Tools;
+use cartoline_server::summaries::{self, Options};
+use serde_json::json;
+
+use crate::data_dir;
+use crate::output::Out;
+
+pub fn run(out: &Out, dir: &Path, files: bool) -> Result<(), Report> {
+    let data = data_dir()?;
+    let ws = Tools::new(data.clone(), dir.to_owned())
+        .workspace_id()
+        .ok_or_else(|| Report {
+            what: "no index for this folder".into(),
+            why: "summaries read an index and there is none here".into(),
+            action: "run `cartoline init` here first".into(),
+            exit_code: ExitCode::Error,
+        })?;
+    let done = summaries::run_local(
+        &data,
+        &ws,
+        None,
+        Options { files },
+        |_, done, total| {
+            if !out.json && !out.quiet {
+                eprint!("\rsummaries {done}/{total}");
+            }
+        },
+        &AtomicBool::new(false),
+    )
+    .map_err(|p| Report {
+        what: p.what,
+        why: p.why,
+        action: p.action,
+        exit_code: ExitCode::Error,
+    })?;
+    out.print(
+        &format!(
+            "\n{} summaries: {} written, {} already current",
+            done.total, done.calls, done.hits
+        ),
+        json!({ "total": done.total, "written": done.calls, "current": done.hits }),
+    );
+    Ok(())
+}

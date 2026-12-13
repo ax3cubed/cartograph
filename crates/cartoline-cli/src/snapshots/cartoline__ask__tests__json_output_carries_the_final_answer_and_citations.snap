@@ -1,0 +1,51 @@
+---
+source: crates/cartoline-cli/src/ask.rs
+expression: "serde_json::to_string_pretty(&obj).unwrap()"
+---
+{
+  "schema": 1,
+  "thread_id": "th-r1",
+  "turn_id": "r1-t1",
+  "status": "done",
+  "model": null,
+  "answer": [
+    {
+      "p": 0,
+      "text": "The billing service calls it.",
+      "cites": [
+        "e1",
+        "e2"
+      ]
+    },
+    {
+      "p": 1,
+      "text": "No citation here.",
+      "cites": []
+    }
+  ],
+  "citations": [
+    {
+      "n": 1,
+      "handle": "e1",
+      "kind": "node",
+      "id": "n1",
+      "label": "src/a.ts"
+    },
+    {
+      "n": 2,
+      "handle": "e2",
+      "kind": "node",
+      "id": "n2",
+      "label": "src/b.ts"
+    }
+  ],
+  "notices": [],
+  "removed": 1,
+  "kept": 2,
+  "dropped": [
+    {
+      "handle": "e2",
+      "why": "that citation is not true on the date asked about"
+    }
+  ]
+}

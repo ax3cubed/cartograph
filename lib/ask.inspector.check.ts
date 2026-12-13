@@ -1,5 +1,5 @@
 // AI-17: the retrieval inspector reads the stored context. The fixture is the server's own golden for
-// GET …/ask/turns/{id}/context (crates/cartograph-server/src/ask/inspect/snapshots), so a field renamed on one
+// GET …/ask/turns/{id}/context (crates/cartoline-server/src/ask/inspect/snapshots), so a field renamed on one
 // side fails here. The repo has no DOM test framework (the checks are plain node), so this covers what the
 // Inspector component is built from (the shape guard and the rows) and scans its source for the rules it must keep.
 // Run: pnpm check
@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { blank, evidenceRows, isContext, OUTCOME_TEXT, turnIdOf, type Context } from "./ask.ts";
 
-const golden = readFileSync(new URL("../crates/cartograph-server/src/ask/inspect/snapshots/cartograph_server__ask__inspect__tests__with_a_model.snap", import.meta.url), "utf8");
+const golden = readFileSync(new URL("../crates/cartoline-server/src/ask/inspect/snapshots/cartoline_server__ask__inspect__tests__with_a_model.snap", import.meta.url), "utf8");
 const ctx: unknown = JSON.parse(golden.split(/^---$/m)[2]);
 
 assert.ok(isContext(ctx), "the server's golden has the shape the app reads");

@@ -14,12 +14,12 @@ type Mode = "dock" | "drawer" | "sheet";
 type Snap = "peek" | "half" | "full";
 interface Saved { open: boolean; tab: SidebarTab; width: number }
 
-const KEY = "cartograph:sidebar";
+const KEY = "cartoline:sidebar";
 const MIN = 340, MAX = 560, DEFAULT: Saved = { open: true, tab: "details", width: 400 };
 const clampW = (w: number) => Math.round(Math.min(MAX, Math.max(MIN, w)));
 
 /** Window event that opens the sidebar on a tab: `showSidebar("details")`. Ask uses ASK_EVENT, which also focuses the composer. */
-export const SIDEBAR_EVENT = "cartograph:sidebar";
+export const SIDEBAR_EVENT = "cartoline:sidebar";
 export const showSidebar = (tab: SidebarTab) => window.dispatchEvent(new CustomEvent(SIDEBAR_EVENT, { detail: tab }));
 
 /** The Ask composer input. Ask owns its markup, so the sidebar finds it in the DOM. */

@@ -2,7 +2,7 @@
 // as the inline script in app/layout.tsx (THEME_BOOT), so the page never flashes the wrong theme.
 import type { AppearanceSettings } from "./model.ts";
 
-export const APPEARANCE_KEY = "cartograph:appearance";
+export const APPEARANCE_KEY = "cartoline:appearance";
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
   theme: "dark", contrast: "standard", motion: "follow", hues: "default", size: 100, density: "comfortable",
