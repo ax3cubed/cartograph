@@ -1,7 +1,7 @@
 // AI-16: runs the TypeScript packer's `rank` (lib/ai.ts before the Rust agent replaced it) on the demo
 // workspace for each golden question and writes the evidence and the ranking the Rust packer must give
 // on the northwind fixture, by path (Rust ids are opaque).
-//   node --experimental-strip-types scripts/export-pack-golden.ts > crates/cartograph-server/tests/pack_golden.json
+//   node --experimental-strip-types scripts/export-pack-golden.ts > crates/cartoline-server/tests/pack_golden.json
 
 import { SUGGESTIONS, ask } from "./ask-engine.ts";
 import { LINKS, NODES, dayMs, byId, isActive } from "../lib/workspace.ts";

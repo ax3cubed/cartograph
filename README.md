@@ -1,23 +1,23 @@
-<p align="center"><img src="brand/cartograph-mark-light.svg#gh-light-mode-only" width="88" alt="Cartograph"><img src="brand/cartograph-mark-dark.svg#gh-dark-mode-only" width="88" alt="Cartograph"></p>
+<p align="center"><img src="brand/cartoline-mark-light.svg#gh-light-mode-only" width="88" alt="Cartoline"><img src="brand/cartoline-mark-dark.svg#gh-dark-mode-only" width="88" alt="Cartoline"></p>
 
-<h1 align="center">Cartograph</h1>
+<h1 align="center">Cartoline</h1>
 
 <p align="center">A codebase map that reduces how deep you have to read to understand a system.</p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue.svg" alt="Licence: MIT"></a>
-  <a href="https://github.com/ax3cubed/cartograph/actions/workflows/ci.yml"><img src="https://github.com/ax3cubed/cartograph/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://github.com/ax3cubed/cartoline/actions/workflows/ci.yml"><img src="https://github.com/ax3cubed/cartoline/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome"></a>
 </p>
 
 > [!NOTE]
-> **Status: early prototype.** The current release, v0.2.0, is the interactive map running on a bundled demo workspace called `northwind`. There is no indexer yet, so Cartograph cannot load your own repositories. The [roadmap](docs/ROADMAP.md) describes how that gets built.
+> **Status: early prototype.** The current release, v0.2.0, is the interactive map running on a bundled demo workspace called `northwind`. There is no indexer yet, so Cartoline cannot load your own repositories. The [roadmap](docs/ROADMAP.md) describes how that gets built.
 
 ![The Network layout showing six services and the links between them](site/assets/screens/network.png)
 
 ## What it does
 
-Cartograph models a workspace as an ontology: workspace → service → module → file. Every node carries a plain description of what it does. The relationships between nodes are typed (imports, calls, HTTP, events, database), and each one records the commit that added it and the commit that removed it. That history lets you scrub the map through time. Several repositories or services sit in one map, and links that cross a service boundary are drawn and counted.
+Cartoline models a workspace as an ontology: workspace → service → module → file. Every node carries a plain description of what it does. The relationships between nodes are typed (imports, calls, HTTP, events, database), and each one records the commit that added it and the commit that removed it. That history lets you scrub the map through time. Several repositories or services sit in one map, and links that cross a service boundary are drawn and counted.
 
 It is built for two readers:
 
@@ -44,7 +44,7 @@ The current release includes:
 - **Pick per question.** The picker in the composer chooses the model (rows) and the reasoning effort (columns). Models without a reasoning setting ignore it. ULTRA sends the whole map as context instead of only the evidence for the question.
 - **Off by default.** With no model set up, answers come from the map and nothing leaves your browser.
 
-The app is now a static export with no server route, so model calls are switched off until the Cartograph binary serves them (plan item FE-20). Until then answers come from the map alone.
+The app is now a static export with no server route, so model calls are switched off until the Cartoline binary serves them (plan item FE-20). Until then answers come from the map alone.
 
 Limits today: one provider at a time, the API key is kept in the browser's local storage, and the model words answers but does not call graph tools itself. See [SECURITY.md](SECURITY.md) before hosting it for other people.
 
@@ -71,8 +71,8 @@ Limits today: one provider at a time, the API key is kept in the browser's local
 You need Node 22 or newer and pnpm 11.
 
 ```sh
-git clone https://github.com/ax3cubed/cartograph.git
-cd cartograph
+git clone https://github.com/ax3cubed/cartoline.git
+cd cartoline
 pnpm install
 pnpm dev
 ```
@@ -91,22 +91,22 @@ Other commands:
 ### Release builds (dry run)
 
 Releases are not published yet. The `Release (dry run)` workflow builds the six targets with
-cargo-dist, attests each archive (`gh attestation verify <archive> --repo ax3cubed/cartograph`),
+cargo-dist, attests each archive (`gh attestation verify <archive> --repo ax3cubed/cartoline`),
 signs it with keyless cosign, smoke-tests it, and packs the npm platform packages, all as workflow
 artifacts. The binaries are not notarised (macOS) or Authenticode-signed (Windows): on macOS, use
 Homebrew or `cargo install`, which don't set the quarantine flag a browser download does.
 
 ### Use it from Claude Code
 
-With the `cartograph` binary on your PATH, add the plugin. It gives a session the eight MCP tools
+With the `cartoline` binary on your PATH, add the plugin. It gives a session the eight MCP tools
 over your local index and a one-line freshness note at start. Nothing leaves your machine.
 
 ```
-/plugin install cartograph --marketplace ax3cubed/cartograph
+/plugin install cartoline --marketplace ax3cubed/cartoline
 ```
 
-On Claude Code before 2.1.275, run `/plugin marketplace add ax3cubed/cartograph` first, then
-`/plugin install cartograph@cartograph`.
+On Claude Code before 2.1.275, run `/plugin marketplace add ax3cubed/cartoline` first, then
+`/plugin install cartoline@cartoline`.
 
 ## Project layout
 
@@ -184,13 +184,13 @@ Contributions are welcome at every stage of the roadmap. Read [CONTRIBUTING.md](
 
 ## Support the project
 
-If Cartograph is useful to you, any of these helps:
+If Cartoline is useful to you, any of these helps:
 
 - [Buy me a coffee](https://buymeacoffee.com/adeolaakin5).
-- Star the [repository](https://github.com/ax3cubed/cartograph).
+- Star the [repository](https://github.com/ax3cubed/cartoline).
 - Share it with someone who is finding their way around a large codebase.
 - Contribute code, a bug report or an idea. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
-[MIT](LICENSE). Copyright (c) 2026 The Cartograph Authors.
+[MIT](LICENSE). Copyright (c) 2026 The Cartoline Authors.

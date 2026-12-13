@@ -10,7 +10,7 @@ import ModeSwitch, { useMoveAsk } from "./ModeSwitch";
 import { LATEST, askStore, focusComposer, useAsk } from "./store";
 
 interface Box { x: number; y: number; w: number; h: number }
-const KEY = "cartograph:ask-float";
+const KEY = "cartoline:ask-float";
 const MIN_W = 340, MIN_H = 380, PAD = 8;
 
 function fit(b: Box): Box {
@@ -85,13 +85,13 @@ function Panel(props: AskProps & { onMap: boolean }) {
   const lit = props.onMap && !!props.answer;
 
   return (
-    <section className="ask-float" role="dialog" aria-label="Cartograph AI" onKeyDown={onKey}
+    <section className="ask-float" role="dialog" aria-label="Cartoline AI" onKeyDown={onKey}
       style={{ left: box.x, top: box.y, width: box.w, height: box.h }}>
       <header className="ask-float-head" onPointerDown={(e) => drag(e, "move")}>
         <div className="ask-float-grab" tabIndex={0} role="button" aria-roledescription="movable panel"
-          aria-label="Cartograph AI. Use the arrow keys to move the panel." onKeyDown={(e) => keyMove(e, "move")}>
+          aria-label="Cartoline AI. Use the arrow keys to move the panel." onKeyDown={(e) => keyMove(e, "move")}>
           <AiMark size={18} active={!!s.live} />
-          <h2>Cartograph AI</h2>
+          <h2>Cartoline AI</h2>
         </div>
         <ModeSwitch current="floating" />
         <button type="button" className="ask-icon" aria-label="Minimise" title="Minimise (Esc)" aria-keyshortcuts="Escape" onClick={minimise}><Minus size={15} aria-hidden /></button>
@@ -117,7 +117,7 @@ export default function AskFloat(props: AskProps & { onMap?: boolean }) {
   if (s.mode !== "floating" || s.float === "closed") return null;
   if (s.float === "min") {
     return (
-      <button type="button" className="ask-launch" aria-label="Open Cartograph AI" title="Cartograph AI"
+      <button type="button" className="ask-launch" aria-label="Open Cartoline AI" title="Cartoline AI"
         onClick={() => { askStore.setFloat("open"); focusComposer(); }}>
         <AiMark size={22} active={!!s.live} style={{ "--aimark-accent": "currentColor" } as React.CSSProperties} />
       </button>

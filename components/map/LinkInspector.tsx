@@ -16,8 +16,8 @@ import "./map.css";
 const EV: Record<EvidenceKind, string> = { parsed: "Parsed", contract: "Contract", name_match: "Name match", env: "Environment", history: "History", model: "Model" };
 /** H3: the layer whose answer the map shows. */
 const LAYER: Record<Layer, string> = {
-  base: "Parsed from the source", config: "From cartograph.yaml", contract: "From a contract",
-  correction: "Corrected by an entry in cartograph.overrides.yaml", overlay: "From a working-tree overlay",
+  base: "Parsed from the source", config: "From cartoline.yaml", contract: "From a contract",
+  correction: "Corrected by an entry in cartoline.overrides.yaml", overlay: "From a working-tree overlay",
 };
 const KIND = { imports: "Import", calls: "Call", http: "HTTP", event: "Event", db: "Table read" } as const;
 /** The server's truncation is the cap; this is a guard for a very long note. */
@@ -110,7 +110,7 @@ export default function LinkInspector({ ws, id, at, name, dateOf, onBack, onOpen
             {d.correction_id && (
               <button type="button" className="btn" onClick={() => {
                 undoCorrection(ws, d.correction_id!).then(
-                  () => { setUndoErr(null); toast("Removed from cartograph.overrides.yaml. The link changes back when the index has applied it."); },
+                  () => { setUndoErr(null); toast("Removed from cartoline.overrides.yaml. The link changes back when the index has applied it."); },
                   (e) => setUndoErr(e instanceof RequestError ? `${e.what}. ${e.why}. ${e.try_}.` : "Something went wrong. Try again."),
                 );
               }}>Undo the correction</button>

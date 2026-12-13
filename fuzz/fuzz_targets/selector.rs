@@ -1,5 +1,5 @@
 #![no_main]
-use cartograph_discovery::rules::{
+use cartoline_discovery::rules::{
     MinConfidence, Rule, RuleType, Selector, Severity, compile, fill, groups, validate,
 };
 use libfuzzer_sys::fuzz_target;
@@ -8,7 +8,7 @@ use libfuzzer_sys::fuzz_target;
 // are the input (split on a newline): validating them and filling `$N` into the far end must
 // finish, and a regex that compiles must match within its size limits.
 fuzz_target!(|data: &[u8]| {
-    let Some(t) = cartograph_fuzz::text(data) else { return };
+    let Some(t) = cartoline_fuzz::text(data) else { return };
     let (from, to) = t.split_once('\n').unwrap_or((t, ""));
     let sel = |p: &str| Selector {
         path: (!p.is_empty()).then(|| p.to_owned()),

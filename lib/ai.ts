@@ -1,5 +1,5 @@
 // What the app remembers about Ask's model choice: which provider and model the picker shows, the effort tier and the
-// ultra switch. Retrieval, prompts, wording and citation checks are the binary's (AI-05: crates/cartograph-server/src/ask).
+// ultra switch. Retrieval, prompts, wording and citation checks are the binary's (AI-05: crates/cartoline-server/src/ask).
 // Nothing in here holds a key or a base URL: keys live in the keychain behind the binary and endpoints in its provider
 // registry (AI-07 to AI-10), so the browser neither sends nor stores either.
 
@@ -25,7 +25,7 @@ export const PROVIDER_NAMES: Record<string, string> = { anthropic: "Claude", ope
 
 export const DEFAULT_AI: AiSettings = { models: [], model: "claude-sonnet-5-5", tier: 1, ultra: false, provider: "anthropic" };
 
-const KEY = "cartograph.ask.picker"; // a choice of model, not a secret
+const KEY = "cartoline.ask.picker"; // a choice of model, not a secret
 export function loadAi(): AiSettings {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? "{}");

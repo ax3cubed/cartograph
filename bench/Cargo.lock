@@ -462,7 +462,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
-name = "cartograph-core"
+name = "cartoline-core"
 version = "0.2.0"
 dependencies = [
  "getrandom 0.4.3",
@@ -477,10 +477,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-discovery"
+name = "cartoline-discovery"
 version = "0.2.0"
 dependencies = [
- "cartograph-core",
+ "cartoline-core",
  "gix 0.91.0",
  "json-strip-comments",
  "regex",
@@ -494,11 +494,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-facts"
+name = "cartoline-facts"
 version = "0.2.0"
 dependencies = [
- "cartograph-core",
- "cartograph-parse",
+ "cartoline-core",
+ "cartoline-parse",
  "oxc_resolver",
  "postcard",
  "protobuf",
@@ -523,25 +523,25 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-git"
+name = "cartoline-git"
 version = "0.2.0"
 dependencies = [
- "cartograph-core",
+ "cartoline-core",
  "gix 0.91.0",
  "thiserror 2.0.21",
 ]
 
 [[package]]
-name = "cartograph-index"
+name = "cartoline-index"
 version = "0.2.0"
 dependencies = [
  "bstr",
- "cartograph-core",
- "cartograph-discovery",
- "cartograph-facts",
- "cartograph-git",
- "cartograph-parse",
- "cartograph-store",
+ "cartoline-core",
+ "cartoline-discovery",
+ "cartoline-facts",
+ "cartoline-git",
+ "cartoline-parse",
+ "cartoline-store",
  "gix-ignore 0.25.0",
  "globset",
  "imara-diff",
@@ -558,10 +558,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-parse"
+name = "cartoline-parse"
 version = "0.2.0"
 dependencies = [
- "cartograph-core",
+ "cartoline-core",
  "json-strip-comments",
  "postcard",
  "serde",
@@ -578,10 +578,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-store"
+name = "cartoline-store"
 version = "0.2.0"
 dependencies = [
- "cartograph-core",
+ "cartoline-core",
  "rusqlite",
  "serde_json",
  "sha2",
@@ -3758,11 +3758,11 @@ dependencies = [
 name = "micro"
 version = "0.0.0"
 dependencies = [
- "cartograph-facts",
- "cartograph-git",
- "cartograph-index",
- "cartograph-parse",
- "cartograph-store",
+ "cartoline-facts",
+ "cartoline-git",
+ "cartoline-index",
+ "cartoline-parse",
+ "cartoline-store",
  "criterion",
  "serde",
  "serde_json",

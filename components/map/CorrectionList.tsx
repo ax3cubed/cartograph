@@ -1,7 +1,7 @@
 "use client";
 
 // FE-14: the corrections of the override file, with undo. A chip on the map toolbar opens the list, and it shows only
-// while the file holds an entry. An entry whose link has gone (`stale`, the list `cartograph check` fails on) says so.
+// while the file holds an entry. An entry whose link has gone (`stale`, the list `cartoline check` fails on) says so.
 // Keys and reasons are the file's text: shown as text.
 import { useEffect, useRef, useState } from "react";
 import { useGenerationTick } from "@/lib/api/cache";
@@ -38,7 +38,7 @@ export default function CorrectionList({ ws }: { ws: string }) {
     try {
       await undoCorrection(ws, id);
       setErr(null);
-      toast("Removed from cartograph.overrides.yaml. The link comes back when the index has applied it.");
+      toast("Removed from cartoline.overrides.yaml. The link comes back when the index has applied it.");
     } catch (e) {
       setErr(e instanceof RequestError ? `${e.what}. ${e.why}. ${e.try_}.` : "Something went wrong. Try again.");
     }
@@ -52,7 +52,7 @@ export default function CorrectionList({ ws }: { ws: string }) {
       <dialog ref={box} className="cd cl" aria-labelledby="cl-title" onCancel={(e) => { e.preventDefault(); setOpen(false); }} onClose={() => setOpen(false)}>
         <div className="cd-body">
           <h2 id="cl-title">Corrections</h2>
-          <p className="cd-sub">From cartograph.overrides.yaml. Undo removes the entry from the file.</p>
+          <p className="cd-sub">From cartoline.overrides.yaml. Undo removes the entry from the file.</p>
           {err && <p className="cd-err" role="alert">{err}</p>}
           {items.length === 0 ? <p className="cd-none">The file holds no corrections.</p> : (
             <ul>

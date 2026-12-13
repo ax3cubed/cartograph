@@ -1,0 +1,17 @@
+{
+  "name": "cartoline",
+  "version": "0.2.0",
+  "author": {
+    "name": "Cartoline",
+    "url": "https://github.com/ax3cubed/cartoline"
+  },
+  "description": "MCP tools over your local Cartoline index, a skill for using them, and a one-line freshness note at session start. Needs the cartoline binary on PATH; nothing leaves your machine.",
+  "license": "MIT",
+  "repository": "https://github.com/ax3cubed/cartoline",
+  "keywords": [
+    "codebase-map",
+    "mcp",
+    "impact-analysis",
+    "local"
+  ]
+}

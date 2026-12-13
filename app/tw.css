@@ -10,7 +10,7 @@
 @custom-variant data-open (&:where([data-state="open"]));
 @custom-variant data-closed (&:where([data-state="closed"]));
 
-/* shadcn token names mapped onto Cartograph's theme tokens, so the picker follows light, dark and contrast. */
+/* shadcn token names mapped onto Cartoline's theme tokens, so the picker follows light, dark and contrast. */
 @theme inline {
   --color-background: var(--panel);
   --color-foreground: var(--text);

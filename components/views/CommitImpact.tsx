@@ -41,7 +41,7 @@ export default function CommitImpact() {
   useEffect(() => { setMsg(""); setFallback(false); setMd(""); }, [sha]);
   useEffect(() => { if (fallback) area.current?.select(); }, [fallback]);
 
-  // The text is the server's, the one `cartograph impact` prints: the app doesn't write its own.
+  // The text is the server's, the one `cartoline impact` prints: the app doesn't write its own.
   const copy = async () => {
     if (!ws || !impact) return;
     let text = "";

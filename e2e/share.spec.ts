@@ -31,7 +31,7 @@ test("Copy link, then Open link on another page: the same commit, filter and vie
   await page.getByRole("button", { name: "Table", exact: true }).click();
   await page.getByRole("button", { name: "Copy link" }).click();
   const link = await page.evaluate(() => navigator.clipboard.readText());
-  expect(link).toMatch(/^cartograph:\/\/northwind\/#v=1&/);
+  expect(link).toMatch(/^cartoline:\/\/northwind\/#v=1&/);
   expect(link.length).toBeLessThan(2000);
   expect(link).toContain("q=src");
   expect(link).toContain("view=table");
@@ -49,11 +49,11 @@ test("Copy link, then Open link on another page: the same commit, filter and vie
 test("Open link: a workspace this machine doesn't have says so, and a non-link is refused", async ({ page, go }) => {
   await go("/");
   await expect(page.locator("svg.lm-svg")).toBeVisible();
-  await openLink(page, "cartograph://nowhere/#v=1&lod=file");
+  await openLink(page, "cartoline://nowhere/#v=1&lod=file");
   await expect(page.locator("#sh-wsm-link-err")).toContainText("no workspace named nowhere");
   await page.getByRole("textbox", { name: "Paste a link" }).fill("https://example.com/#v=1");
   await page.getByRole("button", { name: "Open", exact: true }).click();
-  await expect(page.locator("#sh-wsm-link-err")).toContainText("isn't a Cartograph link");
+  await expect(page.locator("#sh-wsm-link-err")).toContainText("isn't a Cartoline link");
   // the map is untouched
   await expect(note(page)).toContainText("at commit");
 });
@@ -64,7 +64,7 @@ test("a link is input: unknown keys, a made-up commit and a back= address are dr
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   const url = page.url().split("#")[0];
-  await openLink(page, "cartograph://northwind/#v=1&commit=deadbeefdeadbeef&focus=no/such/file.ts&evil=1&back=//evil.example&lod=planet&q=x");
+  await openLink(page, "cartoline://northwind/#v=1&commit=deadbeefdeadbeef&focus=no/such/file.ts&evil=1&back=//evil.example&lod=planet&q=x");
   await expect(page.getByRole("searchbox", { name: "Filter" })).toHaveValue("x");
   // the commit isn't in the index: the map falls back to now and says so
   await expect(page.getByText("names a commit this index doesn't have")).toBeVisible();
@@ -90,7 +90,7 @@ test("export: PNG at 2x and SVG with its variables resolved", async ({ page, go 
   const png = page.waitForEvent("download");
   await page.getByRole("button", { name: "PNG" }).click();
   const dl = await png;
-  expect(dl.suggestedFilename()).toMatch(/^cartograph-northwind-\d{4}-\d{2}-\d{2}\.png$/);
+  expect(dl.suggestedFilename()).toMatch(/^cartoline-northwind-\d{4}-\d{2}-\d{2}\.png$/);
   const bytes = readFileSync((await dl.path())!);
   expect([...bytes.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   expect(bytes.readUInt32BE(16)).toBe(Math.round(box.width) * 2);
@@ -99,7 +99,7 @@ test("export: PNG at 2x and SVG with its variables resolved", async ({ page, go 
   const file = page.waitForEvent("download");
   await page.getByRole("button", { name: "SVG" }).click();
   const sv = await file;
-  expect(sv.suggestedFilename()).toMatch(/^cartograph-northwind-\d{4}-\d{2}-\d{2}\.svg$/);
+  expect(sv.suggestedFilename()).toMatch(/^cartoline-northwind-\d{4}-\d{2}-\d{2}\.svg$/);
   const xml = readFileSync((await sv.path())!, "utf8");
   expect(xml).toContain('xmlns="http://www.w3.org/2000/svg"');
   expect(xml).not.toContain("var(");

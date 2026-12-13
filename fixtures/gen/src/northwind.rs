@@ -15,7 +15,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use cartograph_git::fixture::Fixture;
+use cartoline_git::fixture::Fixture;
 use regex::Regex;
 
 use crate::relative;

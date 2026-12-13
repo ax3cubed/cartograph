@@ -16,12 +16,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use cartograph_facts::FactCache;
-use cartograph_git::fixture::Fixture;
-use cartograph_index::structure::ServiceSpec;
-use cartograph_index::sync::{SyncOptions, SyncOutcome, Workspace, sync};
-use cartograph_index::timeline::RepoSpec;
-use cartograph_store::Index;
+use cartoline_facts::FactCache;
+use cartoline_git::fixture::Fixture;
+use cartoline_index::structure::ServiceSpec;
+use cartoline_index::sync::{SyncOptions, SyncOutcome, Workspace, sync};
+use cartoline_index::timeline::RepoSpec;
+use cartoline_store::Index;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
@@ -352,7 +352,7 @@ fn list(items: &[String]) -> String {
 pub fn page(r: &Report) -> String {
     format!(
         "# Link precision (XS-07)\n\n\
-Run `cargo run -p cartograph-eval` to print this table; add `--write` to rewrite this page and `precision.json`. The gate runs as a test, so `cargo test -p cartograph-eval` fails when it is not met.\n\n\
+Run `cargo run -p cartoline-eval` to print this table; add `--write` to rewrite this page and `precision.json`. The gate runs as a test, so `cargo test -p cartoline-eval` fails when it is not met.\n\n\
 ## Set (a): the hand-labelled TS, Go and Python workspace\n\n\
 Seven services under `eval/fixtures/set-a/workspace`, committed into a throwaway repository and indexed by the real pipeline, compared with `eval/fixtures/set-a/expected.json`. Only the TypeScript adapters (Express routes; fetch, axios, got and ky calls) exist today, so the Go and Python services are in the labels to keep recall honest: every link into or out of them is a miss. The fixture also holds traps: hostless calls, one route in three services, a pattern route, an external host and an unknown host. A link's level is the pair of files' level, so an operation takes its file pair's. Recall by level or evidence is that row's true positives over all labelled links.\n\n\
 {}\n\

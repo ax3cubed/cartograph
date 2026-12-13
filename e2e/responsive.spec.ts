@@ -49,7 +49,7 @@ for (const size of SIZES) {
     });
 
     test("the header, the timeline and Ask are reachable", async ({ page, go, context }) => {
-      await context.addInitScript(() => localStorage.setItem("cartograph:ask", JSON.stringify({ mode: "floating", float: "min", threads: [] })));
+      await context.addInitScript(() => localStorage.setItem("cartoline:ask", JSON.stringify({ mode: "floating", float: "min", threads: [] })));
       await go("/");
       await expect(page.locator(".lm")).toBeVisible();
       await inView(page, page.getByRole("button", { name: /^Search/ }));
@@ -59,10 +59,10 @@ for (const size of SIZES) {
       // the timeline keeps its overview strip
       await expect(page.locator(".tl-strip")).toBeVisible();
       await inView(page, page.locator(".tl-strip"));
-      const launch = page.getByRole("button", { name: "Open Cartograph AI" });
+      const launch = page.getByRole("button", { name: "Open Cartoline AI" });
       await inView(page, launch);
       await launch.click();
-      const panel = page.getByRole("dialog", { name: "Cartograph AI" });
+      const panel = page.getByRole("dialog", { name: "Cartoline AI" });
       await expect(panel).toBeVisible();
       await inView(page, panel.locator("#ask-input"));
       await inView(page, panel.getByRole("button", { name: "Close" }));

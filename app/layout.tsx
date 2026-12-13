@@ -12,7 +12,7 @@ const sora = localFont({ src: "./fonts/sora-latin.woff2", weight: "100 800", var
 const mono = localFont({ src: "./fonts/jetbrains-mono-latin.woff2", weight: "100 800", variable: "--font-mono" });
 
 export const metadata: Metadata = {
-  title: "Cartograph",
+  title: "Cartoline",
   description: "A living map of your codebase: what each part does, how it links, and how those links changed.",
 };
 

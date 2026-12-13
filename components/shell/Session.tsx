@@ -28,18 +28,18 @@ export default function SessionGate({ children }: { children: ReactNode }) {
 }
 
 function OpenFromCli() {
-  const cmd = "cartograph open";
+  const cmd = "cartoline open";
   return (
     <main className="ss-wrap">
       <section className="ss-card" aria-labelledby="ss-t">
-        <h1 id="ss-t">Open Cartograph from the terminal</h1>
-        <p>This tab has no session. Cartograph answers only the tab it opened, so another page or another user on this machine can&apos;t read your index.</p>
+        <h1 id="ss-t">Open Cartoline from the terminal</h1>
+        <p>This tab has no session. Cartoline answers only the tab it opened, so another page or another user on this machine can&apos;t read your index.</p>
         <p>Run this, and the app opens in a new tab:</p>
         <div className="ss-cmd">
           <code><span aria-hidden>$ </span>{cmd}</code>
           <button type="button" className="btn" aria-label="Copy command" onClick={() => copy(cmd)}><Copy size={13} aria-hidden />Copy</button>
         </div>
-        <p className="ss-note">If Cartograph restarted, its old tabs end up here too: each start uses a new session.</p>
+        <p className="ss-note">If Cartoline restarted, its old tabs end up here too: each start uses a new session.</p>
       </section>
     </main>
   );

@@ -49,7 +49,7 @@ export const failKind = (e: Pick<RequestError, "code">) =>
 /** In place of the map: the index won't open, what the server said, and the command that fixes it when there is one. */
 export function MapFailed({ error, workspace, onRetry }: { error: RequestError; workspace: string; onRetry: () => void }) {
   const kind = failKind(error);
-  const cmd = kind === "damaged" ? "cartograph index --rebuild" : null;
+  const cmd = kind === "damaged" ? "cartoline index --rebuild" : null;
   const chip = kind === "schema" ? ["Schema newer than this app", "sh-chip-warn"] : kind === "damaged" ? ["File damaged", "sh-chip-down"] : kind === "offline" ? ["Not running", "sh-chip-down"] : ["Couldn't load the map", "sh-chip-down"];
   return (
     <div className="lm-open" role="alert">
@@ -57,7 +57,7 @@ export function MapFailed({ error, workspace, onRetry }: { error: RequestError; 
         <span className={`sh-chip ${chip[1]}`}>{chip[0]}</span>
         <h2>{kind === "damaged" ? `${workspace || "The index"} can't be read` : error.what}</h2>
         <p>{kind === "damaged" ? `${error.what}. ` : ""}{error.why}. {error.try_}.</p>
-        {kind === "schema" && <p>This index was written by a newer Cartograph. Update the app to read it, or open another index.</p>}
+        {kind === "schema" && <p>This index was written by a newer Cartoline. Update the app to read it, or open another index.</p>}
         {cmd && <div className="io-code"><code><span aria-hidden>$ </span>{cmd}</code></div>}
         <div className="io-actions">
           {cmd && <button type="button" className="btn primary" aria-label="Copy command" onClick={() => copy(cmd)}><Copy size={14} aria-hidden />Copy command</button>}

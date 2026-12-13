@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Experiments on dating every dependency link in a git history: the method, ten measured results, prior work and limits.">
 <link rel="icon" href="assets/favicon.svg">
-<title>Cartograph Indexing Research</title>
+<title>Cartoline Indexing Research</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Sora:wght@400;600;700&display=swap">
 <style>
-/* Layout: a research paper in Cartograph's own navy slate. One reading column; figures and tables use its full width and scroll inside their own boxes. */
+/* Layout: a research paper in Cartoline's own navy slate. One reading column; figures and tables use its full width and scroll inside their own boxes. */
 :root{
   --bg:#141821;--band:#191e29;--panel:#1f2533;--line:#2a3142;--line-2:#4b5672;
   --text:#e8ebf3;--muted:#9aa2b6;
@@ -122,9 +122,9 @@ footer{color:var(--muted);font-size:.875rem;border-top:1px solid var(--line);pad
 <main class="page">
 
 <header>
-  <p class="kicker"><a href="index.html">Cartograph</a> research note · 10 November 2026</p>
+  <p class="kicker"><a href="index.html">Cartoline</a> research note · 10 November 2026</p>
   <h1>Dating every dependency in a codebase without re-indexing its history</h1>
-  <p class="lede">Cartograph shows when each link between two files appeared and when it went away. This note tests the method its indexer is designed around, on a real repository with 35,439 commits and on a folder of 43 repositories, and reports what held up and what did not.</p>
+  <p class="lede">Cartoline shows when each link between two files appeared and when it went away. This note tests the method its indexer is designed around, on a real repository with 35,439 commits and on a folder of 43 repositories, and reports what held up and what did not.</p>
   <p class="muted">The numbers below are the research prototype's: its imports come from a regular expression and its resolver is a candidate-list lookup. The Rust indexer's own measurements are in <code>docs/research/phase1-indexer.md</code> in the repository.</p>
   <dl class="findings">
     <div><dt>4.6 s</dt><dd>to date every import and package link across 9,498 first-parent commits of <code>remotion</code>. Median of 9 runs; best 3.1 s.</dd></div>
@@ -161,7 +161,7 @@ footer{color:var(--muted);font-size:.875rem;border-top:1px solid var(--line);pad
 
   <h3>How the model maps to existing vocabularies</h3>
   <div class="tablebox"><table>
-    <thead><tr><th>Cartograph</th><th>Closest standard term</th><th>What is borrowed</th></tr></thead>
+    <thead><tr><th>Cartoline</th><th>Closest standard term</th><th>What is borrowed</th></tr></thead>
     <tbody>
       <tr><td>Workspace, service, module, file</td><td>C4: software system, container, component, code. Backstage: System, Component.</td><td>The levels and the rule that a link is shown at the level you are looking at.</td></tr>
       <tr><td>Link types: imports, calls, HTTP, events, database</td><td>Backstage relations: <code>dependsOn</code>, <code>consumesApi</code>, <code>providesApi</code>. OpenTelemetry semantic conventions for HTTP, messaging and database spans.</td><td>Names for the cross-service kinds, so a static link and a traced call can be compared later.</td></tr>
@@ -450,12 +450,12 @@ footer{color:var(--muted);font-size:.875rem;border-top:1px solid var(--line);pad
 
 <section id="reproduce">
   <h2>9. Reproduce</h2>
-  <pre tabindex="0"><code>git clone https://github.com/ax3cubed/cartograph
+  <pre tabindex="0"><code>git clone https://github.com/ax3cubed/cartoline
 git clone https://github.com/remotion-dev/remotion
 cd remotion &amp;&amp; git checkout 2b1b0c9 &amp;&amp; cd ..
 
-node cartograph/docs/research/bench.mjs remotion --runs 9   # one repository
-node cartograph/docs/research/bench.mjs .                   # every repository in a folder</code></pre>
+node cartoline/docs/research/bench.mjs remotion --runs 9   # one repository
+node cartoline/docs/research/bench.mjs .                   # every repository in a folder</code></pre>
   <p>The script needs Node 22 and git. It prints its results as JSON and stops with an error if any comparison fails. Run with no argument, it checks itself on a five-line hand-made history.</p>
   <h3>Next experiments</h3>
   <ul class="plain">
@@ -467,7 +467,7 @@ node cartograph/docs/research/bench.mjs .                   # every repository i
 </section>
 
 <footer>
-  <p>Cartograph is open source under the MIT licence. Repository: <a href="https://github.com/ax3cubed/cartograph" rel="noopener">github.com/ax3cubed/cartograph</a>. All figures on this page were produced by <code>docs/research/bench.mjs</code> on 10 November 2026.</p>
+  <p>Cartoline is open source under the MIT licence. Repository: <a href="https://github.com/ax3cubed/cartoline" rel="noopener">github.com/ax3cubed/cartoline</a>. All figures on this page were produced by <code>docs/research/bench.mjs</code> on 10 November 2026.</p>
 </footer>
 
 </main>

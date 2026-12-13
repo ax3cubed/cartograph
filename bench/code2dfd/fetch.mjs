@@ -2,7 +2,7 @@
 // then report per application: observed languages (by file extension at the pinned commit), build
 // files, the dataset's own technology tags, and the shape of its ground truth.
 //
-//   node bench/code2dfd/fetch.mjs [out-dir]        default: $TMPDIR/cartograph-code2dfd
+//   node bench/code2dfd/fetch.mjs [out-dir]        default: $TMPDIR/cartoline-code2dfd
 //
 // Safety: every repository is untrusted. Clones are bare and blobless (`--filter=blob:none`), so no
 // working tree is ever checked out, and only `git ls-tree` reads them. Nothing is built or executed,
@@ -19,7 +19,7 @@ const DATASET_COMMIT = "63653e09177b6d757eada4521f8bace8a8c20766"; // main, 2025
 // links a specific commit (then that commit wins).
 const MODELLED_BEFORE = "2023-01-26";
 
-const out = process.argv[2] ?? join(tmpdir(), "cartograph-code2dfd");
+const out = process.argv[2] ?? join(tmpdir(), "cartoline-code2dfd");
 mkdirSync(out, { recursive: true });
 const env = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_CONFIG_NOSYSTEM: "1" };
 const git = (...args) =>

@@ -13,7 +13,7 @@
 //   CommitImpact (added_links, removed_links)       McpToolName, McpTool, Provider, AppearanceSettings
 //   Bin (a histogram bin; the generated Bin is the bin size), FileEvent, Rewrite, Sym, SymLink,
 //   EnvKey, EnvName, Metrics:
-//   no generated type yet; each needs a Rust type with schemars in crates/cartograph-api.
+//   no generated type yet; each needs a Rust type with schemars in crates/cartoline-api.
 
 // ---------- the map: nodes, links, commits (moved from lib/workspace.ts) ----------
 export type Kind = "workspace" | "service" | "module" | "file";
@@ -70,7 +70,7 @@ export interface Freshness {
   state: IndexState;
   indexVersion: number; builtAt: string; // ISO
   behind: number; // commits behind HEAD, summed over repos
-  behindCapped?: boolean; // a count stopped at its cap or time budget: show "N+", as `cartograph status` does
+  behindCapped?: boolean; // a count stopped at its cap or time budget: show "N+", as `cartoline status` does
   repos?: { name: string; behind: number; capped?: boolean }[]; // per repo; behind above is their sum
   progress?: number; // 0-1 while syncing
   error?: { what: string; action: string };

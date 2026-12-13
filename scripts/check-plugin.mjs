@@ -13,23 +13,23 @@ const crate = /\[workspace\.package\][^[]*?version\s*=\s*"([^"]+)"/s.exec(
 if (!crate) fail("no [workspace.package] version in Cargo.toml");
 
 const market = read(".claude-plugin/marketplace.json");
-const plugin = read("plugins/cartograph/.claude-plugin/plugin.json");
-const mcp = read("plugins/cartograph/.mcp.json");
-const hooks = read("plugins/cartograph/hooks/hooks.json");
-const skill = readFileSync(new URL("../plugins/cartograph/skills/cartograph/SKILL.md", import.meta.url), "utf8");
+const plugin = read("plugins/cartoline/.claude-plugin/plugin.json");
+const mcp = read("plugins/cartoline/.mcp.json");
+const hooks = read("plugins/cartoline/hooks/hooks.json");
+const skill = readFileSync(new URL("../plugins/cartoline/skills/cartoline/SKILL.md", import.meta.url), "utf8");
 
-const entry = market.plugins?.find((p) => p.name === "cartograph");
+const entry = market.plugins?.find((p) => p.name === "cartoline");
 if (typeof market.name !== "string" || !market.owner?.name) fail("marketplace.json needs name and owner.name");
-if (!entry || entry.source !== "./plugins/cartograph") fail("marketplace.json must list cartograph at ./plugins/cartograph");
-if (plugin.name !== "cartograph") fail("plugin.json name must be cartograph");
+if (!entry || entry.source !== "./plugins/cartoline") fail("marketplace.json must list cartoline at ./plugins/cartoline");
+if (plugin.name !== "cartoline") fail("plugin.json name must be cartoline");
 for (const [where, v] of [["plugin.json", plugin.version], ["marketplace.json", entry.version]]) {
   if (v !== crate) fail(`${where} version ${v} isn't the crate version ${crate}`);
 }
-const server = mcp.mcpServers?.cartograph;
-if (server?.command !== "cartograph" || JSON.stringify(server.args) !== '["mcp"]') fail(".mcp.json must run `cartograph mcp`");
+const server = mcp.mcpServers?.cartoline;
+if (server?.command !== "cartoline" || JSON.stringify(server.args) !== '["mcp"]') fail(".mcp.json must run `cartoline mcp`");
 const start = hooks.hooks?.SessionStart?.flatMap((h) => h.hooks ?? []) ?? [];
-if (!start.some((h) => h.type === "command" && /cartograph status --line/.test(h.command) && /exit 0$/.test(h.command))) {
-  fail("hooks.json needs a SessionStart command running `cartograph status --line` that always exits 0");
+if (!start.some((h) => h.type === "command" && /cartoline status --line/.test(h.command) && /exit 0$/.test(h.command))) {
+  fail("hooks.json needs a SessionStart command running `cartoline status --line` that always exits 0");
 }
-if (!/^---\nname: cartograph\ndescription: .+\n---\n/.test(skill)) fail("SKILL.md needs name and description front matter");
+if (!/^---\nname: cartoline\ndescription: .+\n---\n/.test(skill)) fail("SKILL.md needs name and description front matter");
 console.log(`check-plugin: ok (version ${crate})`);

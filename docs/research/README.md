@@ -1,6 +1,6 @@
 # Dating every dependency without re-indexing history
 
-A research note on how Cartograph's indexer finds, for every link between two files, the commit that added it and the commit that removed it, without indexing the code again at every commit.
+A research note on how Cartoline's indexer finds, for every link between two files, the commit that added it and the commit that removed it, without indexing the code again at every commit.
 
 **Status.** A method plus measured experiments. [`bench.mjs`](bench.mjs) in this folder runs all of them on any git repository or folder of repositories. The production indexer is stage 1 of the [roadmap](../ROADMAP.md) and is not built yet. Nothing here has been peer reviewed. The full write-up, with charts, the model and the prior-work table, is [`site/research.html`](../../site/research.html).
 

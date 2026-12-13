@@ -12,7 +12,7 @@ const api = (cappedWeb: boolean): ApiFreshness => ({
   ],
 });
 
-// A count that stopped at its cap reads "N+" in the app, as `cartograph status` prints it (SRV-03).
+// A count that stopped at its cap reads "N+" in the app, as `cartoline status` prints it (SRV-03).
 const capped = toFreshness(api(true));
 assert.equal(capped.behindCapped, true);
 assert.deepEqual(capped.repos, [{ name: "api", behind: 3, capped: false }, { name: "web", behind: 1000, capped: true }]);

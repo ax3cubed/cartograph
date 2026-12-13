@@ -1,5 +1,5 @@
 // FE-14: corrections over the local API. The browser sends the entry as data; the server picks the file (the workspace's
-// cartograph.overrides.yaml), checks the entry against the index and answers with the diff it made or would make.
+// cartoline.overrides.yaml), checks the entry against the index and answers with the diff it made or would make.
 import type { Correction, CorrectionRequest, FileDiff } from "./types.gen.ts";
 import { get, send } from "./client.ts";
 
@@ -8,7 +8,7 @@ export type { Correction, CorrectionRequest, FileDiff };
 const route = (ws: string, tail = "") => `/api/v1/w/${encodeURIComponent(ws)}/corrections${tail}`;
 
 /** Fired on `window` when this tab wrote the file, so a list on screen reads it again. */
-export const CORRECTIONS_CHANGED = "cartograph:corrections";
+export const CORRECTIONS_CHANGED = "cartoline:corrections";
 const wrote = <T,>(r: T): T => { if (typeof window !== "undefined") window.dispatchEvent(new Event(CORRECTIONS_CHANGED)); return r; };
 
 /** The entries of the override file, in file order, each with the index's verdict (`stale`). */

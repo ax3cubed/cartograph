@@ -43,13 +43,13 @@ execFileSync("npm", ["install", "--ignore-scripts", "--offline", "--no-audit", "
 });
 const out = execFileSync(
   process.execPath,
-  [join(project, "node_modules", SCOPE, NAME, "bin", "cartograph.js"), "--version"],
+  [join(project, "node_modules", SCOPE, NAME, "bin", "cartoline.js"), "--version"],
   { encoding: "utf8" },
 ).trim();
-if (out !== `cartograph ${want}`) throw new Error(`--version said '${out}', wanted 'cartograph ${want}'`);
+if (out !== `cartoline ${want}`) throw new Error(`--version said '${out}', wanted 'cartoline ${want}'`);
 
 // The same through the bin link npm made, which is what `npm i -g` puts on PATH.
-const link = join(project, "node_modules", ".bin", win ? "cartograph.cmd" : "cartograph");
+const link = join(project, "node_modules", ".bin", win ? "cartoline.cmd" : "cartoline");
 const viaLink = execFileSync(link, ["--version"], { encoding: "utf8", shell: win }).trim();
 if (viaLink !== out) throw new Error(`the bin link said '${viaLink}'`);
 console.log(`npm install ok: ${out}`);

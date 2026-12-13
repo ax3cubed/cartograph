@@ -51,7 +51,7 @@ export default function Appearance() {
         <section className="set-sec set-ap-prev" aria-labelledby="set-ap-pr">
           <div className="set-sec-head"><h2 id="set-ap-pr">Preview</h2><span className="set-mono set-muted">{label}</span></div>
           <div className="set-ap-frame">
-            <div className="set-ap-bar"><i aria-hidden />cartograph<span>{ws?.name ?? "workspace"} · {ws?.services ?? 0} services</span></div>
+            <div className="set-ap-bar"><i aria-hidden />cartoline<span>{ws?.name ?? "workspace"} · {ws?.services ?? 0} services</span></div>
             <svg viewBox="0 0 400 250" role="img" aria-label="Preview of the map in the chosen theme">
               <g stroke="var(--edge)" style={{ strokeWidth: "calc(1.2px * var(--link-w))" }} strokeOpacity=".7"><line x1="110" y1="80" x2="280" y2="100" /><line x1="110" y1="80" x2="170" y2="190" /><line x1="280" y1="100" x2="170" y2="190" /></g>
               <line x1="280" y1="100" x2="340" y2="190" stroke="var(--up)" strokeWidth="2" />

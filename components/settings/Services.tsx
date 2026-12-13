@@ -10,13 +10,13 @@ import { getRepos, getServices } from "@/lib/source";
 import { FileState, SettingsPage, useFileDraft, type YamlMap } from "./ui";
 import "./services.css";
 
-/** Splits waiting to be written, by new service name; each is a services: entry in cartograph.yaml (C7). */
+/** Splits waiting to be written, by new service name; each is a services: entry in cartoline.yaml (C7). */
 type Splits = Record<string, ServiceEntry>;
 const SPLITS: YamlMap<Splits> = { read: () => ({}), write: (y, v) => Object.values(v).reduce(setService, y) };
 
 /**
  * FE-13: the services the index found (IDX-20), each with the C6 rule that found it, and a split written to
- * cartograph.yaml as a services: entry. Merges and domains are override-file edits (phase 4), so they aren't offered
+ * cartoline.yaml as a services: entry. Merges and domains are override-file edits (phase 4), so they aren't offered
  * here yet. Without the binary the same page reads the demo workspace's services.
  */
 export default function Services() {
@@ -38,8 +38,8 @@ export default function Services() {
   return (
     <SettingsPage title="Services and domains" saves="file"
       file={{ count: f.count, onSave: f.save, onDiscard: f.discard, ...f.file }}
-      scope={<>A split is written to <span className="set-mono">cartograph.yaml</span> when you press Save. Merging services and grouping them into domains arrive with the override file.</>}
-      intro="See which services Cartograph found and how it found each one, and split one by path.">
+      scope={<>A split is written to <span className="set-mono">cartoline.yaml</span> when you press Save. Merging services and grouping them into domains arrive with the override file.</>}
+      intro="See which services Cartoline found and how it found each one, and split one by path.">
       <FileState f={f.file} />
       <div className="set-svc-layout">
         <section className="set-sec" aria-labelledby="set-svc-h">

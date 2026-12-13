@@ -197,17 +197,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
-name = "cartograph-api"
+name = "cartoline-api"
 version = "0.2.0"
 dependencies = [
- "cartograph-core",
+ "cartoline-core",
  "schemars",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "cartograph-core"
+name = "cartoline-core"
 version = "0.2.0"
 dependencies = [
  "getrandom 0.4.3",
@@ -222,10 +222,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-discovery"
+name = "cartoline-discovery"
 version = "0.2.0"
 dependencies = [
- "cartograph-core",
+ "cartoline-core",
  "gix",
  "json-strip-comments",
  "regex",
@@ -239,11 +239,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-facts"
+name = "cartoline-facts"
 version = "0.2.0"
 dependencies = [
- "cartograph-core",
- "cartograph-parse",
+ "cartoline-core",
+ "cartoline-parse",
  "oxc_resolver",
  "postcard",
  "protobuf",
@@ -268,41 +268,41 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-fuzz"
+name = "cartoline-fuzz"
 version = "0.0.0"
 dependencies = [
- "cartograph-core",
- "cartograph-discovery",
- "cartograph-facts",
- "cartograph-index",
- "cartograph-parse",
- "cartograph-query",
- "cartograph-server",
- "cartograph-store",
+ "cartoline-core",
+ "cartoline-discovery",
+ "cartoline-facts",
+ "cartoline-index",
+ "cartoline-parse",
+ "cartoline-query",
+ "cartoline-server",
+ "cartoline-store",
  "libfuzzer-sys",
  "serde_json",
 ]
 
 [[package]]
-name = "cartograph-git"
+name = "cartoline-git"
 version = "0.2.0"
 dependencies = [
- "cartograph-core",
+ "cartoline-core",
  "gix",
  "thiserror 2.0.21",
 ]
 
 [[package]]
-name = "cartograph-index"
+name = "cartoline-index"
 version = "0.2.0"
 dependencies = [
  "bstr",
- "cartograph-core",
- "cartograph-discovery",
- "cartograph-facts",
- "cartograph-git",
- "cartograph-parse",
- "cartograph-store",
+ "cartoline-core",
+ "cartoline-discovery",
+ "cartoline-facts",
+ "cartoline-git",
+ "cartoline-parse",
+ "cartoline-store",
  "gix-ignore",
  "globset",
  "imara-diff",
@@ -319,10 +319,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-parse"
+name = "cartoline-parse"
 version = "0.2.0"
 dependencies = [
- "cartograph-core",
+ "cartoline-core",
  "json-strip-comments",
  "postcard",
  "serde",
@@ -339,22 +339,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-query"
+name = "cartoline-query"
 version = "0.2.0"
 dependencies = [
- "cartograph-api",
- "cartograph-core",
- "cartograph-facts",
- "cartograph-git",
- "cartograph-parse",
- "cartograph-store",
+ "cartoline-api",
+ "cartoline-core",
+ "cartoline-facts",
+ "cartoline-git",
+ "cartoline-parse",
+ "cartoline-store",
  "serde_json",
  "thiserror 2.0.21",
  "tracing",
 ]
 
 [[package]]
-name = "cartograph-server"
+name = "cartoline-server"
 version = "0.2.0"
 dependencies = [
  "aho-corasick",
@@ -362,14 +362,14 @@ dependencies = [
  "axum",
  "brotli",
  "brotli-decompressor",
- "cartograph-api",
- "cartograph-core",
- "cartograph-discovery",
- "cartograph-facts",
- "cartograph-git",
- "cartograph-index",
- "cartograph-query",
- "cartograph-store",
+ "cartoline-api",
+ "cartoline-core",
+ "cartoline-discovery",
+ "cartoline-facts",
+ "cartoline-git",
+ "cartoline-index",
+ "cartoline-query",
+ "cartoline-store",
  "futures-util",
  "getrandom 0.4.3",
  "http-body-util",
@@ -394,10 +394,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-store"
+name = "cartoline-store"
 version = "0.2.0"
 dependencies = [
- "cartograph-core",
+ "cartoline-core",
  "rusqlite",
  "serde_json",
  "sha2",

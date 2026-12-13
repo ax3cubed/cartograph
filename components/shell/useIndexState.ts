@@ -47,7 +47,7 @@ export function useIndexState() {
   const demoFreshness = useMemo<Freshness | undefined>(() => (v.state === "stale" || v.state === "failed" ? getDemoFreshness(v.state) : undefined), [v.state]);
 
   if (!live) return { ...v, freshness: demoFreshness, clear, loading: v.state === "loading", offline: false };
-  const freshness = !up ? failed("Cartograph isn't running", "Start it again from the terminal.")
+  const freshness = !up ? failed("Cartoline isn't running", "Start it again from the terminal.")
     : fr.data ?? (fr.error ? failed(fr.error.what, fr.error.try_) : undefined);
   return {
     state: (freshness?.state === "behind" && !dismissed ? "stale" : null) as DemoIndexState,

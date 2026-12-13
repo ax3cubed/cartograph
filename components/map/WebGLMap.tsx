@@ -448,7 +448,7 @@ vec4 layer_ring(vec4 v_fillColor, float v_ring) {
     if (sigma.getGraph() !== g) {
       sigma.setGraph(g);
       // FE-08's gate is timed from the data's arrival to the first drawn level (LiveMap marks the arrival)
-      if (g.order && !performance.getEntriesByName("cartograph:map-drawn").length) sigma.once("afterRender", () => performance.mark("cartograph:map-drawn"));
+      if (g.order && !performance.getEntriesByName("cartoline:map-drawn").length) sigma.once("afterRender", () => performance.mark("cartoline:map-drawn"));
     }
     // the layout changed: this graph moves to it, a visible one in a morph (none under reduced motion)
     const gm = g as Tag;

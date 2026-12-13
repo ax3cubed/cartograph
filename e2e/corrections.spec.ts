@@ -1,4 +1,4 @@
-// XS-13 and FE-14, end to end on the real binary: a correction made in the dialog lands in cartograph.overrides.yaml,
+// XS-13 and FE-14, end to end on the real binary: a correction made in the dialog lands in cartoline.overrides.yaml,
 // shows on the link once the index has applied it, survives a rename of the caller, and undo restores the file and the
 // link. Each run builds its own repository, so the golden data folder is untouched.
 import { execFileSync } from "node:child_process";
@@ -64,12 +64,12 @@ test("a correction made in the app reaches the file, survives a rename and undoe
     await dialog.getByRole("textbox", { name: "Reason" }).fill("a log line, not a call: <b>text</b> — stays text");
     await expect(dialog.locator(".cd-preview pre")).toContainText('+  - action: remove');
     await expect(dialog.locator(".cd-preview pre")).toContainText('reason: "a log line, not a call: <b>text</b>');
-    expect(existsSync(join(repo, "cartograph.overrides.yaml")), "a preview writes nothing").toBe(false);
+    expect(existsSync(join(repo, "cartoline.overrides.yaml")), "a preview writes nothing").toBe(false);
     await dialog.getByRole("button", { name: "Save to the file" }).click();
 
     // The toast is true: the file is there, as the golden says.
-    await expect(page.getByText("Saved to cartograph.overrides.yaml.")).toBeVisible();
-    expect(readFileSync(join(repo, "cartograph.overrides.yaml"), "utf8")).toBe(GOLDEN);
+    await expect(page.getByText("Saved to cartoline.overrides.yaml.")).toBeVisible();
+    expect(readFileSync(join(repo, "cartoline.overrides.yaml"), "utf8")).toBe(GOLDEN);
     // The list says so, and the link is gone from the map once the index has applied the entry.
     const chip = page.getByRole("button", { name: /^Corrections · 1/ });
     await expect(chip).toBeVisible();
@@ -90,10 +90,10 @@ test("a correction made in the app reaches the file, survives a rename and undoe
     const list = page.getByRole("dialog", { name: "Corrections" });
     await expect(list.getByText("a log line, not a call: <b>text</b>")).toBeVisible();
     await list.getByRole("button", { name: /^Undo:/ }).click();
-    await expect(page.getByText("Removed from cartograph.overrides.yaml.")).toBeVisible();
+    await expect(page.getByText("Removed from cartoline.overrides.yaml.")).toBeVisible();
     await expect(list.getByText("The file holds no corrections.")).toBeVisible();
     await expect.poll(async () => (await api("graph?lod=file")).links.kind, { timeout: 30_000 }).toContain("http");
-    expect(readFileSync(join(repo, "cartograph.overrides.yaml"), "utf8")).toBe("version: 1\ncorrections:\n");
+    expect(readFileSync(join(repo, "cartoline.overrides.yaml"), "utf8")).toBe("version: 1\ncorrections:\n");
   } finally {
     await s.stop();
   }

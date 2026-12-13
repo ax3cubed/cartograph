@@ -13,21 +13,21 @@ import "./indexStatus.css";
 export const copy = (text: string) =>
   navigator.clipboard?.writeText(text).then(() => toast("Copied to the clipboard"), () => toast("Couldn't copy. Select the command and copy it by hand."));
 
-/** The commits-behind count as `cartograph status` prints it: "1000+" when a repo's count stopped at its cap. */
+/** The commits-behind count as `cartoline status` prints it: "1000+" when a repo's count stopped at its cap. */
 export const behindText = (f: Freshness) => `${f.behind}${f.behindCapped ? "+" : ""}`;
 
 /** Per state: chip class, chip text, popover title, popover body. */
 function describe(f: Freshness, offline: boolean) {
   const built = f.builtAt ? `Built ${ago(f.builtAt)} · index v${f.indexVersion}` : "";
-  if (offline) return { cls: "sh-chip-down", text: "Cartograph isn't running", title: "Cartograph isn't running", body: "The app can't reach the local server. Start it again; this tab reconnects by itself while the server keeps its session.", cmd: "cartograph open", built: "" };
+  if (offline) return { cls: "sh-chip-down", text: "Cartoline isn't running", title: "Cartoline isn't running", body: "The app can't reach the local server. Start it again; this tab reconnects by itself while the server keeps its session.", cmd: "cartoline open", built: "" };
   switch (f.state) {
-    // A registered workspace is repaired by `cartograph sync`; `cartograph index` builds a separate single-repo index.
-    case "failed": return { cls: "sh-chip-down", text: f.error?.what ?? "Index failed", title: "The index can't be read", body: f.error ? `${f.error.what}. ${f.error.action}` : "Sync again; it resumes from the last batch.", cmd: "cartograph sync", built };
-    case "behind": return { cls: "sh-chip-warn", text: `${behindText(f)} commits behind HEAD`, title: `${behindText(f)} commits behind HEAD`, body: "Links added or removed since the last build aren't on the map. Search and Ask still use the older index until you update it.", cmd: "cartograph sync", built };
+    // A registered workspace is repaired by `cartoline sync`; `cartoline index` builds a separate single-repo index.
+    case "failed": return { cls: "sh-chip-down", text: f.error?.what ?? "Index failed", title: "The index can't be read", body: f.error ? `${f.error.what}. ${f.error.action}` : "Sync again; it resumes from the last batch.", cmd: "cartoline sync", built };
+    case "behind": return { cls: "sh-chip-warn", text: `${behindText(f)} commits behind HEAD`, title: `${behindText(f)} commits behind HEAD`, body: "Links added or removed since the last build aren't on the map. Search and Ask still use the older index until you update it.", cmd: "cartoline sync", built };
     case "syncing": return { cls: "sh-chip-warn", text: `Syncing ${Math.round((f.progress ?? 0) * 100)}%`, title: "Catching up", body: "A sync is running. The map stays usable and updates when it finishes.", built };
-    case "rewritten": return { cls: "sh-chip-warn", text: "History was rewritten", title: "History was rewritten", body: "A rebase or force-push changed commits the index had read. Sync to replay from where the histories meet, so the timeline matches git.", cmd: "cartograph sync", built };
-    case "needs-migrate": return { cls: "sh-chip-warn", text: "Index needs an upgrade", title: "The index needs an upgrade", body: "It was built by an older version. Upgrading keeps your corrections.", cmd: "cartograph migrate", built };
-    case "none": return { cls: "", text: "Not indexed", title: "Not indexed yet", body: "Build the first index to see the map.", cmd: "cartograph sync", built: "" };
+    case "rewritten": return { cls: "sh-chip-warn", text: "History was rewritten", title: "History was rewritten", body: "A rebase or force-push changed commits the index had read. Sync to replay from where the histories meet, so the timeline matches git.", cmd: "cartoline sync", built };
+    case "needs-migrate": return { cls: "sh-chip-warn", text: "Index needs an upgrade", title: "The index needs an upgrade", body: "It was built by an older version. Upgrading keeps your corrections.", cmd: "cartoline migrate", built };
+    case "none": return { cls: "", text: "Not indexed", title: "Not indexed yet", body: "Build the first index to see the map.", cmd: "cartoline sync", built: "" };
     default: return { cls: "", text: `v${f.indexVersion} · ${ago(f.builtAt)}`, title: "The index is current", body: "Every repository is at its indexed commit.", built };
   }
 }

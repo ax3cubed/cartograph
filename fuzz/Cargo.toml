@@ -5,7 +5,7 @@
 # Adding a target (IDX-28, SRV-31, XS-30): put fuzz_targets/<name>.rs here, add a [[bin]] below and
 # seed corpus/<name>/ from a fixture. CI finds targets with `cargo fuzz list`; nothing else changes.
 [package]
-name = "cartograph-fuzz"
+name = "cartoline-fuzz"
 version = "0.0.0"
 edition = "2024"
 publish = false
@@ -15,20 +15,20 @@ license = "MIT"
 cargo-fuzz = true
 
 [lib]
-name = "cartograph_fuzz"
+name = "cartoline_fuzz"
 path = "src/lib.rs"
 
 [dependencies]
 libfuzzer-sys = "0.4"
-cartograph-discovery = { path = "../crates/cartograph-discovery" }
-cartograph-facts = { path = "../crates/cartograph-facts" }
-cartograph-parse = { path = "../crates/cartograph-parse" }
-cartograph-index = { path = "../crates/cartograph-index" }
-cartograph-query = { path = "../crates/cartograph-query" }
-cartograph-server = { path = "../crates/cartograph-server" }
-cartograph-store = { path = "../crates/cartograph-store" }
+cartoline-discovery = { path = "../crates/cartoline-discovery" }
+cartoline-facts = { path = "../crates/cartoline-facts" }
+cartoline-parse = { path = "../crates/cartoline-parse" }
+cartoline-index = { path = "../crates/cartoline-index" }
+cartoline-query = { path = "../crates/cartoline-query" }
+cartoline-server = { path = "../crates/cartoline-server" }
+cartoline-store = { path = "../crates/cartoline-store" }
 # The two below are for link.rs, the CLI's own parser: the CLI is a binary, so lib.rs includes the file.
-cartograph-core = { path = "../crates/cartograph-core" }
+cartoline-core = { path = "../crates/cartoline-core" }
 serde_json = "1"
 
 [workspace]

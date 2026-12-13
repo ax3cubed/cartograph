@@ -1,4 +1,4 @@
-// FE-03 session. `cartograph open` opens http://127.0.0.1:<port>/#k=<token>. The token moves into this tab's
+// FE-03 session. `cartoline open` opens http://127.0.0.1:<port>/#k=<token>. The token moves into this tab's
 // sessionStorage at boot and leaves the URL, so it stays out of history, Referer and share links. It is never put
 // in localStorage, a cookie, a log line or error text. Every /api call sends it as a bearer header (merge note:
 // no cookie, no session exchange).
@@ -9,7 +9,7 @@
 
 export type Mode = "checking" | "demo" | "live" | "no-session";
 
-const KEY = "cartograph.session";
+const KEY = "cartoline.session";
 let mode: Mode = "checking";
 /** False once the binary stops answering; true again when a request or the event stream gets through. */
 let up = true;

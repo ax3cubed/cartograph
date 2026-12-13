@@ -1,7 +1,7 @@
 //! Helpers the fuzz targets share. A target is a few lines: decode the bytes, call one production
 //! entry point, and assert only what must always hold (no panic is implicit).
 
-use cartograph_parse::{BlobFacts, extractor_for};
+use cartoline_parse::{BlobFacts, extractor_for};
 
 /// The input as text, or `None` when it isn't UTF-8 (callers read files as text first).
 pub fn text(data: &[u8]) -> Option<&str> {
@@ -21,11 +21,11 @@ pub fn extract(path: &str, data: &[u8]) {
     );
 }
 
-// The CLI is a binary crate, so its `cartograph://` link parser (I7) is compiled in from the source
+// The CLI is a binary crate, so its `cartoline://` link parser (I7) is compiled in from the source
 // file itself: the target fuzzes the shipped code, not a copy. `link.rs` reaches `crate::output`.
 #[allow(dead_code, clippy::all)]
-#[path = "../../crates/cartograph-cli/src/output.rs"]
+#[path = "../../crates/cartoline-cli/src/output.rs"]
 pub mod output;
 #[allow(dead_code, clippy::all)]
-#[path = "../../crates/cartograph-cli/src/link.rs"]
+#[path = "../../crates/cartoline-cli/src/link.rs"]
 pub mod link;

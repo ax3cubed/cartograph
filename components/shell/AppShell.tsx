@@ -30,7 +30,7 @@ export const VIEW_TABS = [
 ] as const;
 
 /** Window event the Ask trigger fires; the map listens for it and focuses the Ask bar. */
-export const ASK_EVENT = "cartograph:ask";
+export const ASK_EVENT = "cartoline:ask";
 
 /**
  * The top bar (decision I9): brand, workspace switcher, index status, view tabs, search, Ask, activity, settings.
@@ -62,9 +62,9 @@ export default function AppShell({ onPick, extra }: { onPick?: (id: string, kind
   return (
     <>
     <header className="top sh-top">
-      <Link href="/" className="brand" aria-label="Cartograph, back to the map">
+      <Link href="/" className="brand" aria-label="Cartoline, back to the map">
         <svg viewBox="0 0 48 48" aria-hidden><path className="ring" d="M35.31 12.69A16 16 0 1 0 35.31 35.31" /><path className="spoke" d="M24 24 35.31 12.69" /><circle cx="24" cy="24" r="5.2" /><circle cx="35.31" cy="12.69" r="4.4" /></svg>
-        <span>cartograph</span>
+        <span>cartoline</span>
       </Link>
       <WorkspaceSwitcher />
       <nav className="sh-tabs" aria-label="Views">

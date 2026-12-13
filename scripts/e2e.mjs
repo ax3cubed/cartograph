@@ -26,7 +26,7 @@ const run = (cmd, a, env) => { const r = spawnSync(cmd, a, { stdio: "inherit", s
 if (!noBuild) {
   run("pnpm", ["build"]);
   // build.rs embeds out/, so the binary is built after the app.
-  run("cargo", ["build", "--locked", "-p", "cartograph-cli", "-p", "cartograph-fixtures", "--bin", "cartograph", "--example", "fixture-home"]);
+  run("cargo", ["build", "--locked", "-p", "cartoline-cli", "-p", "cartoline-fixtures", "--bin", "cartoline", "--example", "fixture-home"]);
 }
 
 if (!visual) run("pnpm", ["exec", "playwright", "test", "--project=chromium", "--project=firefox", "--project=webkit", ...args]);

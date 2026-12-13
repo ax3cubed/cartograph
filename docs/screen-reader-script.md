@@ -7,7 +7,7 @@ no CI runner drives VoiceOver or NVDA. It must be run and signed off on both bef
 Setup
 
 - macOS: Safari with VoiceOver (Cmd+F5). Windows: Firefox with NVDA (current release).
-- `cartograph serve`, then open the app from `cartograph open` on the golden `northwind` workspace.
+- `cartoline serve`, then open the app from `cartoline open` on the golden `northwind` workspace.
 - Run every step once in Dark and once in Light. Run steps 1 to 4 again with More contrast and with
   Motion set to Reduce.
 - A step passes only if the item is announced with a role, a name and a state, in a sensible order,

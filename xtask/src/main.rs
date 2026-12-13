@@ -1,11 +1,11 @@
 //! `cargo xtask chaos` (HD-08): crash and fault injection against the real binary.
 //!
 //! It runs two test binaries, so a failure names a test and, for the kill loops, a seed:
-//! - `cartograph-cli`'s `chaos` test, built with the `failpoints` feature: SIGKILL at random points
+//! - `cartoline-cli`'s `chaos` test, built with the `failpoints` feature: SIGKILL at random points
 //!   of a sync (`--kills N`, 1,000 for the gate), SIGINT and cancel, a failed write at every write
 //!   site (disk full, read-only, failed fsync), truncated and bit-flipped index files, and two
 //!   syncs at once;
-//! - `cartograph-index`'s `writer` test: SIGKILL at random points of a full rebuild.
+//! - `cartoline-index`'s `writer` test: SIGKILL at random points of a full rebuild.
 //!
 //! Signals: on Unix the kill is SIGKILL and SIGINT is a real `kill -INT`. Windows has no signal the
 //! standard library can send, so the kill there is `TerminateProcess` (what `Child::kill` does) and
@@ -76,32 +76,32 @@ fn chaos(args: Vec<String>) -> ExitCode {
             .args(harness)
             .envs(envs.iter().copied());
         if let Some(s) = &seed {
-            c.env("CARTOGRAPH_KILL_SEED", s);
+            c.env("CARTOLINE_KILL_SEED", s);
         }
         c.status().is_ok_and(|s| s.success())
     };
     let cli = [
         "-p",
-        "cartograph-cli",
+        "cartoline-cli",
         "--features",
         "failpoints",
         "--test",
         "chaos",
     ];
-    let envs = [("CARTOGRAPH_CHAOS_KILLS", kills.as_str())];
+    let envs = [("CARTOLINE_CHAOS_KILLS", kills.as_str())];
     let mut ok = true;
     if do_kills {
         ok &= run(&cli, &["kill_loop"], &envs);
         ok &= run(
             &[
                 "-p",
-                "cartograph-index",
+                "cartoline-index",
                 "--test",
                 "writer",
                 "sigkill_at_random_points_never_damages_the_index",
             ],
             &[],
-            &[("CARTOGRAPH_KILLS", kills.as_str())],
+            &[("CARTOLINE_KILLS", kills.as_str())],
         );
     }
     if do_faults {

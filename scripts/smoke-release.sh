@@ -2,19 +2,19 @@
 # SRV-27: smoke test of a release binary, used by .github/workflows/release.yml on every target.
 #   --version equals the app's version, `open` serves the embedded app, and one API call answers.
 # `open` only launches a browser when stdout is a terminal; here stdout is a file, so no browser
-# starts. Usage: scripts/smoke-release.sh <path-to-cartograph> <expected-version>
+# starts. Usage: scripts/smoke-release.sh <path-to-cartoline> <expected-version>
 set -euo pipefail
 
 bin=$1
 want=$2
 
 got=$("$bin" --version)
-[ "$got" = "cartograph $want" ] || { echo "--version said '$got', wanted 'cartograph $want'" >&2; exit 1; }
+[ "$got" = "cartoline $want" ] || { echo "--version said '$got', wanted 'cartoline $want'" >&2; exit 1; }
 
 home=$(mktemp -d)
 if command -v cygpath >/dev/null 2>&1; then home=$(cygpath -w "$home"); fi
 log=$(mktemp)
-CARTOGRAPH_HOME=$home "$bin" open --json > "$log" 2>&1 < /dev/null &
+CARTOLINE_HOME=$home "$bin" open --json > "$log" 2>&1 < /dev/null &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 

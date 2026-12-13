@@ -1,5 +1,5 @@
 #![no_main]
-use cartograph_facts::scip::{Limits, read};
+use cartoline_facts::scip::{Limits, read};
 use libfuzzer_sys::fuzz_target;
 
 // H4: a SCIP index is third-party output. The limits are the production ones, so memory stays

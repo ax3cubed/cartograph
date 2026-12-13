@@ -225,7 +225,7 @@ genai had no fails, so no provider needs a fallback today. The standing fallback
    - So did a `Client` whose `AuthResolver` returns `Ok(None)`, because genai falls back to `default_auth`, which is `AuthData::from_env("ANTHROPIC_API_KEY")`. The same holds for `OPENAI_API_KEY`, `GEMINI_API_KEY` and the rest (`src/client/config.rs:230-256`).
    - Only an explicit `ServiceTarget {endpoint, auth, model}` passed to `exec_chat_stream` skips the resolver chain. With one, the mock received our key, not the env key.
 
-   **Rule for AI-07:** always build a `ServiceTarget` from our key store and registry, and never pass a model-name string. (A `ServiceTargetResolver` that overwrites `auth` would also work, but genai still reads the env var first.) This is what decision G4 needs: a key only ever comes from our store, or from `CARTOGRAPH_AI_KEY`.
+   **Rule for AI-07:** always build a `ServiceTarget` from our key store and registry, and never pass a model-name string. (A `ServiceTargetResolver` that overwrites `auth` would also work, but genai still reads the env var first.) This is what decision G4 needs: a key only ever comes from our store, or from `CARTOLINE_AI_KEY`.
 2. **genai's default `system-proxy` feature lets reqwest honour `HTTP(S)_PROXY`.** AI-09's outbound policy must therefore always supply its own client (`with_reqwest`, `.no_proxy()`, `redirect::Policy::none()`, a resolved-and-pinned address). The spike does exactly that. Building genai with `default-features = false` also drops `system-proxy`; we would then enable TLS on our own reqwest.
 3. **The request is sent lazily.** `exec_chat_stream` returns before any request is made, and the request goes out on the first poll. This doesn't matter for the Ask loop, but a "test connection" button has to poll the stream.
 4. **The "Exact"/"Likely" engine still needs native fields.** Anthropic citations and server tools are not in genai's common surface, so we would reach them through `with_extra_body` or a native call. G3 doesn't depend on them.
@@ -234,14 +234,14 @@ genai had no fails, so no provider needs a fallback today. The standing fallback
 
 | Check | macOS 26 (this machine) | Windows | Linux |
 |---|---|---|---|
-| set, get, delete, then get gives `NoEntry` (service `cartograph-spike`) | **pass**, headless, no dialog | not testable here. `v1` feature uses `windows-native-keyring-store` (Credential Manager) | not testable here. `v1` uses **zbus Secret Service only**, with no keyutils fallback. With no Secret Service running, `Entry::new` gives `NoDefaultStore`, which is G4's case for the 0600 file fallback |
+| set, get, delete, then get gives `NoEntry` (service `cartoline-spike`) | **pass**, headless, no dialog | not testable here. `v1` feature uses `windows-native-keyring-store` (Credential Manager) | not testable here. `v1` uses **zbus Secret Service only**, with no keyutils fallback. With no Secret Service running, `Entry::new` gives `NoDefaultStore`, which is G4's case for the 0600 file fallback |
 | Binary replaced by an upgrade (ad-hoc signed rebuild with different bytes) | **get: pass, no dialog. delete: FAIL** with `Invalid attempt to change the owner of this item` (errSecInvalidOwnerEdit). set (overwrite) passed. Only the original binary could delete the item | n/a | n/a |
 
 **Delete fallback (named).** When delete fails with the owner error, AI-07's `KeyStore::delete` overwrites the item with an empty tombstone, treats an empty value as "no key", and tells the user that the old item stays in Keychain Access until they remove it. The real fix comes with signing (N6): a stable Developer ID designated requirement should keep the ACL valid across upgrades, which needs re-checking once a signed build exists.
 
 keyring 4's own docs advise apps to depend on `keyring-core` plus the specific stores they want, not on `keyring`. AI-07 should do that, which also allows adding `linux-keyutils-keyring-store` as a Linux tier before the file fallback.
 
-Testing with the item already deleted showed no leftovers: `security find-generic-password -s cartograph-spike` returns 44 (not found).
+Testing with the item already deleted showed no leftovers: `security find-generic-password -s cartoline-spike` returns 44 (not found).
 
 ### ACP (G2, AI-23, risk R8): a reading, not run
 
@@ -253,8 +253,8 @@ Testing with the item already deleted showed no leftovers: `security find-generi
   - `auth {logout, status}` and `providers {}`
 - **Client capabilities don't turn the agent's own tools off.** Its built-in tools are the full `claude_code` preset, which reads and writes the disk and runs Bash itself, unless `session/new` carries `_meta.claudeCode.options.tools: []` or the legacy `_meta.disableBuiltInTools: true`.
 - **It loads project settings from the working folder.** It sets `settingSources: ["user","project","local"]`, so it loads project settings and hooks from the cwd. G2's empty working folder is required, not optional.
-- **Bypass mode is on by default** unless `_meta.claudeCode.options.allowDangerouslySkipPermissions: false` is sent. Cartograph must send it.
-- **Permission asks still reach the client.** The adapter calls `session/request_permission` for its own tool use through the SDK's `canUseTool`, and rejecting every non-Cartograph request (G2) works there.
+- **Bypass mode is on by default** unless `_meta.claudeCode.options.allowDangerouslySkipPermissions: false` is sent. Cartoline must send it.
+- **Permission asks still reach the client.** The adapter calls `session/request_permission` for its own tool use through the SDK's `canUseTool`, and rejecting every non-Cartoline request (G2) works there.
 - **R8 sizing.** These switches are vendor `_meta` extensions, not ACP spec. Each agent needs its own switch and its own test (AI-23's "shipped per agent only after a spike proves its own tools are off" stands). Codex and Gemini CLI were not read.
 
 ### Licences (cargo metadata over the spike's full tree, 345 packages)
@@ -424,10 +424,10 @@ Not done here: Playwright, eslint and `cargo llvm-cov` (no DOM tests or lint con
 
 | Crate | Now |
 | --- | --- |
-| `cartograph-core` | ids (`RepoId`, `NodeId`, `LinkId`, `Seq`, `Oid`), the error contract (`Explain`: what, why, try and `exit_code()` mapping to 0/1/2/3 per E1 and E2), the data folder (`~/.cartograph`, `CARTOGRAPH_HOME`, Linux `XDG_DATA_HOME`, synced folders refused, per B1), logging (tracing, a JSON file under `<data>/logs/`, stderr only with `-v`) |
-| `cartograph-api` | the INT-01 contract (below) |
-| `cartograph-discovery`, `-git`, `-parse`, `-facts`, `-store`, `-index`, `-query` | empty, with the dependency edges from the plan fixed (store and facts don't depend on each other; query reads store and api) |
-| `cartograph-cli` | the `cartograph` binary: clap, logging, the error renderer, exit codes, and `cartograph paths` |
+| `cartoline-core` | ids (`RepoId`, `NodeId`, `LinkId`, `Seq`, `Oid`), the error contract (`Explain`: what, why, try and `exit_code()` mapping to 0/1/2/3 per E1 and E2), the data folder (`~/.cartoline`, `CARTOLINE_HOME`, Linux `XDG_DATA_HOME`, synced folders refused, per B1), logging (tracing, a JSON file under `<data>/logs/`, stderr only with `-v`) |
+| `cartoline-api` | the INT-01 contract (below) |
+| `cartoline-discovery`, `-git`, `-parse`, `-facts`, `-store`, `-index`, `-query` | empty, with the dependency edges from the plan fixed (store and facts don't depend on each other; query reads store and api) |
+| `cartoline-cli` | the `cartoline` binary: clap, logging, the error renderer, exit codes, and `cartoline paths` |
 
 - Tests: the exit-code mapping, an insta snapshot of one rendered three-line error, proptest on `Oid::parse`, and the data-folder rules.
 - The release profile has `lto = "thin"` and `codegen-units = 1`. `panic = "abort"` waits for IDX-13.
@@ -452,7 +452,7 @@ Not done here: Playwright, eslint and `cargo llvm-cov` (no DOM tests or lint con
   - `minimumReleaseAge: 10080`, 7 days. Seven packages already in the lockfile were younger than that and are listed as exact-version exceptions to delete once they age.
   - Note: pnpm 11 renamed `onlyBuiltDependencies` to `allowBuilds`.
 - **SBOM.**
-  - `cargo cyclonedx` (spec 1.6) lists the binary's crates: 71 components for `cartograph-cli`.
+  - `cargo cyclonedx` (spec 1.6) lists the binary's crates: 71 components for `cartoline-cli`.
   - `pnpm sbom --sbom-format cyclonedx --prod` lists 125 npm packages. It's built into pnpm 11, so `@cyclonedx/cyclonedx-npm` isn't needed.
   - CI uploads both as an artifact. Merging them into one file per release artefact and generating THIRD-PARTY-NOTICES belong to the release job (HD-13).
   - Output: `phase0/results/hd12/sbom/`.
@@ -461,12 +461,12 @@ Not done here: Playwright, eslint and `cargo llvm-cov` (no DOM tests or lint con
 
 ### INT-01 · The HTTP API contract
 
-- **Where it lives.** The types are in `crates/cartograph-api`, written with schemars:
+- **Where it lives.** The types are in `crates/cartoline-api`, written with schemars:
   - `types.rs`: every wire type
   - `events.rs`: the two event streams
   - `routes.rs`: the route table, with each route's kind (read, write or stream), query parameters, body, response and owner
 - **Generating it.**
-  - `cargo run -p cartograph-api --bin gen-contract` writes `crates/cartograph-api/openapi.json` (OpenAPI 3.1) and `schema.json` (draft-07).
+  - `cargo run -p cartoline-api --bin gen-contract` writes `crates/cartoline-api/openapi.json` (OpenAPI 3.1) and `schema.json` (draft-07).
   - `pnpm gen:types` turns `schema.json` into `lib/api/types.gen.ts` with json-schema-to-typescript 16.0.0, as the "type generator" row of the rulings asks. That gives 127 schemas.
   - `lib/api/index.ts` adds the generic `Envelope<T>`, which JSON Schema can't express.
 - **Checks.**

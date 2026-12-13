@@ -1,0 +1,37 @@
+[package]
+name = "cartoline-query"
+description = "The read-only query layer. Never writes, never calls the network (A1)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+cartoline-core.workspace = true
+cartoline-facts.workspace = true
+cartoline-api.workspace = true
+# Evidence snippets are read from the repo's object store (XS-06).
+cartoline-git.workspace = true
+cartoline-parse.workspace = true
+cartoline-store.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+# SRV-08's golden: the query functions against `lib/workspace.ts` on the northwind fixture.
+cartoline-fixtures = { path = "../../fixtures/gen" }
+cartoline-index.workspace = true
+# XS-28: the override file's entry types, to write a decision.
+cartoline-discovery.workspace = true
+# XS-27: hand-written SCIP indexes are built with the scip crate's types.
+protobuf.workspace = true
+scip.workspace = true
+tempfile.workspace = true
+proptest.workspace = true
+insta.workspace = true
+
+[lints]
+workspace = true

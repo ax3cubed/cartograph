@@ -1,6 +1,6 @@
 # Link precision (XS-07)
 
-Run `cargo run -p cartograph-eval` to print this table; add `--write` to rewrite this page and `precision.json`. The gate runs as a test, so `cargo test -p cartograph-eval` fails when it is not met.
+Run `cargo run -p cartoline-eval` to print this table; add `--write` to rewrite this page and `precision.json`. The gate runs as a test, so `cargo test -p cartoline-eval` fails when it is not met.
 
 ## Set (a): the hand-labelled TS, Go and Python workspace
 

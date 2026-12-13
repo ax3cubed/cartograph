@@ -1,6 +1,6 @@
 "use client";
 
-// The sixth tab (FE-11, H6, D8): the architecture rules of cartograph.yaml, the violations each one has now, and
+// The sixth tab (FE-11, H6, D8): the architecture rules of cartoline.yaml, the violations each one has now, and
 // whether every commit passes (…/rules, …/rules/violations, …/rules/commits). It has no board; it uses the Coverage
 // page's table pattern. A rule's reason, the service and path names and commit messages are repo text: rendered as text.
 import { useState } from "react";
@@ -14,7 +14,7 @@ import "./rules.css";
 
 const KINDS: Record<string, string> = { forbid: "Forbid", no_cycles: "No cycles" };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-/** What `cartograph check` would say: an error-severity rule with a violation no baseline accepts fails. */
+/** What `cartoline check` would say: an error-severity rule with a violation no baseline accepts fails. */
 const open = (r: Rule) => Math.max(0, r.violations - r.baselined);
 const fails = (r: Rule) => r.severity === "error" && open(r) > 0;
 
@@ -34,7 +34,7 @@ export default function Rules() {
 
   return (
     <Page head={HEAD} icon={ShieldCheck} indexing={indexing} when={!!res.data && rules.length === 0}
-      empty={{ title: "No rules yet", body: "Rules say which links aren't allowed, such as a web service reading a table. Each one shows its current violations and whether every commit passes. Add a rules list to cartograph.yaml, then index again.", action: { label: "Open services settings", href: "/settings/services" } }}>
+      empty={{ title: "No rules yet", body: "Rules say which links aren't allowed, such as a web service reading a table. Each one shows its current violations and whether every commit passes. Add a rules list to cartoline.yaml, then index again.", action: { label: "Open services settings", href: "/settings/services" } }}>
       <ViewSplit id="rl" title="Rules: which links the architecture forbids" asideLabel="Selected rule"
         purpose={res.error ? "The rules can't be read." : `${plural(rules.length, "rule")}, ${failing ? `${failing} failing` : "none failing"}. Pick one to see its violations.`}
         actions={<span aria-live="polite"><Chip tone={failing ? "bad" : "ok"}>{failing ? `${plural(failing, "rule")} failing` : "All rules pass"}</Chip></span>}

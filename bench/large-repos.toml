@@ -7,11 +7,11 @@
 # Every number below is PROPOSED (the roadmap gives none for these rows, or gives them as proposed):
 # the first three nightly runs set them from measurements (HD-10 "done when").
 #
-#   max_seconds             wall time of the first, cold `cartograph index` (IDX-28 proposes 60 s
+#   max_seconds             wall time of the first, cold `cartoline index` (IDX-28 proposes 60 s
 #                           for remotion; the other rows are sized from history length)
 #   max_rss_mb              peak resident memory of the indexer (HD-09 proposes 1 GB for remotion)
 #   max_index_mb_per_1000   index size per 1,000 indexed commits, so growth is visible
-#   min_parse_coverage_pct  blobs parsed or cached / blobs the walk met, from `cartograph --json index`
+#   min_parse_coverage_pct  blobs parsed or cached / blobs the walk met, from `cartoline --json index`
 #   fact_hash               when set, the fact hash must equal it (the index must not change
 #                           silently); empty until a nightly run has measured it
 #
@@ -105,7 +105,7 @@ fact_hash = ""
 # a .bin and a .ts path) and a submodule, then cloned from it over file:// both shallow (--depth 40)
 # and partial (--filter=blob:none). The indexer reads that clone: missing blobs come from the local
 # promisor remote. Stresses C2 and B7's fallback to the git command. The five .ts LFS pointers are
-# skipped, not parsed (`blobs.skipped` is 5 in `cartograph --json index`; measured locally).
+# skipped, not parsed (`blobs.skipped` is 5 in `cartoline --json index`; measured locally).
 [[row]]
 name = "lfs-submodule"
 kind = "generated"

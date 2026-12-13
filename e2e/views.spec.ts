@@ -36,7 +36,7 @@ const api = async (s: Served, path: string) => {
 for (const theme of THEMES) {
   test.describe(`golden index, ${theme}`, () => {
     test.beforeEach(async ({ context }) => {
-      await context.addInitScript((t) => localStorage.setItem("cartograph:appearance", JSON.stringify({ theme: t, motion: "reduce" })), theme);
+      await context.addInitScript((t) => localStorage.setItem("cartoline:appearance", JSON.stringify({ theme: t, motion: "reduce" })), theme);
     });
     const empties: [string, RegExp, string, string, string][] = [
       ["/entrypoints", /^Entrypoints/, "No adapters found yet", "Open repositories", "/settings/repositories"],
@@ -68,7 +68,7 @@ for (const theme of THEMES) {
       expect(await violations(page, (p) => go("/coverage", p))).toEqual([]);
     });
 
-    test("/impact copies the server's Markdown, the text cartograph impact prints", async ({ page, go, context, browserName, served }) => {
+    test("/impact copies the server's Markdown, the text cartoline impact prints", async ({ page, go, context, browserName, served }) => {
       const list = await api(served, "w/northwind/commits?limit=1");
       const sha: string = list[0].sha;
       if (browserName === "chromium") await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: served.origin });
@@ -124,11 +124,11 @@ async function workspace(s: Served, name: string, steps: Record<string, string>[
   });
   const res = await fetch(`${s.origin}/api/v1/workspaces`, {
     method: "POST", body: JSON.stringify({ path: `~/${name}`, manifest: true }),
-    headers: { Authorization: `Bearer ${s.token}`, "Content-Type": "application/json", "X-Cartograph": "1", Origin: s.origin },
+    headers: { Authorization: `Bearer ${s.token}`, "Content-Type": "application/json", "X-Cartoline": "1", Origin: s.origin },
   });
   const made = (await res.json()).data;
   expect(res.status, JSON.stringify(made)).toBe(200);
-  if (afterManifest) appendFileSync(join(repo, "cartograph.yaml"), afterManifest);
+  if (afterManifest) appendFileSync(join(repo, "cartoline.yaml"), afterManifest);
   await expect.poll(async () => (await api(s, `jobs/${made.job_id}`)).state, { timeout: 60_000 }).toBe("done");
   return made.workspace.id;
 }
@@ -142,7 +142,7 @@ test.describe("a repository with nothing to find", () => {
 
   for (const theme of THEMES) {
     test(`every view renders from an empty index, ${theme}`, async ({ page, context }) => {
-      await context.addInitScript((t) => localStorage.setItem("cartograph:appearance", JSON.stringify({ theme: t, motion: "reduce" })), theme);
+      await context.addInitScript((t) => localStorage.setItem("cartoline:appearance", JSON.stringify({ theme: t, motion: "reduce" })), theme);
       const views: [string, RegExp, string][] = [
         ["/entrypoints", /^Entrypoints/, "No adapters found yet"], ["/contracts", /^Contracts/, "No specs found yet"], ["/concepts", /^Concepts/, "Concepts need the search index"],
         ["/rules", /^Rules/, "No rules yet"], ["/coverage", /^Coverage/, ""], ["/impact", /^Impact/, ""],
@@ -176,7 +176,7 @@ test.describe("a repository with routes, a spec, a client and a rule", () => {
   for (const theme of THEMES) {
     test.describe(theme, () => {
       test.beforeEach(async ({ context }) => {
-        await context.addInitScript((t) => localStorage.setItem("cartograph:appearance", JSON.stringify({ theme: t, motion: "reduce" })), theme);
+        await context.addInitScript((t) => localStorage.setItem("cartoline:appearance", JSON.stringify({ theme: t, motion: "reduce" })), theme);
       });
 
       test("entrypoints are paged, filtered and sorted by the server and drawn virtualised", async ({ page }) => {

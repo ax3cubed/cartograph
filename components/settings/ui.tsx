@@ -5,8 +5,8 @@
 // 1. This app only (appearance, keyboard, models): the change applies at once and a small "Saved"
 //    status appears (`useFlash` + the `saved` prop). Typing fields that hold a secret or a URL commit
 //    with their own button ("Save key"), then show the same status.
-// 2. Written to cartograph.yaml (indexing, services, call matching, retrieval): edits stay a draft
-//    (`useFileDraft`). A sticky bar at the bottom says "N unsaved changes · writes cartograph.yaml"
+// 2. Written to cartoline.yaml (indexing, services, call matching, retrieval): edits stay a draft
+//    (`useFileDraft`). A sticky bar at the bottom says "N unsaved changes · writes cartoline.yaml"
 //    with Discard and Save. Leaving the page with a draft asks first (`beforeunload` plus an in-page bar).
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -28,8 +28,8 @@ export interface FileBar {
 
 const SCOPE = {
   app: "Changes here apply as you make them and stay on this machine.",
-  file: <>Changes are written to <span className="set-mono">cartograph.yaml</span> when you press Save.</>,
-  readonly: "This page only shows what Cartograph found. Nothing here changes.",
+  file: <>Changes are written to <span className="set-mono">cartoline.yaml</span> when you press Save.</>,
+  readonly: "This page only shows what Cartoline found. Nothing here changes.",
 } as const;
 
 export function SettingsPage({ title, intro, saves, scope, saved, actions, file, children }: {
@@ -98,7 +98,7 @@ export function SettingsPage({ title, intro, saves, scope, saved, actions, file,
         ) : (
           file.conflict ? (
             <div className="set-bar is-leave" role="alert">
-              <span><b>cartograph.yaml changed on disk</b> <span className="set-muted">· it was edited after this page read it. Reload to see it, or overwrite it with your {count} {count === 1 ? "change" : "changes"}.</span></span>
+              <span><b>cartoline.yaml changed on disk</b> <span className="set-muted">· it was edited after this page read it. Reload to see it, or overwrite it with your {count} {count === 1 ? "change" : "changes"}.</span></span>
               <span className="set-actions">
                 <button type="button" className="set-btn is-sm is-line" onClick={file.onReload}>Reload</button>
                 <button type="button" className="set-btn is-sm is-primary" onClick={file.onOverwrite}>Overwrite</button>
@@ -106,13 +106,13 @@ export function SettingsPage({ title, intro, saves, scope, saved, actions, file,
             </div>
           ) : (
           <div className="set-bar" role="region" aria-label="Unsaved changes">
-            <span><b>{count} unsaved {count === 1 ? "change" : "changes"}</b> <span className="set-muted">· writes {file.target ?? "cartograph.yaml"}</span></span>
+            <span><b>{count} unsaved {count === 1 ? "change" : "changes"}</b> <span className="set-muted">· writes {file.target ?? "cartoline.yaml"}</span></span>
             <span className="set-actions">
               <button type="button" className="set-btn is-sm is-line" onClick={file.onDiscard}>Discard</button>
               <button type="button" className="set-btn is-sm is-primary" onClick={file.onSave}>Save</button>
             </span>
             {file.error && <p className="set-bar-err" role="alert">{file.error}</p>}
-            {file.diff && <details className="set-bar-diff"><summary>Preview the change to cartograph.yaml</summary><pre className="set-pre" aria-label="Diff of cartograph.yaml">{file.diff}</pre></details>}
+            {file.diff && <details className="set-bar-diff"><summary>Preview the change to cartoline.yaml</summary><pre className="set-pre" aria-label="Diff of cartoline.yaml">{file.diff}</pre></details>}
           </div>
           )
         )
@@ -164,14 +164,14 @@ export function useStored<T>(key: string, initial: T): [T, (v: T) => void] {
   return [v, (n) => { setV(n); if (key) try { localStorage.setItem(key, JSON.stringify(n)); } catch { /* storage unavailable */ } }];
 }
 
-/** How a page's draft maps onto cartograph.yaml: the fields it reads from the text, and the text with them written. */
+/** How a page's draft maps onto cartoline.yaml: the fields it reads from the text, and the text with them written. */
 export interface YamlMap<T> { read: (yaml: string) => Partial<T>; write: (yaml: string, value: T) => string }
 const errText = (e: unknown) => (e instanceof RequestError ? `${e.what}. ${e.try_}.` : "The change couldn't be saved.");
 
 /**
  * A draft over a saved object. `count` is how many top-level fields differ from what was saved.
  * Without `yaml` the saved object lives in localStorage under `key` (this app only). With `yaml` and the binary (FE-13)
- * it is read from the workspace's cartograph.yaml: GET once per visit, a preview diff 300 ms after each edit, PUT with
+ * it is read from the workspace's cartoline.yaml: GET once per visit, a preview diff 300 ms after each edit, PUT with
  * If-Match on save, and on 412 the bar offers Reload or Overwrite. A config.changed event reloads a page with no draft.
  */
 export function useFileDraft<T extends object>(key: string, initial: T, yaml?: YamlMap<T>) {
@@ -235,7 +235,7 @@ export function useFileDraft<T extends object>(key: string, initial: T, yaml?: Y
       setDraft(null);
     },
     discard: () => { setDraft(null); setConflict(false); setError(""); },
-    /** For SettingsPage's `file` bar. `readOnly` while the workspace's cartograph.yaml can't be read. */
+    /** For SettingsPage's `file` bar. `readOnly` while the workspace's cartoline.yaml can't be read. */
     file: {
       live: !!ws, readOnly: !!ws && !cfg.file, missing: !!cfg.missing, loading: cfg.loading, loadError: cfg.error,
       diff, conflict, error,
@@ -245,13 +245,13 @@ export function useFileDraft<T extends object>(key: string, initial: T, yaml?: Y
   };
 }
 
-/** What a file-backed page says when it can't read the workspace's cartograph.yaml; its controls are read-only then. */
+/** What a file-backed page says when it can't read the workspace's cartoline.yaml; its controls are read-only then. */
 export function FileState({ f }: { f: { live: boolean; missing: boolean; loading: boolean; loadError?: string } }) {
   if (!f.live || (!f.missing && !f.loadError && !f.loading)) return null;
   return (
     <p className="set-note set-file-state" role={f.loading ? undefined : "status"}>
-      {f.loading ? "Reading cartograph.yaml…" : f.missing
-        ? <>This workspace has no <span className="set-mono">cartograph.yaml</span>, so these settings can&apos;t be saved. Run <span className="set-mono">cartograph init</span> in the workspace folder to add one.</>
+      {f.loading ? "Reading cartoline.yaml…" : f.missing
+        ? <>This workspace has no <span className="set-mono">cartoline.yaml</span>, so these settings can&apos;t be saved. Run <span className="set-mono">cartoline init</span> in the workspace folder to add one.</>
         : f.loadError}
     </p>
   );

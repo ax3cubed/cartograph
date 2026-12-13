@@ -325,29 +325,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
-name = "cartograph-api"
+name = "cartoline-api"
 version = "0.2.0"
 dependencies = [
- "cartograph-core",
+ "cartoline-core",
  "schemars",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "cartograph-cli"
+name = "cartoline-cli"
 version = "0.2.0"
 dependencies = [
- "cartograph-api",
- "cartograph-core",
- "cartograph-discovery",
- "cartograph-facts",
- "cartograph-fixtures",
- "cartograph-git",
- "cartograph-index",
- "cartograph-query",
- "cartograph-server",
- "cartograph-store",
+ "cartoline-api",
+ "cartoline-core",
+ "cartoline-discovery",
+ "cartoline-facts",
+ "cartoline-fixtures",
+ "cartoline-git",
+ "cartoline-index",
+ "cartoline-query",
+ "cartoline-server",
+ "cartoline-store",
  "clap",
  "insta",
  "mimalloc",
@@ -357,7 +357,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-core"
+name = "cartoline-core"
 version = "0.2.0"
 dependencies = [
  "fail",
@@ -375,11 +375,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-discovery"
+name = "cartoline-discovery"
 version = "0.2.0"
 dependencies = [
- "cartograph-core",
- "cartograph-fixtures",
+ "cartoline-core",
+ "cartoline-fixtures",
  "gix",
  "json-strip-comments",
  "jsonschema",
@@ -396,13 +396,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-eval"
+name = "cartoline-eval"
 version = "0.2.0"
 dependencies = [
- "cartograph-facts",
- "cartograph-git",
- "cartograph-index",
- "cartograph-store",
+ "cartoline-facts",
+ "cartoline-git",
+ "cartoline-index",
+ "cartoline-store",
  "regex",
  "serde",
  "serde_json",
@@ -410,11 +410,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-facts"
+name = "cartoline-facts"
 version = "0.2.0"
 dependencies = [
- "cartograph-core",
- "cartograph-parse",
+ "cartoline-core",
+ "cartoline-parse",
  "insta",
  "jsonschema",
  "oxc_resolver",
@@ -442,14 +442,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-fixtures"
+name = "cartoline-fixtures"
 version = "0.2.0"
 dependencies = [
- "cartograph-facts",
- "cartograph-git",
- "cartograph-index",
- "cartograph-parse",
- "cartograph-store",
+ "cartoline-facts",
+ "cartoline-git",
+ "cartoline-index",
+ "cartoline-parse",
+ "cartoline-store",
  "insta",
  "proptest",
  "regex",
@@ -458,10 +458,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-git"
+name = "cartoline-git"
 version = "0.2.0"
 dependencies = [
- "cartograph-core",
+ "cartoline-core",
  "gix",
  "insta",
  "proptest",
@@ -470,17 +470,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-index"
+name = "cartoline-index"
 version = "0.2.0"
 dependencies = [
  "bstr",
- "cartograph-core",
- "cartograph-discovery",
- "cartograph-facts",
- "cartograph-fixtures",
- "cartograph-git",
- "cartograph-parse",
- "cartograph-store",
+ "cartoline-core",
+ "cartoline-discovery",
+ "cartoline-facts",
+ "cartoline-fixtures",
+ "cartoline-git",
+ "cartoline-parse",
+ "cartoline-store",
  "gix-ignore",
  "globset",
  "imara-diff",
@@ -503,10 +503,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-parse"
+name = "cartoline-parse"
 version = "0.2.0"
 dependencies = [
- "cartograph-core",
+ "cartoline-core",
  "insta",
  "json-strip-comments",
  "postcard",
@@ -525,18 +525,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-query"
+name = "cartoline-query"
 version = "0.2.0"
 dependencies = [
- "cartograph-api",
- "cartograph-core",
- "cartograph-discovery",
- "cartograph-facts",
- "cartograph-fixtures",
- "cartograph-git",
- "cartograph-index",
- "cartograph-parse",
- "cartograph-store",
+ "cartoline-api",
+ "cartoline-core",
+ "cartoline-discovery",
+ "cartoline-facts",
+ "cartoline-fixtures",
+ "cartoline-git",
+ "cartoline-index",
+ "cartoline-parse",
+ "cartoline-store",
  "insta",
  "proptest",
  "protobuf",
@@ -548,7 +548,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-server"
+name = "cartoline-server"
 version = "0.2.0"
 dependencies = [
  "aho-corasick",
@@ -556,15 +556,15 @@ dependencies = [
  "axum",
  "brotli",
  "brotli-decompressor",
- "cartograph-api",
- "cartograph-core",
- "cartograph-discovery",
- "cartograph-facts",
- "cartograph-fixtures",
- "cartograph-git",
- "cartograph-index",
- "cartograph-query",
- "cartograph-store",
+ "cartoline-api",
+ "cartoline-core",
+ "cartoline-discovery",
+ "cartoline-facts",
+ "cartoline-fixtures",
+ "cartoline-git",
+ "cartoline-index",
+ "cartoline-query",
+ "cartoline-store",
  "futures-util",
  "getrandom 0.4.3",
  "http-body-util",
@@ -593,10 +593,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "cartograph-store"
+name = "cartoline-store"
 version = "0.2.0"
 dependencies = [
- "cartograph-core",
+ "cartoline-core",
  "insta",
  "proptest",
  "rusqlite",

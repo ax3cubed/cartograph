@@ -1,4 +1,4 @@
-const KEY = "cartograph.add-origin";
+const KEY = "cartoline.add-origin";
 
 /** Call before navigating to the wizard, so Cancel and the close button can go back to where the person was. */
 export const rememberOrigin = () => {

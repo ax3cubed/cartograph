@@ -1,5 +1,5 @@
 // The local API's wire types (INT-01). Everything but the envelope is generated from
-// crates/cartograph-api into types.gen.ts; the OpenAPI file is crates/cartograph-api/openapi.json.
+// crates/cartoline-api into types.gen.ts; the OpenAPI file is crates/cartoline-api/openapi.json.
 export type * from "./types.gen.ts";
 
 /** Every JSON read is wrapped in this. JSON Schema has no generics, so it is written here once. */

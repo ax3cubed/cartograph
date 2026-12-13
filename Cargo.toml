@@ -1,4 +1,4 @@
-# The cartograph binary and its crates (IDX-01). Benchmarks and spikes live in a separate
+# The cartoline binary and its crates (IDX-01). Benchmarks and spikes live in a separate
 # workspace under bench/, so their dependencies never reach this lockfile or the shipped binary.
 [workspace]
 resolver = "3"
@@ -9,20 +9,20 @@ version = "0.2.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
-repository = "https://github.com/ax3cubed/cartograph"
+repository = "https://github.com/ax3cubed/cartoline"
 publish = true
 
 [workspace.dependencies]
-cartograph-core = { path = "crates/cartograph-core", version = "=0.2.0" }
-cartograph-api = { path = "crates/cartograph-api", version = "=0.2.0" }
-cartograph-discovery = { path = "crates/cartograph-discovery", version = "=0.2.0" }
-cartograph-git = { path = "crates/cartograph-git", version = "=0.2.0" }
-cartograph-parse = { path = "crates/cartograph-parse", version = "=0.2.0" }
-cartograph-facts = { path = "crates/cartograph-facts", version = "=0.2.0" }
-cartograph-store = { path = "crates/cartograph-store", version = "=0.2.0" }
-cartograph-index = { path = "crates/cartograph-index", version = "=0.2.0" }
-cartograph-query = { path = "crates/cartograph-query", version = "=0.2.0" }
-cartograph-server = { path = "crates/cartograph-server", version = "=0.2.0" }
+cartoline-core = { path = "crates/cartoline-core", version = "=0.2.0" }
+cartoline-api = { path = "crates/cartoline-api", version = "=0.2.0" }
+cartoline-discovery = { path = "crates/cartoline-discovery", version = "=0.2.0" }
+cartoline-git = { path = "crates/cartoline-git", version = "=0.2.0" }
+cartoline-parse = { path = "crates/cartoline-parse", version = "=0.2.0" }
+cartoline-facts = { path = "crates/cartoline-facts", version = "=0.2.0" }
+cartoline-store = { path = "crates/cartoline-store", version = "=0.2.0" }
+cartoline-index = { path = "crates/cartoline-index", version = "=0.2.0" }
+cartoline-query = { path = "crates/cartoline-query", version = "=0.2.0" }
+cartoline-server = { path = "crates/cartoline-server", version = "=0.2.0" }
 
 clap = { version = "4.6.9", features = ["derive"] }
 # The binary's allocator (SRV-31): glibc malloc kept a sync's freed heap in each of its arenas.
@@ -68,7 +68,7 @@ postcard = { version = "=1.2.0", default-features = false, features = ["use-std"
 # build script); protobuf is its one dependency, used here for streaming decode by document.
 scip = "=0.10.0"
 protobuf = "=3.7.2"
-# Discovery (IDX-10, IDX-11): the committed cartograph.yaml and ~/.cartograph/registry.toml.
+# Discovery (IDX-10, IDX-11): the committed cartoline.yaml and ~/.cartoline/registry.toml.
 # serde_norway is a maintained fork of the archived serde_yaml on a maintained libyaml port
 # (serde_yaml_ng pulls the unmaintained unsafe-libyaml, RUSTSEC-2024-0449); it bounds alias expansion.
 serde_norway = "0.9.42"
@@ -92,7 +92,7 @@ rmcp = { version = "=3.12.1", default-features = false, features = ["server", "t
 # The server's accept loop (header-read timeout, HD-11); both already come in through axum.
 hyper = { version = "1.12.0", features = ["http1", "server", "client"] }
 hyper-util = { version = "0.1.21", features = ["tokio", "server", "server-graceful", "service"] }
-# AI-01: the model provider client (cartograph-server's ai::provider). hyper's HTTP/1 client over a
+# AI-01: the model provider client (cartoline-server's ai::provider). hyper's HTTP/1 client over a
 # socket the outbound policy pinned; TLS is tokio-rustls on the ring provider (no aws-lc-rs, so no
 # cmake or C toolchain) with the OS trust store. No reqwest, no openssl, no native-tls.
 http-body-util = "0.1.5"

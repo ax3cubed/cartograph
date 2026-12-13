@@ -1,15 +1,15 @@
 //! `cargo xtask docs [--check]` (HD-15): writes the generated reference pages of the site, each
 //! from what the binary itself says, so a page can't drift from the code:
 //!
-//! - `site/cli.html`, the command reference, from `--help`. It starts at `cartograph --help`, reads
+//! - `site/cli.html`, the command reference, from `--help`. It starts at `cartoline --help`, reads
 //!   the `Commands:` list and follows each command down.
-//! - `site/config.html`, the configuration reference, from the JSON Schemas `cartograph schema`
-//!   prints for each file Cartograph reads (`manifest`, `overrides`, `config`, `providers`).
+//! - `site/config.html`, the configuration reference, from the JSON Schemas `cartoline schema`
+//!   prints for each file Cartoline reads (`manifest`, `overrides`, `config`, `providers`).
 //! - `site/mcp.html`, the MCP tool reference, from the server's own `tools/list` and
-//!   `resources/list`, asked over stdio of `cartograph mcp` in an empty data folder.
+//!   `resources/list`, asked over stdio of `cartoline mcp` in an empty data folder.
 //! - `site/adapters.html`, the adapter reference: the guide bundled in the binary
-//!   (`cartograph adapters guide`), the `adapter.toml` schema (`cartograph schema adapter`), and
-//!   the fact line from `crates/cartograph-facts/fact.schema.json` (generated from the fact types,
+//!   (`cartoline adapters guide`), the `adapter.toml` schema (`cartoline schema adapter`), and
+//!   the fact line from `crates/cartoline-facts/fact.schema.json` (generated from the fact types,
 //!   and checked by that crate's tests).
 //!
 //! `--check` writes nothing and fails when a file on disk differs. CI instead regenerates and runs
@@ -78,23 +78,23 @@ fn render(root: &Path, page: &str) -> Result<String, String> {
     }
 }
 
-/// `cargo run -p cartograph-cli -- args`, with no colour and no terminal, in `dir` with
-/// `CARTOGRAPH_HOME` set to it, so nothing on this machine leaks into a page.
-fn cartograph(root: &Path, args: &[&str]) -> Result<String, String> {
+/// `cargo run -p cartoline-cli -- args`, with no colour and no terminal, in `dir` with
+/// `CARTOLINE_HOME` set to it, so nothing on this machine leaks into a page.
+fn cartoline(root: &Path, args: &[&str]) -> Result<String, String> {
     let home = scratch()?;
     let out = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
         .current_dir(root)
-        .args(["run", "--quiet", "--package", "cartograph-cli", "--"])
+        .args(["run", "--quiet", "--package", "cartoline-cli", "--"])
         .args(args)
         .env("NO_COLOR", "1")
-        .env("CARTOGRAPH_HOME", &home)
+        .env("CARTOLINE_HOME", &home)
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("can't run cargo: {e}"))?;
     let _ = std::fs::remove_dir_all(&home);
     if !out.status.success() {
         return Err(format!(
-            "`cartograph {}` failed: {}",
+            "`cartoline {}` failed: {}",
             args.join(" "),
             String::from_utf8_lossy(&out.stderr)
         ));
@@ -107,7 +107,7 @@ fn scratch() -> Result<PathBuf, String> {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     let d = std::env::temp_dir().join(format!(
-        "cartograph-docs-{}-{}",
+        "cartoline-docs-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
@@ -203,7 +203,7 @@ fn shell(
 
 <header>
   <div class="top">
-    <a class="brand" href="index.html">Cartograph</a>
+    <a class="brand" href="index.html">Cartoline</a>
     <nav aria-label="Pages">{nav}</nav>
   </div>
   <h1>{h1}</h1>
@@ -240,7 +240,7 @@ fn walk(
 ) -> Result<(), String> {
     let mut args: Vec<&str> = path.iter().map(String::as_str).collect();
     args.push("--help");
-    let text = cartograph(root, &args)?;
+    let text = cartoline(root, &args)?;
     let subs = subcommands(&text);
     out.push((path.clone(), text));
     for s in subs {
@@ -256,16 +256,16 @@ fn cli_page(root: &Path) -> Result<String, String> {
     walk(root, Vec::new(), &mut all)?;
     let name = |p: &[String]| {
         if p.is_empty() {
-            "cartograph".to_owned()
+            "cartoline".to_owned()
         } else {
-            format!("cartograph {}", p.join(" "))
+            format!("cartoline {}", p.join(" "))
         }
     };
     let id = |p: &[String]| {
         if p.is_empty() {
-            "cartograph".to_owned()
+            "cartoline".to_owned()
         } else {
-            format!("cartograph-{}", p.join("-"))
+            format!("cartoline-{}", p.join("-"))
         }
     };
     let mut toc = Vec::new();
@@ -281,8 +281,8 @@ fn cli_page(root: &Path) -> Result<String, String> {
     }
     Ok(shell(
         "cli.html",
-        "Cartograph command reference",
-        "Every cartograph command and option, as the program prints them.",
+        "Cartoline command reference",
+        "Every cartoline command and option, as the program prints them.",
         "Command reference",
         "Every command and option, as <code>--help</code> prints them. This page is generated from the command definitions by <code>cargo xtask docs</code>, and CI fails if it differs from them. For a walk-through, start with <a href=\"get-started.html\">Get started</a>.",
         &toc,
@@ -507,17 +507,17 @@ fn config_page(root: &Path) -> Result<String, String> {
         (
             "manifest",
             "manifest",
-            "<code>cartograph.yaml</code>, beside the workspace (written by <code>cartograph init</code>, committed with the code).",
+            "<code>cartoline.yaml</code>, beside the workspace (written by <code>cartoline init</code>, committed with the code).",
         ),
         (
             "overrides",
             "overrides",
-            "<code>cartograph.overrides.yaml</code>, beside the manifest (corrections to links; committed).",
+            "<code>cartoline.overrides.yaml</code>, beside the manifest (corrections to links; committed).",
         ),
         (
             "config",
             "config",
-            "<code>config.toml</code> in the data folder (<code>~/.cartograph</code>, or <code>CARTOGRAPH_HOME</code>). Never in a repository.",
+            "<code>config.toml</code> in the data folder (<code>~/.cartoline</code>, or <code>CARTOLINE_HOME</code>). Never in a repository.",
         ),
         (
             "providers",
@@ -528,12 +528,12 @@ fn config_page(root: &Path) -> Result<String, String> {
     let mut toc = Vec::new();
     let mut body = String::new();
     for (arg, id, place) in files {
-        let schema: Value = serde_json::from_str(&cartograph(root, &["schema", arg])?)
-            .map_err(|e| format!("`cartograph schema {arg}` is not JSON: {e}"))?;
+        let schema: Value = serde_json::from_str(&cartoline(root, &["schema", arg])?)
+            .map_err(|e| format!("`cartoline schema {arg}` is not JSON: {e}"))?;
         let title = schema["title"].as_str().unwrap_or(arg).to_owned();
         toc.push((id.to_owned(), title.clone()));
         body.push_str(&format!(
-            "<section id=\"{id}\">\n<h2><code>{}</code></h2>\n<p>{place}</p>\n<p>{}</p>\n{}<p>The schema: <code>cartograph schema {arg}</code>.</p>\n</section>\n\n",
+            "<section id=\"{id}\">\n<h2><code>{}</code></h2>\n<p>{place}</p>\n<p>{}</p>\n{}<p>The schema: <code>cartoline schema {arg}</code>.</p>\n</section>\n\n",
             esc(&title),
             prose(schema["description"].as_str().unwrap_or_default()),
             field_list(&schema_fields(&schema)),
@@ -541,10 +541,10 @@ fn config_page(root: &Path) -> Result<String, String> {
     }
     Ok(shell(
         "config.html",
-        "Cartograph configuration reference",
-        "Every file Cartograph reads and every key in it, from the program's own JSON Schemas.",
+        "Cartoline configuration reference",
+        "Every file Cartoline reads and every key in it, from the program's own JSON Schemas.",
         "Configuration reference",
-        "Every file Cartograph reads, and every key in each, with its type and default. This page is generated by <code>cargo xtask docs</code> from the JSON Schemas the program prints with <code>cartograph schema</code>, and CI fails if it differs from them. A key path like <code>repos[].path</code> means the <code>path</code> of each entry of <code>repos</code>.",
+        "Every file Cartoline reads, and every key in each, with its type and default. This page is generated by <code>cargo xtask docs</code> from the JSON Schemas the program prints with <code>cartoline schema</code>, and CI fails if it differs from them. A key path like <code>repos[].path</code> means the <code>path</code> of each entry of <code>repos</code>.",
         &toc,
         &body,
     ))
@@ -552,19 +552,19 @@ fn config_page(root: &Path) -> Result<String, String> {
 
 // ---------------------------------------------------------------- the MCP tool reference
 
-/// `tools/list`, `resources/list` and the instructions, from `cartograph mcp` over stdio.
+/// `tools/list`, `resources/list` and the instructions, from `cartoline mcp` over stdio.
 fn mcp_listing(root: &Path) -> Result<(Value, Value, String), String> {
     let home = scratch()?;
     let mut child = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
         .current_dir(root)
-        .args(["run", "--quiet", "--package", "cartograph-cli", "--", "mcp"])
+        .args(["run", "--quiet", "--package", "cartoline-cli", "--", "mcp"])
         .env("NO_COLOR", "1")
-        .env("CARTOGRAPH_HOME", &home)
+        .env("CARTOLINE_HOME", &home)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| format!("can't run cartograph mcp: {e}"))?;
+        .map_err(|e| format!("can't run cartoline mcp: {e}"))?;
     let mut stdin = child.stdin.take().ok_or("no stdin")?;
     let mut lines = BufReader::new(child.stdout.take().ok_or("no stdout")?).lines();
     let mut ask = |id: u64, method: &str, params: Value| -> Result<Value, String> {
@@ -573,7 +573,7 @@ fn mcp_listing(root: &Path) -> Result<(Value, Value, String), String> {
         let result = loop {
             let line = lines
                 .next()
-                .ok_or("cartograph mcp closed its stdout")?
+                .ok_or("cartoline mcp closed its stdout")?
                 .map_err(|e| e.to_string())?;
             let v: Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
             if v["id"] == id {
@@ -685,11 +685,11 @@ fn mcp_page(root: &Path) -> Result<String, String> {
     ));
     Ok(shell(
         "mcp.html",
-        "Cartograph MCP tool reference",
-        "Every tool the cartograph MCP server offers, with its arguments, from the server's own tool list.",
+        "Cartoline MCP tool reference",
+        "Every tool the cartoline MCP server offers, with its arguments, from the server's own tool list.",
         "MCP tool reference",
         &format!(
-            "The {} tools <code>cartograph mcp</code> offers an editor's agent, over stdio or, with <code>--http</code>, on <code>127.0.0.1</code>. This page is generated by <code>cargo xtask docs</code> from the server's own <code>tools/list</code>, and CI fails if it differs. <code>cartograph tool &lt;name&gt; '&lt;json&gt;'</code> runs any of them from a shell and prints what the server would return. To connect an editor, see <a href=\"get-started.html#editor\">Get started</a>.",
+            "The {} tools <code>cartoline mcp</code> offers an editor's agent, over stdio or, with <code>--http</code>, on <code>127.0.0.1</code>. This page is generated by <code>cargo xtask docs</code> from the server's own <code>tools/list</code>, and CI fails if it differs. <code>cartoline tool &lt;name&gt; '&lt;json&gt;'</code> runs any of them from a shell and prints what the server would return. To connect an editor, see <a href=\"get-started.html#editor\">Get started</a>.",
             tools.len()
         ),
         &toc,
@@ -700,17 +700,17 @@ fn mcp_page(root: &Path) -> Result<String, String> {
 // ---------------------------------------------------------------- the adapter reference
 
 fn adapters_page(root: &Path) -> Result<String, String> {
-    let guide = cartograph(root, &["adapters", "guide"])?;
-    let toml: Value = serde_json::from_str(&cartograph(root, &["schema", "adapter"])?)
-        .map_err(|e| format!("`cartograph schema adapter` is not JSON: {e}"))?;
-    let fact_path = root.join("crates/cartograph-facts/fact.schema.json");
+    let guide = cartoline(root, &["adapters", "guide"])?;
+    let toml: Value = serde_json::from_str(&cartoline(root, &["schema", "adapter"])?)
+        .map_err(|e| format!("`cartoline schema adapter` is not JSON: {e}"))?;
+    let fact_path = root.join("crates/cartoline-facts/fact.schema.json");
     let fact: Value = serde_json::from_str(
         &std::fs::read_to_string(&fact_path).map_err(|e| format!("{fact_path:?}: {e}"))?,
     )
     .map_err(|e| format!("{fact_path:?}: {e}"))?;
 
     // The reply's fact line: the request's echo, then the fact's own fields as the fact schema
-    // gives them. Repo, commit and extractor are added by Cartograph, not sent by an adapter.
+    // gives them. Repo, commit and extractor are added by Cartoline, not sent by an adapter.
     let mut line = Map::new();
     let echo = [
         (
@@ -753,9 +753,9 @@ fn adapters_page(root: &Path) -> Result<String, String> {
         ("fact-line".to_owned(), "The fact line".to_owned()),
     ];
     let body = format!(
-        "<section id=\"guide\">\n<h2>Guide</h2>\n<p>As <code>cartograph adapters guide</code> prints it, from the binary, with no network:</p>\n<pre><code>{}</code></pre>\n</section>\n\n\
-         <section id=\"adapter-toml\">\n<h2><code>adapter.toml</code></h2>\n<p>{}</p>\n{}<p>The schema: <code>cartograph schema adapter</code>.</p>\n</section>\n\n\
-         <section id=\"fact-line\">\n<h2>The fact line</h2>\n<p>One line of an adapter's reply, after Cartograph has checked it: the span must lie inside the file, the kind must be one listed here, and a line that breaks a cap or names another request stops the adapter for the rest of the run. Evidence text is masked for secrets and cut to its cap. An attribute value is {}.</p>\n{}<p>From <code>crates/cartograph-facts/fact.schema.json</code>, generated from the fact types.</p>\n</section>\n\n",
+        "<section id=\"guide\">\n<h2>Guide</h2>\n<p>As <code>cartoline adapters guide</code> prints it, from the binary, with no network:</p>\n<pre><code>{}</code></pre>\n</section>\n\n\
+         <section id=\"adapter-toml\">\n<h2><code>adapter.toml</code></h2>\n<p>{}</p>\n{}<p>The schema: <code>cartoline schema adapter</code>.</p>\n</section>\n\n\
+         <section id=\"fact-line\">\n<h2>The fact line</h2>\n<p>One line of an adapter's reply, after Cartoline has checked it: the span must lie inside the file, the kind must be one listed here, and a line that breaks a cap or names another request stops the adapter for the rest of the run. Evidence text is masked for secrets and cut to its cap. An attribute value is {}.</p>\n{}<p>From <code>crates/cartoline-facts/fact.schema.json</code>, generated from the fact types.</p>\n</section>\n\n",
         esc(&guide),
         prose(toml["description"].as_str().unwrap_or_default()),
         field_list(&schema_fields(&toml)),
@@ -764,10 +764,10 @@ fn adapters_page(root: &Path) -> Result<String, String> {
     );
     Ok(shell(
         "adapters.html",
-        "Cartograph adapter reference",
-        "How to write a subprocess adapter for Cartograph: adapter.toml, the NDJSON protocol and the fact line.",
+        "Cartoline adapter reference",
+        "How to write a subprocess adapter for Cartoline: adapter.toml, the NDJSON protocol and the fact line.",
         "Adapter reference",
-        "A subprocess adapter teaches Cartograph to read files it has no built-in adapter for: routes, HTTP calls, events and tables in a language or framework of your own. This page is generated by <code>cargo xtask docs</code> from the guide bundled in the binary and from the schemas of <code>adapter.toml</code> and of a fact, and CI fails if it differs from them.",
+        "A subprocess adapter teaches Cartoline to read files it has no built-in adapter for: routes, HTTP calls, events and tables in a language or framework of your own. This page is generated by <code>cargo xtask docs</code> from the guide bundled in the binary and from the schemas of <code>adapter.toml</code> and of a fact, and CI fails if it differs from them.",
         &toc,
         &body,
     ))

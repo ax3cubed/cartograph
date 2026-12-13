@@ -2,7 +2,7 @@
 // `pnpm check` runs it (./ai.check.ts). ./ai.ts wires it to the API.
 import type { Migrated, MigrateKeys } from "./types.gen.ts";
 
-export const LEGACY_KEY = "cartograph:ai";
+export const LEGACY_KEY = "cartoline:ai";
 export interface Found { keys: { provider: string; key: string }[]; rest: Record<string, unknown> }
 
 /** What the old entry held: `apiKey` (for its `provider`, else Claude) and `keys` by provider id. `rest` is the entry

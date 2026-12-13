@@ -67,17 +67,17 @@ assert.deepEqual(parse("back=//evil.example"), {});
 assert.ok(!toLink("ws", "/", { back: "/ask", focus: "a" }).includes("back"), "a link never carries back");
 
 // links
-assert.equal(toLink("northwind", "/", { focus: "a/b" }), "cartograph://northwind/#v=1&focus=a/b");
-assert.deepEqual(parseLink("  cartograph://northwind#v=1&lod=file  "), { workspace: "northwind", route: "/", state: { lod: "file" } });
-assert.equal(parseLink("cartograph://northwind/impact/#commit=abcdef1")?.route, "/impact");
-for (const bad of ["", "northwind", "https://northwind/#v=1", "javascript:alert(1)", "cartograph://", "cartograph:///#v=1", "cartograph://a/../../etc#v=1",
-  "cartograph://a/https://evil.example#v=1", "cartograph://a//evil.example#v=1", "cartograph://%E0%A4%A#v=1", `cartograph://${"a".repeat(101)}/`, "cartograph://a%00b/", "cartograph://a/settings", "cartograph://a/RULES#v=1"]) {
+assert.equal(toLink("northwind", "/", { focus: "a/b" }), "cartoline://northwind/#v=1&focus=a/b");
+assert.deepEqual(parseLink("  cartoline://northwind#v=1&lod=file  "), { workspace: "northwind", route: "/", state: { lod: "file" } });
+assert.equal(parseLink("cartoline://northwind/impact/#commit=abcdef1")?.route, "/impact");
+for (const bad of ["", "northwind", "https://northwind/#v=1", "javascript:alert(1)", "cartoline://", "cartoline:///#v=1", "cartoline://a/../../etc#v=1",
+  "cartoline://a/https://evil.example#v=1", "cartoline://a//evil.example#v=1", "cartoline://%E0%A4%A#v=1", `cartoline://${"a".repeat(101)}/`, "cartoline://a%00b/", "cartoline://a/settings", "cartoline://a/RULES#v=1"]) {
   assert.equal(parseLink(bad), null, JSON.stringify(bad));
 }
 
 // fuzz: nothing throws, and what comes out always passes the schema again
 const alphabet = [..."vtlodfcusrkinmq=&#%./:,;\\ \u0000\ud800‎日🙂abcdef0123456789-_~+?'\"<>"];
-const words = ["focus", "trace", "commit", "cmp", "kinds", "minc", "view", "q", "back", "t", "lod", "v=1", "v=2", "cartograph://", "%", "%zz", "//", "..", "__proto__", "constructor"];
+const words = ["focus", "trace", "commit", "cmp", "kinds", "minc", "view", "q", "back", "t", "lod", "v=1", "v=2", "cartoline://", "%", "%zz", "//", "..", "__proto__", "constructor"];
 for (let i = 0; i < 20000; i++) {
   const parts = Array.from({ length: int(12) }, () => (rnd() < 0.5 ? pick(words) : Array.from({ length: int(30) }, () => pick(alphabet)).join("")));
   const input = parts.join(pick(["", "&", "=", "&", "/"]));
@@ -85,7 +85,7 @@ for (let i = 0; i < 20000; i++) {
   assert.deepEqual(normalise(s), s, `schema holds for ${JSON.stringify(input)}`);
   for (const k of Object.keys(s)) assert.ok(["t", "lod", "focus", "trace", "commit", "cmp", "kinds", "minc", "view", "q", "back"].includes(k), k);
   assert.ok(s.focus === undefined || s.focus.length <= 256);
-  const l = parseLink(`cartograph://${input}`);
+  const l = parseLink(`cartoline://${input}`);
   if (l) { assert.ok(ROUTES.includes(l.route)); assert.deepEqual(normalise(l.state), l.state); }
 }
 console.log("viewState ok");
@@ -95,5 +95,5 @@ assert.deepEqual(parse("v=1&t=2026-01-02&mode=ontology"), { t: "2026-01-02", mod
 assert.deepEqual(parse("v=1&t=2026-01-02&view=map"), { t: "2026-01-02", view: "map" }, "an old link has no mode");
 assert.deepEqual(parse("v=1&mode=planet"), {}, "an unknown mode is dropped");
 assert.equal(serialise({ mode: "network" }), "v=1&mode=network");
-assert.equal(parseLink("cartograph://ws/#v=1&lod=file&mode=adaptive")!.state.mode, "adaptive");
-assert.equal(parseLink("cartograph://ws/#v=1&lod=file")!.state.mode, undefined);
+assert.equal(parseLink("cartoline://ws/#v=1&lod=file&mode=adaptive")!.state.mode, "adaptive");
+assert.equal(parseLink("cartoline://ws/#v=1&lod=file")!.state.mode, undefined);

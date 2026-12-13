@@ -19,7 +19,7 @@ export { toFreshness, toSummary };
 
 // ---------- the current workspace: the user's last pick, else the first in the registry ----------
 
-const WS_KEY = "cartograph.workspace"; // an id, not a secret
+const WS_KEY = "cartoline.workspace"; // an id, not a secret
 const wsSubs = new Set<() => void>();
 const readPick = () => { try { return localStorage.getItem(WS_KEY); } catch { return null; } };
 export function pickWorkspace(id: string) {

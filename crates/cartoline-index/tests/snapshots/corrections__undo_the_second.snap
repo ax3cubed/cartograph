@@ -1,0 +1,13 @@
+---
+source: crates/cartoline-index/tests/corrections.rs
+expression: d.diff
+---
+--- a/cartoline.overrides.yaml
++++ b/cartoline.overrides.yaml
+@@ -6,6 +6,3 @@
+     confidence: exact
+     reason: "the contract says so"
+ # also kept
+-  - action: remove
+-    key: {kind: http, from: "web:web/src/api.ts", to: "orders:orders/src/server.ts", op: "GET /orders/{id}"}
+-    reason: "not a call"

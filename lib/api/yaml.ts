@@ -1,4 +1,4 @@
-// FE-13: a small line-based YAML editor for cartograph.yaml. The browser sends whole YAML text (ConfigWrite); these
+// FE-13: a small line-based YAML editor for cartoline.yaml. The browser sends whole YAML text (ConfigWrite); these
 // functions change only the lines of the keys they own, so comments, other keys and key order stay as written.
 // Pure, so `pnpm check` runs them under node (yaml.check.ts).
 

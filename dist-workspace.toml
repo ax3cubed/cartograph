@@ -1,6 +1,6 @@
 # SRV-27 / HD-13: cargo-dist config. A `vX.Y.Z` tag runs .github/workflows/release.yml, which
 # publishes behind the protected `release` environment; a manual run is a dry run. The product name
-# is "cartograph" (ruling N1, E4, PRODUCT.md).
+# is "cartoline" (ruling N1, E4, PRODUCT.md).
 [workspace]
 members = ["cargo:."]
 
@@ -10,7 +10,7 @@ ci = "github"
 # release.yml is written by hand (dry run, protected publish jobs, per-job permissions), not generated.
 allow-dirty = ["ci"]
 installers = ["shell", "powershell", "homebrew"]
-# release.yml's publish-homebrew job pushes cartograph.rb here (the repo must exist first).
+# release.yml's publish-homebrew job pushes cartoline.rb here (the repo must exist first).
 tap = "ax3cubed/homebrew-tap"
 # Written by hand as release.yml's publish-homebrew job, not by `dist generate`.
 publish-jobs = ["homebrew"]
@@ -26,8 +26,8 @@ targets = [
 unix-archive = ".tar.gz"
 windows-archive = ".tar.gz"
 checksum = "sha256"
-# Builds -p cartograph-cli only, not the whole workspace (xtask, eval).
+# Builds -p cartoline-cli only, not the whole workspace (xtask, eval).
 precise-builds = true
 install-path = "CARGO_HOME"
-# Everything is built by cartograph-cli only (xtask, eval and fixtures/gen opt out).
+# Everything is built by cartoline-cli only (xtask, eval and fixtures/gen opt out).
 dist = false

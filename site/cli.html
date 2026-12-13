@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Every cartograph command and option, as the program prints them.">
+<meta name="description" content="Every cartoline command and option, as the program prints them.">
 <link rel="icon" href="assets/favicon.svg">
-<title>Cartograph command reference</title>
+<title>Cartoline command reference</title>
 <link rel="stylesheet" href="assets/docs.css">
 </head>
 <body>
@@ -13,49 +13,49 @@
 
 <header>
   <div class="top">
-    <a class="brand" href="index.html">Cartograph</a>
+    <a class="brand" href="index.html">Cartoline</a>
     <nav aria-label="Pages"><a href="get-started.html">Get started</a><a href="cli.html" aria-current="page">Commands</a><a href="config.html">Configuration</a><a href="mcp.html">MCP tools</a><a href="adapters.html">Adapters</a><a href="research.html">Research</a></nav>
   </div>
   <h1>Command reference</h1>
   <p class="lede">Every command and option, as <code>--help</code> prints them. This page is generated from the command definitions by <code>cargo xtask docs</code>, and CI fails if it differs from them. For a walk-through, start with <a href="get-started.html">Get started</a>.</p>
   <nav class="toc" aria-label="On this page">
-<a href="#cartograph">cartograph</a>
-<a href="#cartograph-init">cartograph init</a>
-<a href="#cartograph-sync">cartograph sync</a>
-<a href="#cartograph-status">cartograph status</a>
-<a href="#cartograph-index">cartograph index</a>
-<a href="#cartograph-verify">cartograph verify</a>
-<a href="#cartograph-hooks">cartograph hooks</a>
-<a href="#cartograph-schedule">cartograph schedule</a>
-<a href="#cartograph-open">cartograph open</a>
-<a href="#cartograph-mcp">cartograph mcp</a>
-<a href="#cartograph-mcp-token">cartograph mcp token</a>
-<a href="#cartograph-tool">cartograph tool</a>
-<a href="#cartograph-impact">cartograph impact</a>
-<a href="#cartograph-check">cartograph check</a>
-<a href="#cartograph-ask">cartograph ask</a>
-<a href="#cartograph-summarize">cartograph summarize</a>
-<a href="#cartograph-ai">cartograph ai</a>
-<a href="#cartograph-ai-providers">cartograph ai providers</a>
-<a href="#cartograph-ai-key">cartograph ai key</a>
-<a href="#cartograph-ai-key-set">cartograph ai key set</a>
-<a href="#cartograph-ai-key-rm">cartograph ai key rm</a>
-<a href="#cartograph-ai-test">cartograph ai test</a>
-<a href="#cartograph-agents">cartograph agents</a>
-<a href="#cartograph-doctor">cartograph doctor</a>
-<a href="#cartograph-report">cartograph report</a>
-<a href="#cartograph-clean">cartograph clean</a>
+<a href="#cartoline">cartoline</a>
+<a href="#cartoline-init">cartoline init</a>
+<a href="#cartoline-sync">cartoline sync</a>
+<a href="#cartoline-status">cartoline status</a>
+<a href="#cartoline-index">cartoline index</a>
+<a href="#cartoline-verify">cartoline verify</a>
+<a href="#cartoline-hooks">cartoline hooks</a>
+<a href="#cartoline-schedule">cartoline schedule</a>
+<a href="#cartoline-open">cartoline open</a>
+<a href="#cartoline-mcp">cartoline mcp</a>
+<a href="#cartoline-mcp-token">cartoline mcp token</a>
+<a href="#cartoline-tool">cartoline tool</a>
+<a href="#cartoline-impact">cartoline impact</a>
+<a href="#cartoline-check">cartoline check</a>
+<a href="#cartoline-ask">cartoline ask</a>
+<a href="#cartoline-summarize">cartoline summarize</a>
+<a href="#cartoline-ai">cartoline ai</a>
+<a href="#cartoline-ai-providers">cartoline ai providers</a>
+<a href="#cartoline-ai-key">cartoline ai key</a>
+<a href="#cartoline-ai-key-set">cartoline ai key set</a>
+<a href="#cartoline-ai-key-rm">cartoline ai key rm</a>
+<a href="#cartoline-ai-test">cartoline ai test</a>
+<a href="#cartoline-agents">cartoline agents</a>
+<a href="#cartoline-doctor">cartoline doctor</a>
+<a href="#cartoline-report">cartoline report</a>
+<a href="#cartoline-clean">cartoline clean</a>
   </nav>
 </header>
 
-<section id="cartograph">
-<h2><code>cartograph</code></h2>
+<section id="cartoline">
+<h2><code>cartoline</code></h2>
 <pre><code>A codebase map with history.
 
-Usage: cartograph [OPTIONS] &lt;COMMAND&gt;
+Usage: cartoline [OPTIONS] &lt;COMMAND&gt;
 
 Commands:
-  init       Find the workspace, write cartograph.yaml, build the first index
+  init       Find the workspace, write cartoline.yaml, build the first index
   sync       Index the commits added since the last run
   status     Each repo's indexed commit, its HEAD and how far behind it is
   index      Index one repository's history (temporary single-repo form, IDX-07)
@@ -89,11 +89,11 @@ Options:
 Every command takes [dir], the current folder by default. Exit codes: 0 done, 1 failed, 2 bad arguments or no workspace, 3 `status --check` found a repo behind.</code></pre>
 </section>
 
-<section id="cartograph-init">
-<h2><code>cartograph init</code></h2>
-<pre><code>Find the workspace, write cartograph.yaml, build the first index
+<section id="cartoline-init">
+<h2><code>cartoline init</code></h2>
+<pre><code>Find the workspace, write cartoline.yaml, build the first index
 
-Usage: cartograph init [OPTIONS] [DIR]
+Usage: cartoline init [OPTIONS] [DIR]
 
 Arguments:
   [DIR]  The folder to work on [default: the current folder]
@@ -111,11 +111,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-sync">
-<h2><code>cartograph sync</code></h2>
+<section id="cartoline-sync">
+<h2><code>cartoline sync</code></h2>
 <pre><code>Index the commits added since the last run
 
-Usage: cartograph sync [OPTIONS] [DIR]
+Usage: cartoline sync [OPTIONS] [DIR]
 
 Arguments:
   [DIR]  The folder to work on [default: the current folder]
@@ -135,11 +135,11 @@ Options:
   -h, --help                  Print help</code></pre>
 </section>
 
-<section id="cartograph-status">
-<h2><code>cartograph status</code></h2>
+<section id="cartoline-status">
+<h2><code>cartoline status</code></h2>
 <pre><code>Each repo's indexed commit, its HEAD and how far behind it is
 
-Usage: cartograph status [OPTIONS] [DIR]
+Usage: cartoline status [OPTIONS] [DIR]
 
 Arguments:
   [DIR]  The folder to work on [default: the current folder]
@@ -157,11 +157,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-index">
-<h2><code>cartograph index</code></h2>
+<section id="cartoline-index">
+<h2><code>cartoline index</code></h2>
 <pre><code>Index one repository's history (temporary single-repo form, IDX-07)
 
-Usage: cartograph index [OPTIONS] [DIR]
+Usage: cartoline index [OPTIONS] [DIR]
 
 Arguments:
   [DIR]  The folder to work on [default: the current folder]
@@ -170,7 +170,7 @@ Options:
       --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
       --json              Print one JSON object, {"schema":1,…}, on stdout
       --rebuild           Build the index again from nothing, then rename it into place
-      --out &lt;FILE&gt;        Where to write the index [default: &lt;data&gt;/workspaces/&lt;id&gt;/index.cartograph]
+      --out &lt;FILE&gt;        Where to write the index [default: &lt;data&gt;/workspaces/&lt;id&gt;/index.cartoline]
   -q, --quiet             Print nothing but errors
       --no-color          No colour, as NO_COLOR does
   -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
@@ -178,11 +178,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-verify">
-<h2><code>cartograph verify</code></h2>
+<section id="cartoline-verify">
+<h2><code>cartoline verify</code></h2>
 <pre><code>Compare fact hashes with another index or the manifest
 
-Usage: cartograph verify [OPTIONS] [OTHER] [DIR]
+Usage: cartoline verify [OPTIONS] [OTHER] [DIR]
 
 Arguments:
   [OTHER]  The other index
@@ -199,11 +199,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-hooks">
-<h2><code>cartograph hooks</code></h2>
+<section id="cartoline-hooks">
+<h2><code>cartoline hooks</code></h2>
 <pre><code>Install, remove or show the git hooks that sync after each commit
 
-Usage: cartograph hooks [OPTIONS] &lt;ACTION&gt; [DIR]
+Usage: cartoline hooks [OPTIONS] &lt;ACTION&gt; [DIR]
 
 Arguments:
   &lt;ACTION&gt;  [possible values: install, remove, status]
@@ -219,11 +219,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-schedule">
-<h2><code>cartograph schedule</code></h2>
+<section id="cartoline-schedule">
+<h2><code>cartoline schedule</code></h2>
 <pre><code>Sync every workspace hourly, or stop doing so
 
-Usage: cartograph schedule [OPTIONS] &lt;ACTION&gt;
+Usage: cartoline schedule [OPTIONS] &lt;ACTION&gt;
 
 Arguments:
   &lt;ACTION&gt;  [possible values: hourly, off, status]
@@ -238,18 +238,18 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-open">
-<h2><code>cartograph open</code></h2>
+<section id="cartoline-open">
+<h2><code>cartoline open</code></h2>
 <pre><code>Serve the app on 127.0.0.1 and open it in the browser
 
-Usage: cartograph open [OPTIONS] [LINK] [DIR]
+Usage: cartoline open [OPTIONS] [LINK] [DIR]
 
 Arguments:
-  [LINK]  A cartograph:// link to open at
+  [LINK]  A cartoline:// link to open at
   [DIR]   The folder to work on [default: the current folder]
 
 Options:
-      --register-scheme    Make cartograph:// links open here (a .desktop file on Linux, HKCU on Windows)
+      --register-scheme    Make cartoline:// links open here (a .desktop file on Linux, HKCU on Windows)
       --workspace &lt;FILE&gt;   The .code-workspace file to use instead of finding one
       --json               Print one JSON object, {"schema":1,…}, on stdout
       --unregister-scheme  Undo --register-scheme
@@ -260,11 +260,11 @@ Options:
   -h, --help               Print help</code></pre>
 </section>
 
-<section id="cartograph-mcp">
-<h2><code>cartograph mcp</code></h2>
+<section id="cartoline-mcp">
+<h2><code>cartoline mcp</code></h2>
 <pre><code>Run the MCP server over stdio, or over loopback HTTP with --http
 
-Usage: cartograph mcp [OPTIONS] [DIR] [COMMAND]
+Usage: cartoline mcp [OPTIONS] [DIR] [COMMAND]
 
 Commands:
   token  Print the token --http clients send as a bearer token (made on first use)
@@ -286,11 +286,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-mcp-token">
-<h2><code>cartograph mcp token</code></h2>
+<section id="cartoline-mcp-token">
+<h2><code>cartoline mcp token</code></h2>
 <pre><code>Print the token --http clients send as a bearer token (made on first use)
 
-Usage: cartograph mcp token [OPTIONS]
+Usage: cartoline mcp token [OPTIONS]
 
 Options:
       --rotate            Replace the token; clients using the old one are refused from the next request
@@ -303,11 +303,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-tool">
-<h2><code>cartograph tool</code></h2>
+<section id="cartoline-tool">
+<h2><code>cartoline tool</code></h2>
 <pre><code>Run one MCP tool and print its JSON result
 
-Usage: cartograph tool [OPTIONS] &lt;NAME&gt; [ARGS] [DIR]
+Usage: cartoline tool [OPTIONS] &lt;NAME&gt; [ARGS] [DIR]
 
 Arguments:
   &lt;NAME&gt;  The tool's name
@@ -325,11 +325,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-impact">
-<h2><code>cartograph impact</code></h2>
+<section id="cartoline-impact">
+<h2><code>cartoline impact</code></h2>
 <pre><code>What a branch, a commit range, some paths or your uncommitted changes would affect
 
-Usage: cartograph impact [OPTIONS] [ref] [DIR]
+Usage: cartoline impact [OPTIONS] [ref] [DIR]
 
 Arguments:
   [ref]  A branch, tag or commit, or a range such as `abc123..`
@@ -352,11 +352,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-check">
-<h2><code>cartograph check</code></h2>
+<section id="cartoline-check">
+<h2><code>cartoline check</code></h2>
 <pre><code>Fail on stale corrections or broken architecture rules
 
-Usage: cartograph check [OPTIONS] [DIR]
+Usage: cartoline check [OPTIONS] [DIR]
 
 Arguments:
   [DIR]  The folder to work on [default: the current folder]
@@ -364,7 +364,7 @@ Arguments:
 Options:
       --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
       --json              Print one JSON object, {"schema":1,…}, on stdout
-      --update-baseline   Write cartograph.baseline.json: accept the rule violations there are now
+      --update-baseline   Write cartoline.baseline.json: accept the rule violations there are now
   -q, --quiet             Print nothing but errors
       --no-color          No colour, as NO_COLOR does
   -y, --yes               Answer yes to every question; needed for destructive commands without a terminal
@@ -372,11 +372,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-ask">
-<h2><code>cartograph ask</code></h2>
+<section id="cartoline-ask">
+<h2><code>cartoline ask</code></h2>
 <pre><code>Ask the map a question
 
-Usage: cartograph ask [OPTIONS] [QUESTION] [DIR]
+Usage: cartoline ask [OPTIONS] [QUESTION] [DIR]
 
 Arguments:
   [QUESTION]  The question
@@ -399,11 +399,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-summarize">
-<h2><code>cartograph summarize</code></h2>
+<section id="cartoline-summarize">
+<h2><code>cartoline summarize</code></h2>
 <pre><code>Have a model write a short description of each service and module (off by default)
 
-Usage: cartograph summarize [OPTIONS] [DIR]
+Usage: cartoline summarize [OPTIONS] [DIR]
 
 Arguments:
   [DIR]  The folder to work on [default: the current folder]
@@ -419,11 +419,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-ai">
-<h2><code>cartograph ai</code></h2>
+<section id="cartoline-ai">
+<h2><code>cartoline ai</code></h2>
 <pre><code>The model providers Ask can use
 
-Usage: cartograph ai [OPTIONS] &lt;COMMAND&gt;
+Usage: cartoline ai [OPTIONS] &lt;COMMAND&gt;
 
 Commands:
   providers  List the model providers, built in and from providers.toml, with whether a key is saved
@@ -441,11 +441,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-ai-providers">
-<h2><code>cartograph ai providers</code></h2>
+<section id="cartoline-ai-providers">
+<h2><code>cartoline ai providers</code></h2>
 <pre><code>List the model providers, built in and from providers.toml, with whether a key is saved
 
-Usage: cartograph ai providers [OPTIONS]
+Usage: cartoline ai providers [OPTIONS]
 
 Options:
       --workspace &lt;FILE&gt;  The .code-workspace file to use instead of finding one
@@ -457,11 +457,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-ai-key">
-<h2><code>cartograph ai key</code></h2>
+<section id="cartoline-ai-key">
+<h2><code>cartoline ai key</code></h2>
 <pre><code>Save or remove a provider's key
 
-Usage: cartograph ai key [OPTIONS] &lt;COMMAND&gt;
+Usage: cartoline ai key [OPTIONS] &lt;COMMAND&gt;
 
 Commands:
   set   Save a key, read from stdin (never from an argument)
@@ -478,11 +478,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-ai-key-set">
-<h2><code>cartograph ai key set</code></h2>
+<section id="cartoline-ai-key-set">
+<h2><code>cartoline ai key set</code></h2>
 <pre><code>Save a key, read from stdin (never from an argument)
 
-Usage: cartograph ai key set [OPTIONS] &lt;PROVIDER&gt;
+Usage: cartoline ai key set [OPTIONS] &lt;PROVIDER&gt;
 
 Arguments:
   &lt;PROVIDER&gt;  
@@ -497,11 +497,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-ai-key-rm">
-<h2><code>cartograph ai key rm</code></h2>
+<section id="cartoline-ai-key-rm">
+<h2><code>cartoline ai key rm</code></h2>
 <pre><code>Remove a saved key
 
-Usage: cartograph ai key rm [OPTIONS] &lt;PROVIDER&gt;
+Usage: cartoline ai key rm [OPTIONS] &lt;PROVIDER&gt;
 
 Arguments:
   &lt;PROVIDER&gt;  
@@ -516,11 +516,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-ai-test">
-<h2><code>cartograph ai test</code></h2>
+<section id="cartoline-ai-test">
+<h2><code>cartoline ai test</code></h2>
 <pre><code>Check a provider's address and key without sending a request
 
-Usage: cartograph ai test [OPTIONS] &lt;PROVIDER&gt;
+Usage: cartoline ai test [OPTIONS] &lt;PROVIDER&gt;
 
 Arguments:
   &lt;PROVIDER&gt;  A provider id from `ai providers`
@@ -535,11 +535,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-agents">
-<h2><code>cartograph agents</code></h2>
+<section id="cartoline-agents">
+<h2><code>cartoline agents</code></h2>
 <pre><code>Write MCP config for the coding agents on this machine
 
-Usage: cartograph agents [OPTIONS] &lt;ACTION&gt; [DIR]
+Usage: cartoline agents [OPTIONS] &lt;ACTION&gt; [DIR]
 
 Arguments:
   &lt;ACTION&gt;  [possible values: install, remove, status]
@@ -558,11 +558,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-doctor">
-<h2><code>cartograph doctor</code></h2>
+<section id="cartoline-doctor">
+<h2><code>cartoline doctor</code></h2>
 <pre><code>Check the setup and print the command that fixes each problem
 
-Usage: cartograph doctor [OPTIONS] [DIR]
+Usage: cartoline doctor [OPTIONS] [DIR]
 
 Arguments:
   [DIR]  The folder to work on [default: the current folder]
@@ -578,11 +578,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-report">
-<h2><code>cartograph report</code></h2>
+<section id="cartoline-report">
+<h2><code>cartoline report</code></h2>
 <pre><code>Write a report of the last failure, with paths and code removed. Nothing is sent
 
-Usage: cartograph report [OPTIONS] [DIR]
+Usage: cartoline report [OPTIONS] [DIR]
 
 Arguments:
   [DIR]  The folder to work on [default: the current folder]
@@ -597,11 +597,11 @@ Options:
   -h, --help              Print help</code></pre>
 </section>
 
-<section id="cartograph-clean">
-<h2><code>cartograph clean</code></h2>
+<section id="cartoline-clean">
+<h2><code>cartoline clean</code></h2>
 <pre><code>Delete the cache, or with --all the index too
 
-Usage: cartograph clean [OPTIONS] [DIR]
+Usage: cartoline clean [OPTIONS] [DIR]
 
 Arguments:
   [DIR]  The folder to work on [default: the current folder]

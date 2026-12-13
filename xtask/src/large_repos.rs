@@ -122,7 +122,7 @@ struct Opts {
 fn parse_opts(args: Vec<String>) -> Result<Opts, String> {
     let mut o = Opts {
         row: String::new(),
-        bin: "target/perf/cartograph".into(),
+        bin: "target/perf/cartoline".into(),
         isolate: false,
         mirrors: "target/large-repos/mirrors".into(),
         work: "target/large-repos/work".into(),
@@ -498,7 +498,7 @@ impl Sandbox<'_> {
         for (k, v) in [
             ("PATH", "/usr/local/bin:/usr/bin:/bin".to_owned()),
             ("HOME", self.home.to_string_lossy().into_owned()),
-            ("CARTOGRAPH_HOME", self.home.to_string_lossy().into_owned()),
+            ("CARTOLINE_HOME", self.home.to_string_lossy().into_owned()),
             ("GIT_CONFIG_GLOBAL", "/dev/null".into()),
         ] {
             argv.push(format!("{k}={v}"));
@@ -604,7 +604,7 @@ fn measure(
     let t = Instant::now();
     let index = json_of(
         &mut sb.command(bin, &["--json", "index", &repo_s], Some(time_file)),
-        "cartograph index",
+        "cartoline index",
     );
     let seconds = t.elapsed().as_secs_f64();
     let index = index?;
@@ -620,7 +620,7 @@ fn measure(
         / 1e6;
     let hash = json_of(
         &mut sb.command(bin, &["--json", "verify", "--dir", &repo_s], None),
-        "cartograph verify",
+        "cartoline verify",
     )?;
     // The single-repo index has no workspace, so `status` has no coverage to give: use the
     // blobs the extractors parsed (or took from the cache) over every blob the walk met.

@@ -51,7 +51,7 @@ function KeyForm({ p, onChange }: { p: Provider; onChange: () => void }) {
         <button type="submit" className="set-btn is-sm is-primary" disabled={busy || p.locked || !value}>Save key</button>
         {p.keySaved && !p.locked && <button type="button" className="set-btn is-sm is-line" disabled={busy} onClick={() => void run(() => removeKey(p.id), "Key removed")}>Remove key</button>}
       </div>
-      <p className={`set-note${bad ? " set-md-bad" : ""}`} id={`${id}-n`} role="status">{p.locked ? "Set by the environment (CARTOGRAPH_AI_KEY). Unset it to change the key here." : note || "Cartograph keeps the key in your system keychain. It isn't shown again."}</p>
+      <p className={`set-note${bad ? " set-md-bad" : ""}`} id={`${id}-n`} role="status">{p.locked ? "Set by the environment (CARTOLINE_AI_KEY). Unset it to change the key here." : note || "Cartoline keeps the key in your system keychain. It isn't shown again."}</p>
     </form>
   );
 }
@@ -99,7 +99,7 @@ export default function Models() {
       <div className="set-grid set-md-grid">
         <section className="set-sec" aria-labelledby="set-md-p">
           <h2 id="set-md-p">Services</h2>
-          <p className="set-note">Ask uses one service at a time. Cartograph keeps API keys in your system keychain, never in this browser, and never shows one again after you save it.</p>
+          <p className="set-note">Ask uses one service at a time. Cartoline keeps API keys in your system keychain, never in this browser, and never shows one again after you save it.</p>
           {moved && <Moved r={moved} />}
           {privacy && (
             <div className="set-md-priv">

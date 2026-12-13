@@ -17,13 +17,13 @@ function suffix() {
   return `${platform}-${arch}`;
 }
 
-const exe = process.platform === "win32" ? "cartograph.exe" : "cartograph";
+const exe = process.platform === "win32" ? "cartoline.exe" : "cartoline";
 let bin;
 try {
-  bin = require.resolve(`${SCOPE}/cartograph-${suffix()}/bin/${exe}`);
+  bin = require.resolve(`${SCOPE}/cartoline-${suffix()}/bin/${exe}`);
 } catch {
   console.error(
-    `cartograph has no binary for ${suffix()}. Install it again without --omit=optional, ` +
+    `cartoline has no binary for ${suffix()}. Install it again without --omit=optional, ` +
       "or use Homebrew or `cargo install`.",
   );
   process.exit(1);
@@ -37,7 +37,7 @@ if (process.platform !== "win32") {
 }
 const r = spawnSync(bin, process.argv.slice(2), { stdio: "inherit" });
 if (r.error) {
-  console.error(`cartograph: ${r.error.message}`);
+  console.error(`cartoline: ${r.error.message}`);
   process.exit(1);
 }
 if (r.signal) process.kill(process.pid, r.signal);

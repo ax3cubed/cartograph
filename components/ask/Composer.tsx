@@ -32,7 +32,7 @@ const NO_MESSAGES: readonly ThreadMessage[] = [];
 const textOf = (m: AppendMessage) => m.content.map((p) => (p.type === "text" ? p.text : "")).join("");
 
 /**
- * The Ask composer, built on assistant-ui's ComposerPrimitive. Cartograph keeps its own thread (components/ask/store.ts),
+ * The Ask composer, built on assistant-ui's ComposerPrimitive. Cartoline keeps its own thread (components/ask/store.ts),
  * so this wraps only the composer in a minimal external-store runtime: no messages, `isRunning` from `busy`,
  * send goes to `onSubmit` and cancel to `onStop`.
  */

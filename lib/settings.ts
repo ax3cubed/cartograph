@@ -39,9 +39,9 @@ export const DEFAULT_SHORTCUTS: Shortcut[] = [
 /** Chords the browser keeps for itself, so binding them is a conflict. ⌘ K is not here: the app captures it for search. */
 export const BROWSER_KEYS: Record<string, string> = { "⌘ L": "the address bar", "⌘ T": "new tab", "⌘ W": "close tab", "⌘ R": "reload", "⌘ F": "page search", "⌘ N": "new window" };
 
-export const KEYMAP_KEY = "cartograph:keys";
+export const KEYMAP_KEY = "cartoline:keys";
 /** Window event fired after the keymap is saved, so the dispatcher in this tab re-reads it. */
-export const KEYMAP_EVENT = "cartograph:keys-saved";
+export const KEYMAP_EVENT = "cartoline:keys-saved";
 /** Shortcuts with the user's changes applied. Overrides are stored as { id: keys }. */
 export function loadKeymap(): Shortcut[] {
   let over: Record<string, string[]> = {};
@@ -58,7 +58,7 @@ export function saveKeymap(list: Shortcut[]) {
 // ---------- service detection (IDX-20, board S04) ----------
 /** The C6 rule that found a service, as `Service.detected_by` names it, in words. */
 const DETECTED_BY: Record<string, string> = {
-  manifest: "A services entry in cartograph.yaml",
+  manifest: "A services entry in cartoline.yaml",
   scope: "A scope in the workspace file",
   backstage: "Backstage catalog-info.yaml",
   pnpm: "pnpm workspace package",

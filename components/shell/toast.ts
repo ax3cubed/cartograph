@@ -1,6 +1,6 @@
 /** Show a toast from anywhere: `toast("Copied")`. The Toasts component in the shell listens for it. */
-export const TOAST_EVENT = "cartograph:toast";
-const QUEUE = "cartograph.toast-queue";
+export const TOAST_EVENT = "cartoline:toast";
+const QUEUE = "cartoline.toast-queue";
 
 export const toast = (message: string) => {
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail: message }));

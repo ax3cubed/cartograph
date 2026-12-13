@@ -63,9 +63,9 @@ const Step = ({ label, note }: { label: string; note: string }) => (
 function Failed({ why, onClose }: { why: string | null; onClose: () => void }) {
   const ws = getCurrentWorkspace();
   const schema = why === "schema";
-  const file = `${ws?.name ?? "index"}.cartograph`;
+  const file = `${ws?.name ?? "index"}.cartoline`;
   const demo = !!ws?.demo;
-  const cmd = schema ? "cargo install cartograph-cli --version 0.4.0" : `cartograph index ~/code/${ws?.name} --rebuild`;
+  const cmd = schema ? "cargo install cartoline-cli --version 0.4.0" : `cartoline index ~/code/${ws?.name} --rebuild`;
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => first.current?.focus(), []);
   useEsc(onClose);
@@ -75,11 +75,11 @@ function Failed({ why, onClose }: { why: string | null; onClose: () => void }) {
         <span className={`sh-chip ${schema ? "sh-chip-warn" : "sh-chip-down"}`}>{schema ? "Schema newer than this app" : "File damaged"}</span>
         <h2 id="io-ft">{schema ? `${file} was built by a newer CLI` : `${file} can't be read`}</h2>
         <p id="io-fb">{schema
-          ? "The index uses schema v4. This version of Cartograph reads up to v3. Update the app, or install the CLI version this app ships with and rebuild the index."
+          ? "The index uses schema v4. This version of Cartoline reads up to v3. Update the app, or install the CLI version this app ships with and rebuild the index."
           : "The file ends before the index is complete. The CLI was probably stopped while writing. Your repositories are unaffected. To rebuild the index, run the command below."}</p>
         <dl>
           {schema ? <><dt>Index</dt><dd>schema v4 · CLI 0.5.1</dd><dt>This app</dt><dd>schema v3 · v0.4.0</dd></>
-            : <><dt>Last good write</dt><dd>services, modules (history missing)</dd><dt>Path</dt><dd>~/.cartograph/workspaces/a41c7e90/index.cartograph</dd></>}
+            : <><dt>Last good write</dt><dd>services, modules (history missing)</dd><dt>Path</dt><dd>~/.cartoline/workspaces/a41c7e90/index.cartoline</dd></>}
         </dl>
         <div className="io-code"><code><span aria-hidden>$ </span>{cmd}</code></div>
         <div className="io-actions">
@@ -98,7 +98,7 @@ function Failed({ why, onClose }: { why: string | null; onClose: () => void }) {
  */
 export function IndexBand({ state, freshness, onClose }: { state: DemoIndexState; freshness?: Freshness; onClose: () => void }) {
   if (state !== "stale" || !freshness) return null;
-  const cmd = "cartograph sync";
+  const cmd = "cartoline sync";
   const behind = (freshness.repos ?? []).filter((r) => r.behind > 0);
   return (
     <div className="io-stale" role="status">

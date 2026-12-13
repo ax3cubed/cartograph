@@ -38,11 +38,11 @@ jobs:
       - name: Properties
         env:
           PROPTEST_CASES: "10000"
-          CARTOGRAPH_KILL_POINTS: "100"
-          CARTOGRAPH_KILLS: "1000"
+          CARTOLINE_KILL_POINTS: "100"
+          CARTOLINE_KILLS: "1000"
         run: >
-          cargo nextest run --locked --cargo-profile perf -p cartograph-fixtures -p cartograph-cli
-          -p cartograph-index -E 'binary(properties) | binary(props) | binary(writer)' --no-tests=warn
+          cargo nextest run --locked --cargo-profile perf -p cartoline-fixtures -p cartoline-cli
+          -p cartoline-index -E 'binary(properties) | binary(props) | binary(writer)' --no-tests=warn
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -86,7 +86,7 @@ jobs:
       - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-fuzz
-      # cartograph-server's build script watches out/; a missing path counts as changed on every
+      # cartoline-server's build script watches out/; a missing path counts as changed on every
       # cargo call, which rebuilt the fuzz crate before each target. An empty out/ embeds the
       # placeholder page and stays put.
       - name: Empty app export
@@ -150,7 +150,7 @@ jobs:
           key: large-repos
           save-if: false
       - name: Build the indexer
-        run: cargo build --locked --profile perf -p cartograph-cli -p xtask
+        run: cargo build --locked --profile perf -p cartoline-cli -p xtask
       # The key holds the row's pinned lines of the manifest, so moving a SHA starts a new mirror.
       - id: pin
         run: echo "hash=$(grep -A6 "name = \"$ROW\"" bench/large-repos.toml | grep -E '^(url|sha)' | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
@@ -166,7 +166,7 @@ jobs:
         # A block scalar: in a plain one the line break folds to a space and `\ --mirrors` reaches
         # the xtask as one argument with a leading space.
         run: |
-          target/perf/xtask large-repos --row "$ROW" --bin target/perf/cartograph \
+          target/perf/xtask large-repos --row "$ROW" --bin target/perf/cartoline \
             --mirrors large-repos-mirrors --isolate
         env:
           ROW: ${{ matrix.row }}
@@ -185,12 +185,12 @@ jobs:
           path: target/large-repos/results/
           if-no-files-found: ignore
 
-  # SRV-31: the soak. One `cartograph serve` on the remotion index for 30 minutes under 8 readers
+  # SRV-31: the soak. One `cartoline serve` on the remotion index for 30 minutes under 8 readers
   # over every GET read route, 4 SSE streams and a commit-then-sync every 20 s; fails on a 5xx, a
   # dropped stream, a failed sync, anonymous memory (RssAnon; the index's mmap is file-backed and
   # counted apart) over the test's ceiling, or memory that keeps growing (the last fifth's peak
   # more than 10% over the second fifth's). Pull requests never run it; run it
-  # on demand from the Actions tab, or locally with CARTOGRAPH_SOAK_MINUTES=2 (see the test).
+  # on demand from the Actions tab, or locally with CARTOLINE_SOAK_MINUTES=2 (see the test).
   soak:
     name: Soak, 30 min on remotion (SRV-31)
     runs-on: ubuntu-latest
@@ -222,10 +222,10 @@ jobs:
           git -C "$RUNNER_TEMP/remotion" checkout --quiet -B soak "$sha"
       - name: Soak
         env:
-          CARTOGRAPH_SOAK_REPO: ${{ runner.temp }}/remotion
-          CARTOGRAPH_SOAK_MINUTES: "30"
-          CARTOGRAPH_SOAK_OUT: ${{ github.workspace }}/soak
-        run: cargo test --locked --profile perf -p cartograph-cli --test soak -- --ignored --nocapture
+          CARTOLINE_SOAK_REPO: ${{ runner.temp }}/remotion
+          CARTOLINE_SOAK_MINUTES: "30"
+          CARTOLINE_SOAK_OUT: ${{ github.workspace }}/soak
+        run: cargo test --locked --profile perf -p cartoline-cli --test soak -- --ignored --nocapture
       - name: Results
         if: always()
         run: cat soak/soak.md >> "$GITHUB_STEP_SUMMARY" || true

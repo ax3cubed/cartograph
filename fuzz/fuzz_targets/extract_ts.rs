@@ -2,7 +2,7 @@
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
-    cartograph_fuzz::extract("src/a.ts", data);
-    cartograph_fuzz::extract("src/a.tsx", data);
-    cartograph_fuzz::extract("src/a.js", data);
+    cartoline_fuzz::extract("src/a.ts", data);
+    cartoline_fuzz::extract("src/a.tsx", data);
+    cartoline_fuzz::extract("src/a.js", data);
 });

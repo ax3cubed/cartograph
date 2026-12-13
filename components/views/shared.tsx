@@ -47,7 +47,7 @@ export function Page({ icon, head, empty, when, indexing, children }: { icon?: L
   const mode = useMode();
   const instead = (node: ReactNode) => <main className="view-main" aria-labelledby={`${head.id}-h`}><ViewHead {...head} />{node}</main>;
   // Without the binary (pnpm dev, a static host) there is no index to read, and nothing stands in for one.
-  if (mode === "demo") return instead(<EmptyState icon={icon} title="These views read your index" body="Nothing answered at this address, so there is no index to read. Open the app from the command line with cartograph open." />);
+  if (mode === "demo") return instead(<EmptyState icon={icon} title="These views read your index" body="Nothing answered at this address, so there is no index to read. Open the app from the command line with cartoline open." />);
   if (hash === "indexing" || indexing) return instead(<IndexingEmpty />);
   if (empty && (when || hash === "empty")) return instead(<EmptyState icon={icon} {...empty} />);
   return <>{children}</>;

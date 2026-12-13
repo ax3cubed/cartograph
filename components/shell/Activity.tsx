@@ -16,7 +16,7 @@ import "./activity.css";
 const PAGE = 50;
 const NONE: Row[] = [];
 const ICON = { index: Hammer, sync: RefreshCw, correction: SlidersHorizontal, warning: AlertTriangle } as const;
-const READ_KEY = "cartograph.activity-read"; // demo only: ids the user has read; live read state is on the server
+const READ_KEY = "cartoline.activity-read"; // demo only: ids the user has read; live read state is on the server
 
 const loadRead = (): string[] => { try { return JSON.parse(localStorage.getItem(READ_KEY) ?? "[]"); } catch { return []; } };
 const saveRead = (ids: string[]) => { try { localStorage.setItem(READ_KEY, JSON.stringify(ids)); } catch { /* storage can be blocked */ } };
@@ -41,8 +41,8 @@ export default function Activity({ freshness }: { freshness?: Freshness }) {
   const items = useMemo<Item[]>(() => {
     const base: Item[] = live ? stored : getActivity().map((a) => (freshness && a.kind === "index" ? { ...a, at: freshness.builtAt } : a));
     const href = "/settings/indexing";
-    if (freshness?.state === "behind") return [{ id: "live-behind", at: freshness.builtAt, kind: "warning", text: `The index is ${behindText(freshness)} commits behind HEAD. Run cartograph sync to update it.`, unread: true, href }, ...base];
-    if (freshness?.state === "failed") return [{ id: "live-failed", at: freshness.builtAt, kind: "warning", text: "The index can't be read. Run cartograph sync; it resumes from the last batch.", unread: true, href }, ...base];
+    if (freshness?.state === "behind") return [{ id: "live-behind", at: freshness.builtAt, kind: "warning", text: `The index is ${behindText(freshness)} commits behind HEAD. Run cartoline sync to update it.`, unread: true, href }, ...base];
+    if (freshness?.state === "failed") return [{ id: "live-failed", at: freshness.builtAt, kind: "warning", text: "The index can't be read. Run cartoline sync; it resumes from the last batch.", unread: true, href }, ...base];
     return base;
   }, [freshness, live, stored]);
   const isUnread = (a: ActivityItem) => a.unread && !read.includes(a.id);

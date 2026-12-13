@@ -44,7 +44,7 @@ One authored moment: switching Network ⇄ Ontology morphs every node to its new
 
 ## Themes (decision D13, board S00)
 
-Dark is the default and lives on bare `:root` in `app/globals.css`. `:root[data-theme="light"]` overrides it, and `data-theme="system"` applies the light values under `prefers-color-scheme: light`. `lib/theme.ts` reads and writes `cartograph:appearance` and sets the `data-*` attributes; an inline script in `app/layout.tsx` sets them before paint. Every colour in CSS is a token. No hex literals in components, except domain hues that come from data.
+Dark is the default and lives on bare `:root` in `app/globals.css`. `:root[data-theme="light"]` overrides it, and `data-theme="system"` applies the light values under `prefers-color-scheme: light`. `lib/theme.ts` reads and writes `cartoline:appearance` and sets the `data-*` attributes; an inline script in `app/layout.tsx` sets them before paint. Every colour in CSS is a token. No hex literals in components, except domain hues that come from data.
 
 | Token | Used for | Dark | Light |
 | --- | --- | --- | --- |
@@ -121,7 +121,7 @@ One right-hand column holds the Details and Ask tabs. Right side only: free dock
 | --- | --- |
 | Width | `--sb-w` 400px, resizable 340 to 560px by dragging its left edge (arrow keys too) |
 | Collapsed | 44px strip of tab icons; Ask shows an unread dot |
-| Persistence | `localStorage` `cartograph:sidebar` as `{open, tab, width}` |
+| Persistence | `localStorage` `cartoline:sidebar` as `{open, tab, width}` |
 | Below 1180px | Overlay drawer at the same width, no scrim |
 | Below 640px | Bottom sheet with peek (title and KPIs), half and full heights |
 | Content | Each tab fills the column (`height: 100%`) and scrolls inside; no absolute positioning |
@@ -129,7 +129,7 @@ One right-hand column holds the Details and Ask tabs. Right side only: free dock
 Keys come from the keymap (see Keyboard): `]` toggles the sidebar, `/` opens Ask and focuses the composer, `Esc` in the composer returns focus to the map. Keys are ignored while typing in a field.
 
 - **Details:** sticky node header, then a jump bar (Overview, Connections, Changes, Corrections) over collapsible sections in that order. Inspectors push onto a back stack with a `‹ Back` crumb. Scroll resets on selection change.
-- **Ask** (Cartograph AI, mark `components/brand/AiMark.tsx`, board B1): one chat in three modes sharing one store (`components/ask/store.ts`, `cartograph:ask`): **Sidebar** (this tab), **Floating** (a movable, resizable panel on any route, minimises to a launcher) and **Full page** (`/ask`, laid out like Claire: no sidebar, past chats in a header history menu, a 660px conversation column, the composer as the hero of a new chat). An "Open in" menu switches modes; leaving the sidebar closes it. The composer (`components/ask/Composer.tsx`) is assistant-ui's `ComposerPrimitive` with `@` and `/` suggestions, one focus ring on the container, Enter sends, Shift+Enter breaks a line, Stop replaces Send while streaming. In the sidebar: thread oldest first, "Past questions" folded at the top, composer pinned to the bottom with the model picker, a removable `@name` context chip, suggestion chips only while the thread is empty. A citation selects the node and switches to Details with a `‹ Back to answer` crumb. An answer holds only sentences that passed the citation checker; when the checker removed some, a `--down` notice (cross icon, below the text, above the evidence chips) reads as board G13 does: `1 citation was dropped. The model cited <s>label</s>, but <why>. The sentence that relied on it was removed.` (up to three citations named, struck through in mono; a removed sentence that cited nothing is counted after them), and the Inspector lists the removed sentences. The steps list ends with `Checked citations against the index` and its count on the right, `6 of 7 kept`.
+- **Ask** (Cartoline AI, mark `components/brand/AiMark.tsx`, board B1): one chat in three modes sharing one store (`components/ask/store.ts`, `cartoline:ask`): **Sidebar** (this tab), **Floating** (a movable, resizable panel on any route, minimises to a launcher) and **Full page** (`/ask`, laid out like Claire: no sidebar, past chats in a header history menu, a 660px conversation column, the composer as the hero of a new chat). An "Open in" menu switches modes; leaving the sidebar closes it. The composer (`components/ask/Composer.tsx`) is assistant-ui's `ComposerPrimitive` with `@` and `/` suggestions, one focus ring on the container, Enter sends, Shift+Enter breaks a line, Stop replaces Send while streaming. In the sidebar: thread oldest first, "Past questions" folded at the top, composer pinned to the bottom with the model picker, a removable `@name` context chip, suggestion chips only while the thread is empty. A citation selects the node and switches to Details with a `‹ Back to answer` crumb. An answer holds only sentences that passed the citation checker; when the checker removed some, a `--down` notice (cross icon, below the text, above the evidence chips) reads as board G13 does: `1 citation was dropped. The model cited <s>label</s>, but <why>. The sentence that relied on it was removed.` (up to three citations named, struck through in mono; a removed sentence that cited nothing is counted after them), and the Inspector lists the removed sentences. The steps list ends with `Checked citations against the index` and its count on the right, `6 of 7 kept`.
 
 ## ViewSplit (views)
 
@@ -159,14 +159,14 @@ Views write with `replaceState`, so selecting a row never adds a history entry. 
 
 ## Keyboard (decision S08)
 
-Every shortcut is a row of `DEFAULT_SHORTCUTS` in `lib/settings.ts`. One dispatcher (`components/shell/Shortcuts.tsx`) reads the keymap, with the person's changes from Settings, Keyboard (`cartograph:keys`), and turns each key event into an action that the part of the app it belongs to listens for (`useAction` in `components/shell/keymap.ts`). Rebinding in Settings takes effect at once, on every route. A shortcut never fires while focus is in an `input`, `textarea`, `select` or a contenteditable, or while a dialog is open. `?` opens the list, built from the live keymap. Rows marked as a set (arrows, 1 2 3, + −) are listed but not rebound one by one.
+Every shortcut is a row of `DEFAULT_SHORTCUTS` in `lib/settings.ts`. One dispatcher (`components/shell/Shortcuts.tsx`) reads the keymap, with the person's changes from Settings, Keyboard (`cartoline:keys`), and turns each key event into an action that the part of the app it belongs to listens for (`useAction` in `components/shell/keymap.ts`). Rebinding in Settings takes effect at once, on every route. A shortcut never fires while focus is in an `input`, `textarea`, `select` or a contenteditable, or while a dialog is open. `?` opens the list, built from the live keymap. Rows marked as a set (arrows, 1 2 3, + −) are listed but not rebound one by one.
 
 ## Saving settings
 
 | Setting kind | Behaviour |
 | --- | --- |
 | App-only (appearance, keyboard, models, privacy) | Saves on change. Show "Saved" beside the control for 2 seconds. No Save button. |
-| File-backed (writes `cartograph.yaml`) | Edits are drafts. A sticky bar at the bottom shows the change count, "Discard" and "Save to cartograph.yaml". Leaving with unsaved edits asks first. |
+| File-backed (writes `cartoline.yaml`) | Edits are drafts. A sticky bar at the bottom shows the change count, "Discard" and "Save to cartoline.yaml". Leaving with unsaved edits asks first. |
 
 Never mix the two on one page without a heading that says which is which.
 
@@ -179,6 +179,6 @@ Never mix the two on one page without a heading that says which is which.
 ## Copy rules
 
 - Sentence case everywhere. Plain words. No exclamation marks.
-- A control names its action: "Save to cartograph.yaml", "Add repository", not "OK" or "Submit".
+- A control names its action: "Save to cartoline.yaml", "Add repository", not "OK" or "Submit".
 - Empty state: what will appear, why it is not there yet, one action that fills it.
-- Never promise an action that does not exist. Cartograph is local only: no hosted sharing, webhooks or pull-request integrations.
+- Never promise an action that does not exist. Cartoline is local only: no hosted sharing, webhooks or pull-request integrations.

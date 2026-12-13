@@ -1,16 +1,16 @@
 # Phase 1: the indexer vertical slice (IDX-03 to IDX-07)
 
-Measured results for the first slice of phase 1 in [the implementation plan](../architecture.html): the store, the gix walk, the extractors and fact cache, the replay engine and `cartograph index`. Each check can be re-run from the ignored tests named below. Method as in [phase0.md](phase0.md).
+Measured results for the first slice of phase 1 in [the implementation plan](../architecture.html): the store, the gix walk, the extractors and fact cache, the replay engine and `cartoline index`. Each check can be re-run from the ignored tests named below. Method as in [phase0.md](phase0.md).
 
 **Status.** Run on 22 Nov 2026. Same machine as phase 0: Apple M4 (10 cores), 24 GB, macOS 26, rustc 1.100.0. **Not a quiet machine**: the load average was 10 to 11 during the timed runs. Counts and equalities are exact; times are upper bounds.
 
-**Fixture.** The phase 0 bare clone of remotion, read at `2b1b0c9` (9,498 first-parent commits) unless stated. Every run writes under a temporary `CARTOGRAPH_HOME`, never `~/.cartograph`.
+**Fixture.** The phase 0 bare clone of remotion, read at `2b1b0c9` (9,498 first-parent commits) unless stated. Every run writes under a temporary `CARTOLINE_HOME`, never `~/.cartoline`.
 
 ## Gate
 
 | Gate line | Measured | Result |
 | --- | --- | --- |
-| `cartograph index <repo>` writes one SQLite index; every import link carries the commit that opened it and, where removed, the commit that closed it | remotion at `2b1b0c9`: 36,037 links, 36,628 intervals (24,540 open at head), one 83 MB file | **Pass** |
+| `cartoline index <repo>` writes one SQLite index; every import link carries the commit that opened it and, where removed, the commit that closed it | remotion at `2b1b0c9`: 36,037 links, 36,628 intervals (24,540 open at head), one 83 MB file | **Pass** |
 | The tree equals `ls-tree` | The walk yields 9,498 steps; the tree rebuilt from them equals `git ls-tree -r` (git's own output) at 24 sampled commits, the last one head | **Pass** |
 | Replayed links equal a from-scratch index at 24 sampled commits | Equal at 24 of 24. The written intervals reproduce the link set at all 24, and the links queried from the index file as of each sampled sha equal the from-scratch index | **Pass** |
 | Resolutions of the order of 60,039, not 37.8 million | **420,590** | **Partial**: 90× below 37.8 million, 7× above 60,039. See "Resolutions" below |
@@ -20,14 +20,14 @@ Measured results for the first slice of phase 1 in [the implementation plan](../
 
 ## The research's six checks, in Rust (IDX-06)
 
-From `crates/cartograph-index/tests/remotion.rs` (`CARTOGRAPH_REMOTION=<clone> cargo test --release -p cartograph-index --test remotion -- --ignored --nocapture`):
+From `crates/cartoline-index/tests/remotion.rs` (`CARTOLINE_REMOTION=<clone> cargo test --release -p cartoline-index --test remotion -- --ignored --nocapture`):
 
 | Check | Result |
 | --- | --- |
 | 1. Tree equals git at sampled commits | Equal at 24 (paths and blob ids, tracked files), and at head |
 | 2. Replayed links equal a from-scratch index | Equal at 24 of 24. From scratch takes 41 ms a commit |
 | 3. Written intervals reproduce the link set at each sampled step | Equal at 24 of 24 |
-| 4. Replay without the reverse index writes identical intervals | Identical over the first 400 steps: 33,075 resolutions without the reverse index, 2,318 with it. The full ablation would take about an hour at the measured cost per resolution, so it is bounded by `CARTOGRAPH_ABLATION=<steps>`; the property test runs it in full on every generated history |
+| 4. Replay without the reverse index writes identical intervals | Identical over the first 400 steps: 33,075 resolutions without the reverse index, 2,318 with it. The full ablation would take about an hour at the measured cost per resolution, so it is bounded by `CARTOLINE_ABLATION=<steps>`; the property test runs it in full on every generated history |
 | 5. An incremental run over the last 100 commits ends in the same state | Same intervals and open links. 1.3 s, including the walk of the 100 commits |
 | 6. Resolutions | 420,590 (most in one step: 10,669) |
 
@@ -39,7 +39,7 @@ The large steps are almost all one package's `tsconfig.json` or `package.json` c
 
 ## Extraction (IDX-05)
 
-From `crates/cartograph-index/tests/extract_remotion.rs`:
+From `crates/cartoline-index/tests/extract_remotion.rs`:
 
 | | |
 | --- | --- |
@@ -62,7 +62,7 @@ From `crates/cartograph-index/tests/extract_remotion.rs`:
 
 ## Walk (IDX-04)
 
-`crates/cartograph-git/tests/remotion.rs`: 9,498 steps and 138,141 regular-file change events (no filter), 1.6 s with author and summary read per commit; equal to `git ls-tree -r` at 24 sampled commits. With the tracked-path filter, 108,444 events.
+`crates/cartoline-git/tests/remotion.rs`: 9,498 steps and 138,141 regular-file change events (no filter), 1.6 s with author and summary read per commit; equal to `git ls-tree -r` at 24 sampled commits. With the tracked-path filter, 108,444 events.
 
 ## The index file (IDX-07)
 
@@ -79,8 +79,8 @@ From `crates/cartograph-index/tests/extract_remotion.rs`:
 ## Performance pass: interned keys, a memo and a pipeline (IDX-06, IDX-07)
 
 The gaps above (replay 37.4 s against the research's 385 ms, 1.3 s for 100 commits against 105 ms,
-1.31 GB against 1 GB, nothing overlapping) got three changes in `crates/cartograph-facts/src/replay.rs`
-and `crates/cartograph-index/src/build.rs`:
+1.31 GB against 1 GB, nothing overlapping) got three changes in `crates/cartoline-facts/src/replay.rs`
+and `crates/cartoline-index/src/build.rs`:
 
 1. **Interned keys.** What the resolver's file system logs, the reverse index and each reference's key
    list are `u32` ids, not `Arc<str>`. A re-resolution that reads the same keys no longer rewrites the
@@ -110,7 +110,7 @@ Before and after, same machine as above (Apple M4, load average 10 to 40 from ot
 | Resolutions, whole history | 420,888 | 235,997 (181,691 more references settled from the memo) | about 400k, within 10%: met |
 | Last 100 commits, in memory, on that replay | 1.09 s, 17,801 resolutions | 0.75 s, 9,378 resolutions (0.44 to 0.60 s with folder batches) | 105 ms: **not reached** |
 | Whole test run (walk, warm facts, replay), instructions retired | 909 billion | 659 billion | |
-| Cold `cartograph index` of v4.0.399 (6,647 commits), `cargo xtask large-repos --row remotion`: peak memory | 1,271 MB | 806, 852 and 907 MB in three runs | 1,024 MB: met |
+| Cold `cartoline index` of v4.0.399 (6,647 commits), `cargo xtask large-repos --row remotion`: peak memory | 1,271 MB | 806, 852 and 907 MB in three runs | 1,024 MB: met |
 | Same, instructions retired | 1,605 billion | 1,503 to 1,512 billion | |
 | Same, time in the build (`total_ms` in `run.stats`) | 46.4 s | 37.1 s (walk, extract and replay now overlap) | 60 s: met |
 | Same, wall time of the process | 60.2 and 62.0 s | 55.5, 62.9 and 76.2 s (load average 13 to 40) | 60 s: noise-bound |
@@ -142,7 +142,7 @@ Format 6 keeps the index self-contained and removes the second kind: `fact` hold
 payload_id), and `fact_payload` holds each distinct payload once with its SHA-256. The cache copy
 stays. Dropping the index's copy instead would make every reader of facts (`config.rs`,
 `aliases.rs`, `contracts.rs`, `codegen.rs`, `http.rs`, `events.rs`, `overlay.rs`, `scip.rs`, the sync
-rehydrate, and at query time `versions.rs` and `scip.rs` in cartograph-query) depend on a file that
+rehydrate, and at query time `versions.rs` and `scip.rs` in cartoline-query) depend on a file that
 is documented as deletable, shared between workspaces and never pruned against any index; the
 `adapters` rows are an aggregate the cache doesn't hold, the `tables` and `entries` scans aren't
 cached at all and SCIP rows come from an imported file, not from the blob; and `verify` could no
@@ -174,8 +174,8 @@ not fold the same way (6,232 distinct in 7,460 rows: they carry positions), so t
 there, not in facts. At remotion v4.0.399 the index was 304 MB with 60 MB of fact payload; format 6
 brings it to 200 MB (measured on 10 Dec 2026, see "Remotion after format 6" below).
 
-**Not covered here.** `cartograph sync`'s first build of a workspace still reads all its steps
-before replaying; only `build_single` (`cartograph index`, rebuild) streams. The
+**Not covered here.** `cartoline sync`'s first build of a workspace still reads all its steps
+before replaying; only `build_single` (`cartoline index`, rebuild) streams. The
 `remotion_six_checks_and_the_stage_1_gate` test fails at check 2 on the first sampled commit, on
 the base commit too: it compares the index's `http` links, added in phase 4, with an import-only
 from-scratch index. It is `#[ignore]`d and was left as it is.
@@ -187,14 +187,14 @@ The fixture is `support::tsconfig_monorepo_history` in `fixtures/gen`: 60 packag
 nested folders, a tsconfig per package extending the root's `paths`, seven references per file,
 then commits that rewrite sources, add and delete files, edit a package tsconfig's
 `compilerOptions` every 23rd commit and a package.json's `exports` every 41st. Re-run with
-`cargo test --profile perf -p cartograph-fixtures --test perf -- --ignored --nocapture replay_bench`
-(`CARTOGRAPH_BENCH_COMMITS`, `CARTOGRAPH_BENCH_PHASE`); it also checks the replay against a
+`cargo test --profile perf -p cartoline-fixtures --test perf -- --ignored --nocapture replay_bench`
+(`CARTOLINE_BENCH_COMMITS`, `CARTOLINE_BENCH_PHASE`); it also checks the replay against a
 from-scratch index at about seven sampled steps.
 
 Profiling the replay on that fixture put 37% of `Replay::apply` in finding the importer's tsconfig
 (each importer starts a cold resolver, so each re-read and re-parsed its tsconfig and `extends`
 chain) and about 15% in the replay file system's path handling. Three changes in
-`crates/cartograph-facts/src/replay.rs` and `fs.rs`:
+`crates/cartoline-facts/src/replay.rs` and `fs.rs`:
 
 1. **A tsconfig memo** per (folder, extension), with its own keys, under the same `scoped` and
    `named` guards as the resolution memo. The resolution then runs with that tsconfig
@@ -271,7 +271,7 @@ On remotion format 6 takes a third off the file, much more than the 8 to 11% on 
 repositories: remotion's 46,000 package.json versions mostly repeat the same `manifest-js` payload.
 
 **Peak memory did not regress.** #60 reported 1.02 to 1.10 GB on openai-node against 0.76 to 0.93 GB
-for the base, on a loaded machine. Re-run here, cold `cartograph --json index` on openai-node at
+for the base, on a loaded machine. Re-run here, cold `cartoline --json index` on openai-node at
 `467a082` (1,992 first-parent commits), three runs each, interleaved, load average 8 to 10:
 
 | openai-node | Base (`4b9c611`) | New (`b5f8874`) |

@@ -5,13 +5,13 @@
 //! Each benchmark goes through a public entry point, not a module's internals, so a rewrite behind
 //! it (the resolver is being rewritten on another branch) keeps the benchmark and its budget:
 //!
-//! - `extract/<lang>`: `cartograph_parse::extractor_for` and `Extractor::extract`, one file per kind.
-//! - `resolve/*`: `cartograph_facts::from_scratch` (the oracle every replay must equal) and
-//!   `cartograph_facts::Replay::apply` (the incremental resolver a build drives), both re-exported
+//! - `extract/<lang>`: `cartoline_parse::extractor_for` and `Extractor::extract`, one file per kind.
+//! - `resolve/*`: `cartoline_facts::from_scratch` (the oracle every replay must equal) and
+//!   `cartoline_facts::Replay::apply` (the incremental resolver a build drives), both re-exported
 //!   at the crate root. Facts come from the extractors, so the inputs don't depend on fact layout.
-//! - `intervals/*`: `cartograph_index::bench::write_history`, a `#[doc(hidden)]` shim over the
+//! - `intervals/*`: `cartoline_index::bench::write_history`, a `#[doc(hidden)]` shim over the
 //!   `Rows` writer a build uses (commits, lineages, links, intervals, in batches).
-//! - `routes/*`: `cartograph_index::links::http::{normalise, normalise_route, match_segs,
+//! - `routes/*`: `cartoline_index::links::http::{normalise, normalise_route, match_segs,
 //!   from_scratch}`: template normalising, the direct matcher, and the trie resolver.
 
 use std::collections::HashMap;
@@ -19,11 +19,11 @@ use std::hint::black_box;
 use std::sync::Arc;
 use std::time::Duration;
 
-use cartograph_git::{Change, CommitStep, ObjectId};
-use cartograph_index::links::http::{
+use cartoline_git::{Change, CommitStep, ObjectId};
+use cartoline_index::links::http::{
     self, Alias, CallSite, Kind, RouteSite, Site, SiteKey, call_target,
 };
-use cartograph_parse::{BlobFacts, extractor_for};
+use cartoline_parse::{BlobFacts, extractor_for};
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 
 // ---------------------------------------------------------------------------------------------
@@ -205,7 +205,7 @@ fn history(
     n: usize,
     steps: usize,
     per: usize,
-) -> (Vec<CommitStep>, cartograph_index::extract::Facts) {
+) -> (Vec<CommitStep>, cartoline_index::extract::Facts) {
     let mut facts = HashMap::new();
     let mut out = Vec::new();
     let mut version = vec![0usize; n];
@@ -402,16 +402,16 @@ fn resolve(c: &mut Criterion) {
     let mut g = c.benchmark_group("resolve");
     g.sample_size(10);
     g.bench_function("from_scratch_500_files", |b| {
-        b.iter(|| black_box(cartograph_facts::from_scratch(black_box(&tree))))
+        b.iter(|| black_box(cartoline_facts::from_scratch(black_box(&tree))))
     });
     let (steps, facts) = history(300, 50, 5);
-    let changes: Vec<Vec<cartograph_facts::replay::Change>> = steps
+    let changes: Vec<Vec<cartoline_facts::replay::Change>> = steps
         .iter()
-        .map(|s| cartograph_index::build::changes_of(s, &facts))
+        .map(|s| cartoline_index::build::changes_of(s, &facts))
         .collect();
     g.bench_function("replay_300_files_50_steps", |b| {
         b.iter(|| {
-            let mut r = cartograph_facts::Replay::default();
+            let mut r = cartoline_facts::Replay::default();
             for (seq, ch) in changes.iter().enumerate() {
                 r.apply(ch, seq as u64);
             }
@@ -430,11 +430,11 @@ fn intervals(c: &mut Criterion) {
             || {
                 let d = tempfile::tempdir().expect("a temp folder");
                 let ix =
-                    cartograph_store::Index::create(&d.path().join("index.db")).expect("an index");
+                    cartoline_store::Index::create(&d.path().join("index.db")).expect("an index");
                 (d, ix)
             },
             |(d, ix)| {
-                let (links, ivs) = cartograph_index::bench::write_history(&ix.conn, &steps, &facts)
+                let (links, ivs) = cartoline_index::bench::write_history(&ix.conn, &steps, &facts)
                     .expect("written");
                 assert!(links > 0 && ivs >= links);
                 drop(ix);

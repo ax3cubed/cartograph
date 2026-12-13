@@ -1,10 +1,10 @@
 # Roadmap
 
-This is the plan for taking Cartograph from a prototype on demo data to a tool that maps real workspaces. It is split into seven stages, listed in the order they are planned. Each stage has a "done when" line that says what has to be true before it counts as finished.
+This is the plan for taking Cartoline from a prototype on demo data to a tool that maps real workspaces. It is split into seven stages, listed in the order they are planned. Each stage has a "done when" line that says what has to be true before it counts as finished.
 
 ## Current status
 
-Cartograph is an early prototype.
+Cartoline is an early prototype.
 
 - **Released:** v0.1.0 (2026-11-10). The interactive map on a bundled demo workspace called `northwind`, hand-authored in `lib/workspace.ts`. See the [changelog](../CHANGELOG.md) for the feature list.
 - **Released:** v0.2.0 (2026-11-10). Bring-your-own-model answers for "Ask the map". This is a small first step towards stage 6.
@@ -90,7 +90,7 @@ The design has been tested by experiment on the public remotion repository (35,4
 
 ## Proposing changes to the roadmap
 
-The roadmap is open to change. To propose one, [open an issue](https://github.com/ax3cubed/cartograph/issues/new/choose) with the feature request form and say:
+The roadmap is open to change. To propose one, [open an issue](https://github.com/ax3cubed/cartoline/issues/new/choose) with the feature request form and say:
 
 - which stage it affects, or that it is a new stage;
 - what you would add, remove or reorder;

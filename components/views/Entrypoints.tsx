@@ -100,7 +100,7 @@ function Detail({ ws, e, names }: { ws: string | undefined; e: Entrypoint; names
       </div>
       <div>
         <span className="view-k">Consumers · {detail ? `${consumers.length} known` : e.consumers}</span>
-        {detail && consumers.length === 0 && <p className="view-note ep-none">No consumers found. Callers outside the workspace aren&apos;t visible. Declare them as clients in cartograph.yaml to count them.</p>}
+        {detail && consumers.length === 0 && <p className="view-note ep-none">No consumers found. Callers outside the workspace aren&apos;t visible. Declare them as clients in cartoline.yaml to count them.</p>}
         {consumers.map((c, i) => (
           <div key={c.link ?? c.name ?? i} className="ep-con">
             <span className="ep-ic" aria-hidden>{(c.node ? names(c.node) : c.name ?? "").slice(0, 2).toUpperCase()}</span>

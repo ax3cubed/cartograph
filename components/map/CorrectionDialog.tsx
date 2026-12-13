@@ -1,7 +1,7 @@
 "use client";
 
 // FE-14: correct one link. The verb, an optional target or level and a required reason go to the server, which checks
-// them against the index; the preview is the server's diff of cartograph.overrides.yaml, and Save writes it. The map
+// them against the index; the preview is the server's diff of cartoline.overrides.yaml, and Save writes it. The map
 // changes when the index has applied the entry, not before. The reason is the user's text and is shown as text.
 import { useEffect, useRef, useState } from "react";
 import type { LinkDetail, NodeDetail } from "@/lib/api";
@@ -59,7 +59,7 @@ export default function CorrectionDialog({ ws, d, onClose }: { ws: string; d: Li
     setBusy(true);
     try {
       await saveCorrection(ws, JSON.parse(body));
-      toast("Saved to cartograph.overrides.yaml. The map updates when the index has applied it.");
+      toast("Saved to cartoline.overrides.yaml. The map updates when the index has applied it.");
       onClose();
     } catch (e) {
       setErr(said(e));
@@ -110,7 +110,7 @@ export default function CorrectionDialog({ ws, d, onClose }: { ws: string; d: Li
         <p id="cd-count" className={reasonLen > MAX_REASON ? "cd-count is-over" : "cd-count"}>{reasonLen} / {MAX_REASON}. Written to the file for the next reader.</p>
         {err && <p className="cd-err" role="alert">{err}</p>}
         <div className="cd-preview" aria-live="polite">
-          <span className="cd-k">Change to cartograph.overrides.yaml</span>
+          <span className="cd-k">Change to cartoline.overrides.yaml</span>
           {diff ? <pre>{diff.split("\n").map((l, i) => <span key={i} className={l.startsWith("+") ? "is-add" : l.startsWith("-") ? "is-del" : undefined}>{l}{"\n"}</span>)}</pre>
             : <p className="cd-none">{problem && f.reason ? problem : "The change shows here once the form is complete."}</p>}
         </div>

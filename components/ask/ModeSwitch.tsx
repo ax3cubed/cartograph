@@ -16,7 +16,7 @@ const PLACES = [
 ] as const;
 
 /** Window event that closes the map's sidebar: the chat left it, so the map gets the room back. */
-export const SIDEBAR_CLOSE_EVENT = "cartograph:sidebar-close";
+export const SIDEBAR_CLOSE_EVENT = "cartoline:sidebar-close";
 
 /** Moves the chat. The thread stays the same; only where it shows changes. */
 export function useMoveAsk() {
