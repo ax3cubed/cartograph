@@ -66,7 +66,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
-- Renamed from Cartograph to Cartoline: the command, crates (`cartoline-*`), npm packages, Homebrew formula, `CARTOLINE_*` environment variables, the home folder (`~/.cartoline`), HTTP headers (`Cartoline-State`, `Cartoline-Generation`), docs and site. Another code-mapping tool publishes as `cartograph`; the C mark stays and the wordmark is redrawn. Nothing had been published under the old name.
 - `Answer` has an optional `by` field naming the model that worded it.
 - The landing page (`site/`) now describes the finished product and has a research section in place of the roadmap. The README and `docs/ROADMAP.md` remain the record of what is built.
 
