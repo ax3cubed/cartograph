@@ -18,7 +18,7 @@
 //!   allocator's arena retention (SRV-31's first nightly, 1.6 to 1.9 GB) fails it.
 //! - `CARTOLINE_SOAK_SYNC_SECONDS`: seconds between syncs, default 20.
 //! - `CARTOLINE_SOAK_OUT`: a folder for `soak.md` and `soak.csv` (seconds, RSS, and on Linux
-//!   its anonymous and file-backed parts, in MB).
+//!   its anonymous and file-backed parts and the anonymous part in transparent huge pages, in MB).
 //!
 //! It fails when the server exits, a read answers 5xx or not at all, a stream ends, a sync fails,
 //! memory passes the ceiling, or memory keeps growing: the peak of the last fifth of the run more
@@ -216,6 +216,22 @@ fn rss_split_mb(pid: u32) -> Option<(f64, f64)> {
             .ok()
     };
     Some((kb("RssAnon:")? / 1024.0, kb("RssFile:")? / 1024.0))
+}
+
+/// The anonymous memory in transparent huge pages, in MB, from `/proc/<pid>/smaps_rollup`
+/// (Linux). On one commit the heap's floor sat ~300 MB higher on some nights than on others; a
+/// huge page is resident whole however little of it the allocator still uses, so this tells that
+/// apart from the server holding more.
+fn anon_huge_mb(pid: u32) -> Option<f64> {
+    let rollup = std::fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).ok()?;
+    let line = rollup.lines().find(|l| l.starts_with("AnonHugePages:"))?;
+    let kb: f64 = line["AnonHugePages:".len()..]
+        .trim()
+        .trim_end_matches("kB")
+        .trim()
+        .parse()
+        .ok()?;
+    Some(kb / 1024.0)
 }
 
 fn rss_mb(pid: u32) -> Option<f64> {
@@ -496,6 +512,7 @@ fn soak_readers_streams_and_syncs_hold_memory_flat() {
     let total = Duration::from_secs_f64(minutes * 60.0);
     let mut samples: Vec<(f64, f64)> = Vec::new();
     let mut split: Vec<Option<(f64, f64)>> = Vec::new();
+    let mut huge: Vec<Option<f64>> = Vec::new();
     let mut child = server;
     while started.elapsed() < total {
         if let Ok(Some(status)) = child.child.try_wait() {
@@ -506,6 +523,7 @@ fn soak_readers_streams_and_syncs_hold_memory_flat() {
             Some(m) => {
                 samples.push((started.elapsed().as_secs_f64(), m));
                 split.push(rss_split_mb(pid));
+                huge.push(anon_huge_mb(pid));
             }
             None => fail(&failures, "no resident memory for the server".into()),
         }
@@ -577,12 +595,24 @@ fn soak_readers_streams_and_syncs_hold_memory_flat() {
         let out = PathBuf::from(out);
         std::fs::create_dir_all(&out).unwrap();
         std::fs::write(out.join("soak.md"), &summary).unwrap();
-        let csv: String = std::iter::once("seconds,rss_mb,anon_mb,file_mb\n".to_owned())
-            .chain(samples.iter().zip(&split).map(|((t, m), s)| match s {
-                Some((a, f)) => format!("{t:.1},{m:.1},{a:.1},{f:.1}\n"),
-                None => format!("{t:.1},{m:.1},,\n"),
-            }))
-            .collect();
+        let mb = |v: Option<f64>| v.map_or(String::new(), |v| format!("{v:.1}"));
+        let csv: String =
+            std::iter::once("seconds,rss_mb,anon_mb,file_mb,anon_huge_mb\n".to_owned())
+                .chain(
+                    samples
+                        .iter()
+                        .zip(&split)
+                        .zip(&huge)
+                        .map(|(((t, m), s), h)| {
+                            format!(
+                                "{t:.1},{m:.1},{},{},{}\n",
+                                mb(s.map(|s| s.0)),
+                                mb(s.map(|s| s.1)),
+                                mb(*h)
+                            )
+                        }),
+                )
+                .collect();
         std::fs::write(out.join("soak.csv"), csv).unwrap();
     }
     drop(child);
