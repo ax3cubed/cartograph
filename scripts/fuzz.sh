@@ -20,7 +20,11 @@ mkdir -p "$work/$target"
 # ASan's quarantine (freed memory held back to catch use-after-free) is 256 MB by default and counts
 # toward libFuzzer's RSS limit, so any target that allocates and frees a lot trips -rss_limit_mb=256
 # without leaking a byte. 2 MB still catches an immediate use-after-free and leaves the limit about the target.
-export ASAN_OPTIONS="${ASAN_OPTIONS:-quarantine_size_mb=2}"
+# ASan also keeps the call stack of every allocation, each distinct one for the rest of the run. A
+# recursive parser (toml_edit in config_edit) makes a new 30-frame stack for each new mix of nesting:
+# 3 million TOML inputs left 700,000 stacks (180 MB) and the nightly at 256 MB. 12 frames left 33,000
+# (9 MB), and a report still shows where in our code the memory was allocated and freed.
+export ASAN_OPTIONS="${ASAN_OPTIONS:-quarantine_size_mb=2:malloc_context_size=12}"
 # cargo-fuzz defaults to the triple it was built for; a prebuilt one (CI) is static musl, which ASan
 # can't use. Build for the toolchain's own host instead.
 host=$(rustc "+$nightly" -vV | sed -n 's/^host: //p')

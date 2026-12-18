@@ -480,6 +480,13 @@ pub fn parse(text: &str) -> Result<Parsed, Invalid> {
             "remove corrections that no longer apply",
         ));
     }
+    if let Some((line, message)) = crate::yaml::too_deep(text) {
+        return Err(invalid(
+            line,
+            message,
+            "write the lists and maps in block style, one item per line",
+        ));
+    }
     let located = |e: serde_norway::Error| {
         let line = e.location().map_or(0, |l| l.line());
         invalid(line, e.to_string(), "fix the YAML at that place")

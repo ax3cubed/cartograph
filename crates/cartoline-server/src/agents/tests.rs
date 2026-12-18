@@ -488,3 +488,18 @@ fn the_server_calls() {
         Err(AgentError::UnknownAgent(_))
     ));
 }
+
+/// HD-07: the config_edit nightly ran out of memory every night from 13 December. Not one input:
+/// toml_edit builds each nested array and inline table a stack frame deeper, and AddressSanitizer
+/// keeps every distinct allocation stack it sees, so each new mix of `[` and `{` grew its stack
+/// depot for good. scripts/fuzz.sh records fewer frames per stack now; these are inputs the runs
+/// stopped on, kept so a change to the editors still meets them.
+#[test]
+fn inputs_config_edit_ran_out_of_memory_on_still_edit() {
+    for old in [
+        include_bytes!("config_edit_oom_1.bin").as_slice(),
+        include_bytes!("config_edit_oom_2.bin").as_slice(),
+    ] {
+        fuzz_edit(std::str::from_utf8(old).unwrap());
+    }
+}
