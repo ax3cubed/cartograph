@@ -11,42 +11,29 @@
 </p>
 
 > [!NOTE]
-> **Status: early prototype.** The current release, v0.2.0, is the interactive map running on a bundled demo workspace called `northwind`. There is no indexer yet, so Cartoline cannot load your own repositories. The [roadmap](docs/ROADMAP.md) describes how that gets built.
+> **Status: v0.3.0, the first release that maps your own repositories.** It runs entirely on your machine: it reads your repositories' git history, writes an index to its own folder and serves the app on 127.0.0.1. The [roadmap](docs/ROADMAP.md) lists what is done and what is next.
 
 ![The Network layout showing six services and the links between them](site/assets/screens/network.png)
 
 ## What it does
 
-Cartoline models a workspace as an ontology: workspace → service → module → file. Every node carries a plain description of what it does. The relationships between nodes are typed (imports, calls, HTTP, events, database), and each one records the commit that added it and the commit that removed it. That history lets you scrub the map through time. Several repositories or services sit in one map, and links that cross a service boundary are drawn and counted.
+Cartoline models a workspace as an ontology: workspace → service → module → file → symbol. The relationships between nodes are typed (imports, calls, HTTP, events, tables, gRPC), and each one records the commit that added it and the commit that removed it. That history lets you scrub the map through time. Several repositories sit on one map and one timeline, and links that cross a service boundary carry their evidence and a confidence level: exact, likely or guessed.
 
 It is built for two readers:
 
 - A developer new to a codebase, asking what a thing is, what it touches and why it changed.
 - A lead or architect reviewing coupling across services and how dependencies drift over time.
 
-The current release includes:
+What you get:
 
-- **Three layouts.** Network, Adaptive and Ontology, with a morph between them. In Adaptive, links act like springs and you can drag nodes to rearrange the map.
-- **Focus view.** Open a node to see "Depends on" on one side and "Used by" on the other.
-- **Time scrubber.** Step through history commit by commit. Added links flash lime. Removed links ghost coral.
-- **Side panel.** Links, cross-service links, churn, fan-in and fan-out for the selected node, with a trend chart, the relationship changes behind the numbers and the strongest links.
-- **Navigation.** Workspace tree, search, pins, a link-type filter and a minimum "used by" filter.
-- **Ask the map.** A deterministic graph engine answers four kinds of question: the impact of a change, the path between two things, what changed since a date, and what something does. Each answer cites the files and commits it used as clickable evidence. No language model is involved.
+- **An index of your history.** `cartoline init` finds the repositories, indexes their first-parent history once, and later syncs read only new commits. TypeScript, JavaScript, Go, Python and PHP are built in; a sandboxed [subprocess adapter](site/adapters.html) reads anything else.
+- **The map.** Network, Adaptive and Ontology layouts with a morph between them, a focus view, a time scrubber, a side panel of metrics, and WebGL for large workspaces.
+- **Corrections.** Fix a wrong link in the app or in a committed `cartoline.overrides.yaml`, with a reason. `cartoline check` fails CI on a stale correction or a broken architecture rule.
+- **Impact.** `cartoline impact` says what a branch, a commit range or your uncommitted changes would affect, across services.
+- **Ask the map.** An agent that answers by calling graph tools and checks its citations before it shows an answer. It works with no model, or with a model you choose: Anthropic, OpenAI, Gemini, or any OpenAI-compatible endpoint, local or hosted. Keys stay in your system keychain.
+- **MCP.** Coding agents query the map through eight tools over stdio, or loopback HTTP. `cartoline agents install` sets them up.
 
-## Bring your own model
-
-"Ask the map" can hand its evidence to a language model of your choice to word the answer. The graph engine still does the finding, so the model only sees what the map found.
-
-![The model picker open in the composer](site/assets/screens/model-picker.png)
-
-- **Any provider.** Anything with an OpenAI-compatible endpoint works, hosted or on your machine: Ollama, LM Studio, OpenRouter, OpenAI, Google Gemini, Anthropic's compatibility endpoint.
-- **Set it up in the UI.** Click "Choose a model" in the composer, pick a provider or paste a base URL, add a key if the provider needs one, and add up to six models.
-- **Pick per question.** The picker in the composer chooses the model (rows) and the reasoning effort (columns). Models without a reasoning setting ignore it. ULTRA sends the whole map as context instead of only the evidence for the question.
-- **Off by default.** With no model set up, answers come from the map and nothing leaves your browser.
-
-The app is now a static export with no server route, so model calls are switched off until the Cartoline binary serves them (plan item FE-20). Until then answers come from the map alone.
-
-Limits today: one provider at a time, the API key is kept in the browser's local storage, and the model words answers but does not call graph tools itself. See [SECURITY.md](SECURITY.md) before hosting it for other people.
+Nothing needs an account or a server. The only commands that contact another host are `sync --fetch` and Ask, when you choose a hosted model.
 
 ## Screenshots
 
@@ -66,35 +53,26 @@ Limits today: one provider at a time, the API key is kept in the browser's local
 
 ![Time scrubber](site/assets/screens/timeline.png)
 
-## Quick start
-
-You need Node 22 or newer and pnpm 11.
+## Install
 
 ```sh
-git clone https://github.com/ax3cubed/cartoline.git
-cd cartoline
-pnpm install
-pnpm dev
+brew install ax3cubed/tap/cartoline   # macOS and Linux
+npm install -g @ax3cubed/cartoline    # any platform with Node
+cargo install cartoline-cli --locked  # from source, with the app embedded
 ```
 
-Open http://localhost:3000. The demo workspace loads straight away. There is nothing to configure.
+Each release archive is signed with keyless cosign and attested (`gh attestation verify <archive> --repo ax3cubed/cartoline`). The macOS binaries are not notarised, so on a Mac use Homebrew, npm or cargo rather than a browser download.
 
-Other commands:
+## Quick start
 
-| Command | What it does |
-| --- | --- |
-| `pnpm build` | Static export to `out/`, plus `out/csp.json` (the inline script hashes for the CSP) |
-| `pnpm check:export` | After a build: one HTML file per route, no `app/api`, and `out/` within 6 MB raw and 1.8 MB brotli |
-| `pnpm check` | Run the assertions in `lib/workspace.check.ts` over the demo data and the Ask engine |
-| `pnpm exec tsc --noEmit` | Type-check |
+Go to the folder that holds your repositories:
 
-### Release builds (dry run)
+```sh
+cartoline init      # find the repositories, write cartoline.yaml, build the first index
+cartoline open      # serve the map on 127.0.0.1 and open the browser
+```
 
-Releases are not published yet. The `Release (dry run)` workflow builds the six targets with
-cargo-dist, attests each archive (`gh attestation verify <archive> --repo ax3cubed/cartoline`),
-signs it with keyless cosign, smoke-tests it, and packs the npm platform packages, all as workflow
-artifacts. The binaries are not notarised (macOS) or Authenticode-signed (Windows): on macOS, use
-Homebrew or `cargo install`, which don't set the quarantine flag a browser download does.
+`cartoline hooks install` keeps the index current after each commit. [Get started](site/get-started.html) walks through the rest, and the [command reference](site/cli.html) lists every command.
 
 ### Use it from Claude Code
 
@@ -108,75 +86,30 @@ over your local index and a one-line freshness note at start. Nothing leaves you
 On Claude Code before 2.1.275, run `/plugin marketplace add ax3cubed/cartoline` first, then
 `/plugin install cartoline@cartoline`.
 
+## Develop
+
+You need Node 22 or newer, pnpm 11, and Rust through rustup (the version is pinned in `rust-toolchain.toml`).
+
+```sh
+git clone https://github.com/ax3cubed/cartoline.git
+cd cartoline
+pnpm install
+pnpm build                                        # the binary embeds the app
+cargo install --path crates/cartoline-cli --locked
+```
+
+`pnpm dev` runs the app on http://localhost:3000 against the bundled demo workspace. [CONTRIBUTING.md](CONTRIBUTING.md) lists the checks CI runs.
+
 ## Project layout
 
 | Path | Contents |
 | --- | --- |
-| `app/` | Next.js App Router entry: layout, page and global styles |
-| `components/` | The map UI: the shell, the graph, the side panel and Ask |
-| `lib/` | The data model and demo workspace (`workspace.ts`), the Ask engine (`ask.ts`) and the checks (`workspace.check.ts`) |
-| `site/` | Static landing page. Deployable to any static host |
-| `brand/` | Logo files |
-| `docs/` | Project documentation, including the [roadmap](docs/ROADMAP.md) |
-
-The stack is Next.js 16 (App Router), React 19, TypeScript and d3-force.
-
-## How the data model works
-
-Three record types describe a workspace. They are defined in [`lib/workspace.ts`](lib/workspace.ts).
-
-```ts
-type Kind = "workspace" | "service" | "module" | "file";
-type LinkType = "imports" | "calls" | "http" | "event" | "db";
-
-interface Node {
-  id: string;
-  name: string;
-  kind: Kind;
-  parent: string | null;
-  service: string; // owning service id ("" for the workspace root)
-  path: string;
-  summary: string;
-  lang?: "TS" | "GO" | "PY";
-}
-
-interface Link {
-  from: string; // `from` depends on `to`
-  to: string;
-  type: LinkType;
-  added: string; // commit sha
-  removed?: string;
-}
-
-interface Commit {
-  sha: string;
-  date: string; // ISO day
-  author: string;
-  repo: string; // service id
-  message: string;
-}
-```
-
-- `parent` forms the ontology tree. `summary` is the plain description shown for the node.
-- A link reads "`from` depends on `to`".
-- A link is active on a given day when its `added` commit is dated on or before that day and it has no `removed` commit dated on or before that day. The scrubber picks the day. Everything on screen is computed from the links active on it.
-- The numbers in the side panel come from the same links. Fan-in counts active links that point into a node, or anything beneath it, from outside. Fan-out counts active links that leave it. Cross-service counts active links whose two ends belong to different services. Churn counts links added or removed in the 90 days before the selected date.
-
-The demo workspace is hand-authored in the same file: 6 services, 17 modules, 32 files, 48 links and 22 commits dated from February 2025 to October 2026.
-
-## Roadmap
-
-The work ahead is split into seven stages:
-
-1. Core indexer: a Rust CLI that turns a workspace's git history into one SQLite index file.
-2. Breadth: more languages, rename lineage, several repositories on one timeline, incremental updates.
-3. Real-data UI: the app reads the index and scales to large maps.
-4. Cross-service links: HTTP routes, events and tables matched across services, with evidence.
-5. Symbols and calls.
-6. AI: a tool-calling Ask agent with checked citations, and an MCP server.
-7. Hardening: fuzzing, fault injection and performance gates.
-
-Details and a "done when" line for each stage are in [docs/ROADMAP.md](docs/ROADMAP.md). The indexing method and the experiment behind it are written up in [docs/research](docs/research/README.md).
+| `crates/` | The Rust workspace: discovery, git, parsing, facts, the index and store, queries, the API, the server and the CLI |
+| `app/`, `components/`, `lib/` | The Next.js app, built as a static export the binary serves |
+| `plugins/` | The Claude Code plugin |
+| `fuzz/`, `bench/`, `e2e/` | Fuzz targets, benchmarks and the browser tests |
+| `site/` | The landing page and the reference pages |
+| `docs/` | The [roadmap](docs/ROADMAP.md), the [architecture](docs/architecture.html), the [decisions](docs/decisions.html) and the [research](docs/research/README.md) behind the indexing method |
 
 ## Contributing
 

@@ -1,24 +1,23 @@
 # Roadmap
 
-This is the plan for taking Cartoline from a prototype on demo data to a tool that maps real workspaces. It is split into seven stages, listed in the order they are planned. Each stage has a "done when" line that says what has to be true before it counts as finished.
+This is the plan that took Cartoline from a prototype on demo data to a tool that maps real workspaces. It is split into seven stages, listed in the order they were built. Each stage has a "done when" line that says what has to be true before it counts as finished.
 
 ## Current status
 
-Cartoline is an early prototype.
-
-- **Released:** v0.1.0 (2026-11-10). The interactive map on a bundled demo workspace called `northwind`, hand-authored in `lib/workspace.ts`. See the [changelog](../CHANGELOG.md) for the feature list.
-- **Released:** v0.2.0 (2026-11-10). Bring-your-own-model answers for "Ask the map". This is a small first step towards stage 6.
-- **Not built yet:** the indexer. Real repositories cannot be loaded. No stage below has been completed.
+- **Released:** v0.1.0 and v0.2.0 (2026-11-10). The interactive map on a bundled demo workspace, and bring-your-own-model answers for "Ask the map".
+- **Released:** v0.3.0 (2026-12-18). The indexer, the CLI, the MCP server and Ask with a model: Cartoline maps your own repositories. See the [changelog](../CHANGELOG.md).
 
 | Stage | Status |
 | --- | --- |
-| 1. Core indexer | Not started |
-| 2. Breadth | Not started |
-| 3. Real-data UI | Not started |
-| 4. Cross-service links | Not started |
-| 5. Symbols and calls | Not started |
-| 6. AI | Not started. A first step shipped in v0.2.0 |
-| 7. Hardening | Not started |
+| 1. Core indexer | Done in v0.3.0 |
+| 2. Breadth | Done in v0.3.0 |
+| 3. Real-data UI | Done in v0.3.0 |
+| 4. Cross-service links | Done in v0.3.0 |
+| 5. Symbols and calls | Done in v0.3.0 |
+| 6. AI | Done in v0.3.0 |
+| 7. Hardening | In progress. Fuzzing, fault injection and CI performance gates are in; the large-repository targets are not met yet |
+
+Next, after v0.3.0: more languages (Rust, Java, C# and C/C++ are the first candidates).
 
 ## Stage 1: Core indexer
 

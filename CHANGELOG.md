@@ -6,6 +6,37 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
+The first release that maps your own repositories. Earlier releases ran the map on a bundled demo
+workspace; this one adds the indexer, the command-line program, the MCP server and Ask with a model.
+The first release on npm, crates.io and Homebrew.
+
+### Highlights
+
+- An indexer in Rust (`cartoline init`, `sync`, `status`). It reads each repository's first-parent
+  history once, parses each distinct file version once and writes one SQLite index, in which every
+  link records the commit that added it and the commit that removed it. Later syncs read only new
+  commits; git hooks or an hourly schedule keep the index current.
+- Imports in TypeScript, JavaScript, Go, Python and PHP, several repositories on one timeline,
+  rename lineage, and rewritten history.
+- Links across services: HTTP routes and calls (through OpenAPI and other specs, config and
+  generated clients), events, tables and gRPC, each with its evidence and a confidence level
+  (exact, likely or guessed). Corrections go in a committed `cartoline.overrides.yaml`, from the
+  app or by hand. Subprocess adapters, sandboxed, read languages and frameworks with no built-in
+  adapter.
+- Symbols and calls below file level, line hunks, branch overlays, commit impact, SCIP import and
+  export, coverage, entrypoints and architecture rules (`cartoline check`, `cartoline impact`).
+- The app reads the index, served on 127.0.0.1 with a token by `cartoline open`, and draws large
+  maps with WebGL.
+- Ask: a tool-calling agent over the map whose citations are checked before an answer is shown.
+  It works with no model, or with Anthropic, OpenAI, Gemini or any OpenAI-compatible endpoint,
+  local or hosted. Keys go in the system keychain. Model summaries are off by default.
+- An MCP server over stdio, or loopback HTTP with `--http`, with eight tools; `cartoline agents
+  install` writes the configuration for the coding agents it finds, and a Claude Code plugin.
+- Hardening: fuzzing, crash and fault injection, performance gates in CI, accessibility checks,
+  and signed, attested release archives for six targets.
+
 ### Added
 
 - A native Gemini client for the built-in `google` provider: `streamGenerateContent` (v1beta) over the same hyper and rustls stack, outbound policy and keychain as the Anthropic and OpenAI clients. The key goes in the `x-goog-api-key` header, never the URL; tool calls, thought signatures and usage are read from the stream, and reasoning effort maps to `thinkingLevel`.
@@ -16,7 +47,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - The map is back on live data (FE-06, FE-08): three layouts (Network, Adaptive, Ontology) from a tab control or keys 1, 2 and 3, with an animated morph between them (none under reduced motion); a focus view on one node (`#focus=`, Enter on a node, Esc to go back); a left rail of domains and services with pins; the KPI panel and the mounted sidebar; hover cards; drag and pan; clickable links that open the link inspector; a node and link context menu; and the table one key away (V).
 - Small workspaces show their services and modules instead of one blob. Services group into domain bundles, "+N" aggregates expand in place, and one colour module (`components/map/domains.ts`) serves the map, the rail and the legend. Checks cover the colours, the model, the bundling and the layouts.
 - Real opening, empty, no-match and failed states for the map. A failed index says whether it is damaged, written by a newer version, or unreachable, and offers the matching next step. The server now answers `index_damaged` and `index_too_new` (both 503) in place of one `index_unavailable`, and the app switches on the code, not on the message.
-- The release pipeline publishes (SRV-27, SRV-28, HD-13). A `vX.Y.Z` tag builds, signs and install-tests every target, then, behind the protected `release` environment, creates the GitHub Release and publishes the npm packages (npm: `@ax3cubed/cartoline`), the crates (`cargo install cartoline-cli`, with the app embedded) and the Homebrew formula (`cartoline`). The product name is "cartoline" (ruling N1). Nothing has been published yet; CONTRIBUTING.md lists the one-time GitHub setup.
+- The release pipeline publishes (SRV-27, SRV-28, HD-13). A `vX.Y.Z` tag builds, signs and install-tests every target, then, behind the protected `release` environment, creates the GitHub Release and publishes the npm packages (npm: `@ax3cubed/cartoline`), the crates (`cargo install cartoline-cli`, with the app embedded) and the Homebrew formula (`cartoline`). The product name is "cartoline" (ruling N1). CONTRIBUTING.md lists the one-time GitHub setup.
 
 ### Changed
 
@@ -88,6 +119,7 @@ First release. An interactive map running on a bundled demo workspace called `no
 - "Ask the map": a deterministic graph engine that answers questions about the impact of a change, the path between two things, what changed since a date, and what something does. Answers cite the files and commits used as clickable evidence.
 - `pnpm check`: assertions over the demo data and the Ask engine.
 
-[Unreleased]: https://github.com/ax3cubed/cartoline/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ax3cubed/cartoline/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/ax3cubed/cartoline/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ax3cubed/cartoline/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ax3cubed/cartoline/releases/tag/v0.1.0
