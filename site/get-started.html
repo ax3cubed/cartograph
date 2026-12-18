@@ -34,22 +34,23 @@
   <ul>
     <li><b>git</b> on your <code>PATH</code>. Cartoline runs it to read history.</li>
     <li><b>A folder of repositories.</b> One repository works. For several, put them under one folder; Cartoline looks up to three levels down and respects <code>.gitignore</code>. It never follows symlinks.</li>
-    <li><b>To build it:</b> Node 22 or newer, pnpm 11 or newer, and Rust through <code>rustup</code>. The repository pins the Rust version in <code>rust-toolchain.toml</code>, and <code>rustup</code> fetches it on the first build.</li>
+    <li><b>To build it</b> (only for <code>cargo install</code> or a clone): Rust through <code>rustup</code>, and for a clone also Node 22 or newer and pnpm 11 or newer. The repository pins the Rust version in <code>rust-toolchain.toml</code>, and <code>rustup</code> fetches it on the first build.</li>
   </ul>
   <p>Nothing here needs an account, a server or a network connection after the build. The only commands that contact another host are <code>sync --fetch</code>, which fetches your repositories' remotes, and Ask, when you choose a hosted model.</p>
 </section>
 
 <section id="install">
   <h2>Install</h2>
-  <p>Releases are not published yet, so for now you build from source. Clone the repository, then run these in its folder. The app is built first because the binary carries it inside.</p>
-<pre><code>pnpm install
-pnpm build
-cargo install --path crates/cartoline-cli --locked</code></pre>
-  <p>This puts <code>cartoline</code> in <code>~/.cargo/bin</code>. Check that your shell finds it:</p>
+  <p>Pick one. Homebrew and npm need no build tools; cargo builds from source with the app already inside.</p>
+<pre><code>brew install ax3cubed/tap/cartoline
+npm install -g @ax3cubed/cartoline
+cargo install cartoline-cli --locked</code></pre>
+  <p>Check that your shell finds it:</p>
 <pre><code class="cmd">$ cartoline --version
 cartoline [..]</code></pre>
+  <p>To use an archive from the <a href="https://github.com/ax3cubed/cartoline/releases">release page</a> instead, check it before you run it: <code>sha256sum --check</code> against its <code>.sha256</code> file, then <code>gh attestation verify &lt;archive&gt; --repo ax3cubed/cartoline</code>. The macOS binaries are not notarised, so on a Mac prefer Homebrew, npm or cargo, which don't set the quarantine flag a browser download does.</p>
   <div class="note">
-    <p><b>Coming:</b> signed release archives for macOS, Linux and Windows, each with a checksum file and a build attestation. You will check an archive before you run it: <code>sha256sum --check</code> against the checksum file, then <code>gh attestation verify</code> against the repository. This page will carry the exact commands when the first release is out.</p>
+    <p><b>From a clone:</b> run <code>pnpm install</code>, <code>pnpm build</code>, then <code>cargo install --path crates/cartoline-cli --locked</code> in its folder. The app is built first because the binary carries it inside. This puts <code>cartoline</code> in <code>~/.cargo/bin</code>.</p>
   </div>
 </section>
 

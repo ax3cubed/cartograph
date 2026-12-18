@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Cartoline is an early prototype. The roadmap in docs/ROADMAP.md lists what is planned. Check it first, then tell us what you need.
+        The roadmap in docs/ROADMAP.md lists what is done and what is planned. Check it first, then tell us what you need.
   - type: textarea
     id: problem
     attributes:

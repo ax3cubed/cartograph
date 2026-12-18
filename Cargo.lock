@@ -326,7 +326,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "cartoline-api"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cartoline-core",
  "schemars",
@@ -336,7 +336,7 @@ dependencies = [
 
 [[package]]
 name = "cartoline-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cartoline-api",
  "cartoline-core",
@@ -358,7 +358,7 @@ dependencies = [
 
 [[package]]
 name = "cartoline-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fail",
  "getrandom 0.4.3",
@@ -376,7 +376,7 @@ dependencies = [
 
 [[package]]
 name = "cartoline-discovery"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cartoline-core",
  "cartoline-fixtures",
@@ -397,7 +397,7 @@ dependencies = [
 
 [[package]]
 name = "cartoline-eval"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cartoline-facts",
  "cartoline-git",
@@ -411,7 +411,7 @@ dependencies = [
 
 [[package]]
 name = "cartoline-facts"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cartoline-core",
  "cartoline-parse",
@@ -443,7 +443,7 @@ dependencies = [
 
 [[package]]
 name = "cartoline-fixtures"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cartoline-facts",
  "cartoline-git",
@@ -459,7 +459,7 @@ dependencies = [
 
 [[package]]
 name = "cartoline-git"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cartoline-core",
  "gix",
@@ -471,7 +471,7 @@ dependencies = [
 
 [[package]]
 name = "cartoline-index"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bstr",
  "cartoline-core",
@@ -504,7 +504,7 @@ dependencies = [
 
 [[package]]
 name = "cartoline-parse"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cartoline-core",
  "insta",
@@ -526,7 +526,7 @@ dependencies = [
 
 [[package]]
 name = "cartoline-query"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cartoline-api",
  "cartoline-core",
@@ -549,7 +549,7 @@ dependencies = [
 
 [[package]]
 name = "cartoline-server"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aho-corasick",
  "apple-native-keyring-store",
@@ -594,7 +594,7 @@ dependencies = [
 
 [[package]]
 name = "cartoline-store"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cartoline-core",
  "insta",
@@ -4475,7 +4475,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "xtask"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",

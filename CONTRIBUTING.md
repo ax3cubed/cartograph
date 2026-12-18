@@ -1,6 +1,6 @@
 # Contributing to Cartoline
 
-Thanks for considering a contribution. Cartoline is an early prototype, so there is a lot of room to shape it. This guide covers setup, the checks to run, and the conventions the project follows.
+Thanks for considering a contribution. Cartoline is young, so there is a lot of room to shape it. This guide covers setup, the checks to run, and the conventions the project follows.
 
 By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
