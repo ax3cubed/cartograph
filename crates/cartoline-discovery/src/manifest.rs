@@ -288,6 +288,17 @@ pub fn parse(text: &str) -> Result<Parsed, Invalid> {
             "remove what isn't needed; cartoline.yaml lists repos and services, not data",
         ));
     }
+    if let Some(line) = cartoline_core::yaml::too_deep(text) {
+        return Err(Invalid {
+            line,
+            column: 0,
+            message: format!(
+                "flow collections (`[...]` or `{{...}}`) nest deeper than {}",
+                cartoline_core::yaml::MAX_FLOW_DEPTH
+            ),
+            fix: "write the lists and maps in block style, one item per line".into(),
+        });
+    }
     let located = |e: serde_norway::Error, fix: &str| {
         let (line, column) = e.location().map_or((0, 0), |l| (l.line(), l.column()));
         Invalid {
@@ -820,6 +831,20 @@ services:
         }
         assert!(parse(&bomb).is_err());
         assert!(parse(&"#".repeat(MAX_MANIFEST + 1)).is_err());
+    }
+
+    /// HD-07: libyaml's scanner walks every open flow level per token, so a deep run of `{` took
+    /// seconds (fuzz/corpus/manifest_yaml/timeout-2026-12-17). It is refused before parsing.
+    #[test]
+    fn deep_flow_nesting_is_refused_before_parsing() {
+        let deep = format!("version: 1\na: !a {}\n", "{ &g\r#\r{ x".repeat(10_000));
+        let started = std::time::Instant::now();
+        let e = parse(&deep).unwrap_err();
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        assert_eq!(e.line, 2, "{e}");
+        assert!(e.message.contains("nest deeper than 128"), "{e}");
+        let shallow = GOOD.replace("default_branch: main", "default_branch: main\n  x: [[[1]]]");
+        assert!(parse(&shallow).is_ok_and(|p| p.warnings.iter().any(|w| w.contains('x'))));
     }
 
     #[test]

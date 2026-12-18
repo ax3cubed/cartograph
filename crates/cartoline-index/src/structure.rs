@@ -320,7 +320,11 @@ fn workspace_packages(
             .collect()
     };
     if let Some(t) = text("pnpm-workspace.yaml") {
-        let v: Value = serde_norway::from_str(&t).unwrap_or(Value::Null);
+        // Hostile flow nesting reads as no packages, like a file that doesn't parse (HD-07).
+        let v: Value = match cartoline_core::yaml::too_deep(&t) {
+            Some(_) => Value::Null,
+            None => serde_norway::from_str(&t).unwrap_or(Value::Null),
+        };
         let found = packages(
             &globs(v.get("packages")),
             "package.json",
@@ -640,6 +644,27 @@ mod tests {
     fn go_work_use_forms() {
         let t = "go 1.22\nuse ./api\nuse (\n  ./billing // the money\n  \"./shared\"\n)\n";
         assert_eq!(go_work_uses(t), ["api", "billing", "shared"]);
+    }
+
+    /// HD-07: a `pnpm-workspace.yaml` with deep flow nesting reads as no packages, unparsed.
+    #[test]
+    fn deep_pnpm_workspace_is_not_parsed() {
+        let oid = ObjectId::from_bytes_or_panic(&[0; 20]);
+        let tree: BTreeMap<String, ObjectId> = ["pnpm-workspace.yaml", "libs/l/package.json"]
+            .into_iter()
+            .map(|p| (p.to_owned(), oid))
+            .collect();
+        let deep = format!("packages: ['libs/*', {}]\n", "{ a: [".repeat(5_000));
+        let t = std::time::Instant::now();
+        let found = workspace_packages(&tree, &|_| None, &|p| {
+            (p == "pnpm-workspace.yaml").then(|| deep.clone())
+        });
+        assert!(found.is_empty());
+        assert!(t.elapsed() < std::time::Duration::from_secs(1));
+        let ok = workspace_packages(&tree, &|_| None, &|p| {
+            (p == "pnpm-workspace.yaml").then(|| "packages: ['libs/*']\n".to_owned())
+        });
+        assert_eq!(ok.len(), 1);
     }
 
     #[test]

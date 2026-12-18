@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
-use crate::{BlobFacts, Extractor, Fact};
+use crate::{BlobFacts, Extractor, Fact, SkipReason};
 
 pub struct ManifestDeploy;
 
@@ -28,8 +28,13 @@ const MAX_HOSTS: usize = 5_000;
 /// The documents of a YAML file, as data. serde_norway's alias and depth limits bound a hostile
 /// file (XS-30); at most 100 documents are read. Reading stops at the first document that fails:
 /// after an error serde_norway's event stream is out of step, and the next document can panic
-/// ("unexpected end of mapping", found by the deploy_yaml fuzz target).
+/// ("unexpected end of mapping", found by the deploy_yaml fuzz target). Text nested past
+/// [`cartoline_core::yaml::MAX_FLOW_DEPTH`] flow levels gives nothing: the YAML scanner's time
+/// grows with that depth on every token (HD-07).
 pub fn yaml_docs(text: &str) -> Vec<Value> {
+    if cartoline_core::yaml::too_deep(text).is_some() {
+        return Vec::new();
+    }
     serde_norway::Deserializer::from_str(text)
         .take(100)
         .map_while(|d| Value::deserialize(d).ok())
@@ -198,6 +203,10 @@ impl Extractor for ManifestDeploy {
         let Ok(text) = std::str::from_utf8(bytes) else {
             return BlobFacts::Facts(vec![]);
         };
+        // Hostile nesting is skipped with a reason, as the spec extractor skips it.
+        if kind != DOTENV && cartoline_core::yaml::too_deep(text).is_some() {
+            return BlobFacts::Skipped(SkipReason::Timeout);
+        }
         let mut out = Vec::new();
         match kind {
             DOTENV => crate::config::dotenv(text, &mut out),
@@ -234,6 +243,22 @@ mod tests {
         let text = include_str!("deploy_crash_1.yaml");
         let _ = yaml_docs(text);
         let _ = hosts(K8S, text);
+    }
+
+    /// HD-07: deep flow nesting makes libyaml's scanner slow on every token, so the file is
+    /// skipped with a reason before it is parsed.
+    #[test]
+    fn deep_flow_nesting_is_skipped_unparsed() {
+        let deep = format!("kind: Service\nx: {}\n", "{ a: [".repeat(5_000));
+        let t = std::time::Instant::now();
+        assert!(yaml_docs(&deep).is_empty());
+        for kind in [K8S, COMPOSE, HELM_VALUES, HELM_TEMPLATE] {
+            assert_eq!(
+                ManifestDeploy.extract(kind, deep.as_bytes()),
+                BlobFacts::Skipped(SkipReason::Timeout)
+            );
+        }
+        assert!(t.elapsed() < std::time::Duration::from_secs(1));
     }
 
     fn hosts(kind: &'static str, text: &str) -> Vec<String> {
