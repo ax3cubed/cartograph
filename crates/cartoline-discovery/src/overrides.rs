@@ -480,10 +480,13 @@ pub fn parse(text: &str) -> Result<Parsed, Invalid> {
             "remove corrections that no longer apply",
         ));
     }
-    if let Some((line, message)) = crate::yaml::too_deep(text) {
+    if let Some(line) = cartoline_core::yaml::too_deep(text) {
         return Err(invalid(
             line,
-            message,
+            format!(
+                "flow collections (`[...]` or `{{...}}`) nest deeper than {}",
+                cartoline_core::yaml::MAX_FLOW_DEPTH
+            ),
             "write the lists and maps in block style, one item per line",
         ));
     }

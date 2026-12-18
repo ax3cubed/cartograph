@@ -160,13 +160,19 @@ fn too_deep(v: &Value) -> bool {
     false
 }
 
-/// JSON or YAML text as data.
-fn load(bytes: &[u8]) -> Option<Value> {
-    let text = std::str::from_utf8(bytes).ok()?;
+/// JSON or YAML text as data, `None` when it doesn't parse. YAML nested past
+/// [`cartoline_core::yaml::MAX_FLOW_DEPTH`] flow levels is hostile: the YAML scanner's time grows
+/// with that depth on every token, so it is refused before parsing (HD-07).
+fn load(bytes: &[u8]) -> Result<Option<Value>, Refused> {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return Ok(None);
+    };
     if text.trim_start().starts_with('{') {
-        serde_json::from_str(text).ok()
+        Ok(serde_json::from_str(text).ok())
+    } else if cartoline_core::yaml::too_deep(text).is_some() {
+        Err(Refused::Hostile)
     } else {
-        serde_norway::from_str(text).ok()
+        Ok(serde_norway::from_str(text).ok())
     }
 }
 
@@ -284,7 +290,7 @@ impl Parser<'_> {
         }
         let env = self.env.as_mut().ok_or("missing")?;
         let bytes = env.files.read(path).ok_or("missing")?;
-        let value = load(&bytes).ok_or("missing")?;
+        let value = load(&bytes).map_err(|_| "deep")?.ok_or("missing")?;
         if too_deep(&value) {
             return Err("deep");
         }
@@ -478,7 +484,7 @@ pub struct ResponseSchema {
 /// document: a `$ref` to `#/components/schemas/X` (or `#/definitions/X`), or an array of one.
 /// Anything inline, remote or missing is left out, so nothing is said about it.
 pub fn response_schemas(bytes: &[u8]) -> Vec<ResponseSchema> {
-    let Some(root) = load(bytes) else {
+    let Ok(Some(root)) = load(bytes) else {
         return Vec::new();
     };
     if too_deep(&root) {
@@ -559,7 +565,7 @@ pub fn parse(bytes: &[u8], env: Option<Env<'_>>) -> Result<Option<Contract>, Ref
     if !has(b"openapi") && !has(b"swagger") && !has(b"asyncapi") {
         return Ok(None);
     }
-    let Some(root) = load(bytes) else {
+    let Some(root) = load(bytes)? else {
         return Ok(None);
     };
     if let Some(Value::String(v)) = root.get("asyncapi") {
@@ -1006,6 +1012,24 @@ components:
         let c = parse(root.as_bytes(), None).unwrap().unwrap();
         assert!(c.operations.is_empty());
         assert!(c.files.contains(&"paths/a.yaml".to_owned()));
+    }
+
+    /// HD-07: libyaml's scanner walks every open flow level per token, so deep YAML flow nesting
+    /// is refused before parsing and the blob skipped as hostile, as JSON nesting already was.
+    #[test]
+    fn deep_yaml_flow_nesting_is_skipped_unparsed() {
+        let deep = format!("openapi: 3.0.0\nx: {}1\n", "{ a: [".repeat(5_000));
+        let t = Instant::now();
+        assert!(matches!(
+            parse(deep.as_bytes(), None),
+            Err(Refused::Hostile)
+        ));
+        assert!(response_schemas(deep.as_bytes()).is_empty());
+        assert_eq!(
+            ManifestOpenapi.extract(KIND, deep.as_bytes()),
+            BlobFacts::Skipped(SkipReason::Timeout)
+        );
+        assert!(t.elapsed() < Duration::from_secs(1));
     }
 
     #[test]

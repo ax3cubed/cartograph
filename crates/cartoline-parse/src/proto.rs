@@ -262,7 +262,14 @@ pub fn ancestors(dir: &str) -> Vec<String> {
 /// `modules[].path` and `directories`, else the folder itself. Paths that leave the repository
 /// are dropped.
 pub fn buf_roots(base: &str, yaml: &[u8]) -> Vec<String> {
-    let Ok(v) = serde_norway::from_slice::<serde_norway::Value>(yaml) else {
+    // Hostile flow nesting reads as no roots, like any file that doesn't parse (HD-07).
+    let Ok(text) = std::str::from_utf8(yaml) else {
+        return Vec::new();
+    };
+    if cartoline_core::yaml::too_deep(text).is_some() {
+        return Vec::new();
+    }
+    let Ok(v) = serde_norway::from_str::<serde_norway::Value>(text) else {
         return Vec::new();
     };
     let mut out: Vec<String> = Vec::new();

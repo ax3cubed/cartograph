@@ -9,6 +9,7 @@ pub mod logging;
 pub mod paths;
 pub mod reach;
 pub mod secrets;
+pub mod yaml;
 
 pub use error::{ExitCode, Explain, Report};
 pub use ids::{LinkId, NodeId, Oid, RepoId, Seq};

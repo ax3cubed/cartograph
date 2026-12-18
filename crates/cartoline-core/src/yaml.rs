@@ -1,4 +1,5 @@
-//! A check on committed YAML before serde_norway parses it (HD-07).
+//! A check on YAML from a repository before serde_norway parses it (HD-07): the manifest, the
+//! overrides file, and the specs, deploy files and workspace files the indexer reads.
 //!
 //! unsafe-libyaml-norway's scanner keeps one simple-key slot per open flow collection (`[` or
 //! `{`) and walks all of them for every token it reads, so the time to parse grows with the
@@ -9,19 +10,14 @@
 
 /// Flow collections nested deeper than this are refused before parsing (serde_norway's own
 /// recursion limit).
-pub(crate) const MAX_FLOW_DEPTH: usize = 128;
+pub const MAX_FLOW_DEPTH: usize = 128;
 
-/// Why the text can't be handed to the YAML parser: its 1-based line and a message.
-pub(crate) fn too_deep(text: &str) -> Option<(usize, String)> {
-    flow_depth_over(text.as_bytes()).map(|line| {
-        (
-            line,
-            format!("flow collections (`[...]` or `{{...}}`) nest deeper than {MAX_FLOW_DEPTH}"),
-        )
-    })
+/// The 1-based line of the first `[` or `{` that opens a flow collection deeper than
+/// [`MAX_FLOW_DEPTH`], or `None` when the text may go to the YAML parser.
+pub fn too_deep(text: &str) -> Option<usize> {
+    flow_depth_over(text.as_bytes())
 }
 
-/// The line of the first `[` or `{` that opens a flow collection deeper than [`MAX_FLOW_DEPTH`].
 /// Brackets in quoted scalars and comments are text, as they are to libyaml: a quote or `#`
 /// counts where a token can start (the start, after a blank, or after a flow indicator).
 fn flow_depth_over(s: &[u8]) -> Option<usize> {
@@ -79,11 +75,8 @@ mod tests {
     fn deep_flow_nesting_is_refused_and_shallow_is_not() {
         let at = |n: usize| format!("a: {}x{}\n", "[".repeat(n), "]".repeat(n));
         assert_eq!(too_deep(&at(MAX_FLOW_DEPTH)), None);
-        assert_eq!(too_deep(&at(MAX_FLOW_DEPTH + 1)).map(|e| e.0), Some(1));
-        assert_eq!(
-            too_deep(&format!("a: 1\nb: {}", "{".repeat(200))).map(|e| e.0),
-            Some(2)
-        );
+        assert_eq!(too_deep(&at(MAX_FLOW_DEPTH + 1)), Some(1));
+        assert_eq!(too_deep(&format!("a: 1\nb: {}", "{".repeat(200))), Some(2));
     }
 
     #[test]

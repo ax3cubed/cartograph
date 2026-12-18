@@ -17,7 +17,6 @@ pub mod resolve;
 pub mod rules;
 pub mod setup;
 pub mod workspace;
-mod yaml;
 
 pub use branch::{Source, default_branch};
 pub use registry::Registry;

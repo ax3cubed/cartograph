@@ -154,6 +154,11 @@ fn buf_roots_name_modules_and_stay_inside() {
     );
     assert_eq!(buf_roots("", b"directories: [a, b]\n"), ["a", "b"]);
     assert!(buf_roots("", b"{{{{").is_empty());
+    // HD-07: deep flow nesting is refused before the YAML scanner sees it.
+    let deep = format!("directories: [a, {}]\n", "{ b: [".repeat(5_000));
+    let t = std::time::Instant::now();
+    assert!(buf_roots("", deep.as_bytes()).is_empty());
+    assert!(t.elapsed() < std::time::Duration::from_secs(1));
     assert_eq!(ancestors("a/b"), ["a/b", "a", ""]);
 }
 

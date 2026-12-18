@@ -288,11 +288,14 @@ pub fn parse(text: &str) -> Result<Parsed, Invalid> {
             "remove what isn't needed; cartoline.yaml lists repos and services, not data",
         ));
     }
-    if let Some((line, message)) = crate::yaml::too_deep(text) {
+    if let Some(line) = cartoline_core::yaml::too_deep(text) {
         return Err(Invalid {
             line,
             column: 0,
-            message,
+            message: format!(
+                "flow collections (`[...]` or `{{...}}`) nest deeper than {}",
+                cartoline_core::yaml::MAX_FLOW_DEPTH
+            ),
             fix: "write the lists and maps in block style, one item per line".into(),
         });
     }
