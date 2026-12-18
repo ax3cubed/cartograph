@@ -108,8 +108,7 @@ impl Explain for StoreError {
                 _ => "it was written by a newer Cartoline".into(),
             },
             Self::Busy { .. } => {
-                "a reader kept an old snapshot past the 30 s limit, so its log can't be emptied"
-                    .into()
+                "another process still has it open, and Windows can't replace an open file".into()
             }
             Self::Sqlite { source, .. } => source.to_string(),
             Self::Io { source, .. } => source.to_string(),
@@ -391,8 +390,8 @@ impl PendingCheck {
 /// Files whose `quick_check` passed in this process.
 static CHECKED: LazyLock<Mutex<HashSet<FileKey>>> = LazyLock::new(Default::default);
 
-/// Device, inode and birth time: a different value for a file renamed into place, and for a new
-/// file that reuses a freed inode.
+/// Device, inode and birth time (on Windows, volume serial and file index for the first two): a
+/// different value for a file renamed into place, and for a new file that reuses a freed inode.
 type FileKey = (u64, u64, u128);
 
 fn file_key(path: &Path) -> Option<FileKey> {
@@ -407,10 +406,18 @@ fn file_key(path: &Path) -> Option<FileKey> {
         use std::os::unix::fs::MetadataExt;
         Some((m.dev(), m.ino(), born))
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        // ponytail: no inode in std on Windows, so every open runs quick_check there. Key on the
-        // file index from GetFileInformationByHandle when Windows readers show up in profiles.
+        // std's file_index is unstable. std opens with every share flag, so this handle never
+        // stops SQLite's own opens; it is closed before returning. NTFS file indexes carry a
+        // sequence number, so a reused record gets a new one.
+        let f = std::fs::File::open(path).ok()?;
+        let info = winapi_util::file::information(&f).ok()?;
+        Some((info.volume_serial_number(), info.file_index(), born))
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        // ponytail: no file identity here, so every open runs quick_check.
         let _ = born;
         None
     }

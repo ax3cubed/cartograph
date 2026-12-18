@@ -244,10 +244,36 @@ fn a_reader_keeps_the_old_index_through_a_rebuild() {
     let before = commits(&old.conn);
     // A leftover from a killed run is deleted, not built on.
     std::fs::write(new_path(&index), b"half a file").unwrap();
-    rebuild_single(&lock, &repo, None, &index, &mut cache, 2).unwrap();
-    assert_eq!(commits(&old.conn), before, "the open reader still answers");
-    old.conn.execute_batch("COMMIT").unwrap();
-    assert_eq!(commits(&old.conn), before, "it still has the old file");
+    // Windows can't delete or rename over a file SQLite has open, so while the reader is open the
+    // rebuild is refused as busy: the reader and the next open keep the old index, and the build
+    // isn't left behind. Once the reader closes, the rebuild goes in.
+    #[cfg(windows)]
+    {
+        let e = rebuild_single(&lock, &repo, None, &index, &mut cache, 2);
+        assert!(
+            matches!(
+                e,
+                Err(cartoline_index::BuildError::Store(
+                    cartoline_store::StoreError::Busy { .. }
+                ))
+            ),
+            "{e:?}"
+        );
+        assert!(!new_path(&index).exists());
+        assert_eq!(commits(&old.conn), before, "the open reader still answers");
+        old.conn.execute_batch("COMMIT").unwrap();
+        assert_eq!(commits(&Index::open_read(&index).unwrap().conn), before);
+        drop(old);
+        rebuild_single(&lock, &repo, None, &index, &mut cache, 2).unwrap();
+    }
+    // Unix unlinks and renames over open files: the reader keeps reading the old file.
+    #[cfg(not(windows))]
+    {
+        rebuild_single(&lock, &repo, None, &index, &mut cache, 2).unwrap();
+        assert_eq!(commits(&old.conn), before, "the open reader still answers");
+        old.conn.execute_batch("COMMIT").unwrap();
+        assert_eq!(commits(&old.conn), before, "it still has the old file");
+    }
     let new = Index::open_read(&index).unwrap();
     assert_eq!(
         commits(&new.conn),
