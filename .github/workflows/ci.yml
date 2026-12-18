@@ -153,7 +153,7 @@ jobs:
           git diff --exit-code -- site/cli.html site/config.html site/mcp.html site/adapters.html
       # nextest builds what it tests, so there is no separate `cargo build`. Also checks the generated contract.
       # On Linux the binary's black-box suite runs in the next step instead, under the egress check.
-      - run: cargo nextest run --workspace --locked --no-tests=warn ${{ runner.os == 'Linux' && '--exclude cartoline-cli' || '' }}
+      - run: cargo nextest run --workspace --locked --no-fail-fast --no-tests=warn ${{ runner.os == 'Linux' && '--exclude cartoline-cli' || '' }}
       # HD-11: every connect() the black-box suite (the binary, git, the tests) makes must be loopback.
       # The check first has to catch a deliberate violation, so a broken check can't pass quietly.
       - name: Black-box suite under the egress check (HD-11)
@@ -164,7 +164,7 @@ jobs:
             echo "::error::the egress check missed a deliberate violation"; exit 1
           fi
           cargo test --locked -p cartoline-cli --no-run
-          scripts/egress.sh cargo nextest run --locked --offline -p cartoline-cli --no-tests=warn
+          scripts/egress.sh cargo nextest run --locked --offline --no-fail-fast -p cartoline-cli --no-tests=warn
       - run: cargo test --workspace --locked --doc
       # The phase 0 spikes stay compiling; they are a separate workspace and never ship.
       - name: Bench workspace

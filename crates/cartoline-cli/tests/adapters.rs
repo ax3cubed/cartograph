@@ -89,8 +89,11 @@ fn http_links(index: &Path) -> i64 {
 
 #[test]
 fn a_sample_adapter_makes_links_after_allow_and_asks_again_when_changed() {
-    if Command::new("python3").arg("-V").output().is_err() {
-        eprintln!("skipped: no python3");
+    // Adapters run programs only from these folders (SAFE_PATH), so look where they look: on
+    // Windows python3 is on PATH but in none of them.
+    let dirs = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"];
+    if !dirs.iter().any(|d| Path::new(d).join("python3").is_file()) {
+        eprintln!("skipped: no python3 where adapters look");
         return;
     }
     let d = tempfile::tempdir().unwrap();
