@@ -5,7 +5,14 @@
 # A row fails when it is more than `tolerance_pct` over a ceiling or under a floor. 10, from the
 # HD-09 ruling (gates take its 10% wall-clock threshold; IDX-28's 15% was dropped).
 # Every number below is PROPOSED (the roadmap gives none for these rows, or gives them as proposed):
-# the first three nightly runs set them from measurements (HD-10 "done when").
+# the first three nightly runs set them from measurements (HD-10 "done when"). The wall times of
+# remotion, kubernetes and django are now set that way (status "measured"): 4-vCPU ubuntu-latest,
+# eight nights from 12 to 18 Dec 2026 (runs 49002802990 to 50259236429), seven of them on one
+# commit (4760587) with the same fact hash. One binary on one input ran 1.6 to 1.7x apart in wall
+# and in user CPU time from night to night at a steady ~2.2 cores busy, so the spread is the host's
+# speed, not the code's: the budget is the slowest night, rounded up, and a 10% regression on a
+# fast night does not fail it. remotion's 60 s came from an Apple M4 with 10 cores (49 to 58 s
+# there, docs/research/phase1-indexer.md); the runner has never met it.
 #
 #   max_seconds             wall time of the first, cold `cartoline index` (IDX-28 proposes 60 s
 #                           for remotion; the other rows are sized from history length)
@@ -29,8 +36,8 @@ kind = "git"
 url = "https://github.com/remotion-dev/remotion.git"
 sha = "cb5cb3083033f2da5e3f1e770978f91aa3a65f16" # v4.0.399
 stresses = "pnpm monorepo, tsconfig paths, the research baseline"
-status = "proposed"
-max_seconds = 60
+status = "measured"
+max_seconds = 120 # 72 to 114 s on the runner; 60 s proposed (IDX-28), met on an Apple M4 only
 max_rss_mb = 1024
 max_index_mb_per_1000 = 120
 min_parse_coverage_pct = 90
@@ -42,8 +49,8 @@ kind = "git"
 url = "https://github.com/kubernetes/kubernetes.git"
 sha = "70d3cc986aa8221cd1dfb1121852688902d3bf53" # v1.32.0
 stresses = "Go, go.work, very wide tree, long history"
-status = "proposed"
-max_seconds = 900
+status = "measured"
+max_seconds = 3600 # 2,010 to 3,384 s on the runner; 900 s was sized from history length
 max_rss_mb = 4096
 max_index_mb_per_1000 = 150
 min_parse_coverage_pct = 50
@@ -68,8 +75,8 @@ kind = "git"
 url = "https://github.com/django/django.git"
 sha = "2d4add11fd57b05f7ea48e8b3e89e743c9871aa3" # 5.1.4
 stresses = "Python resolver, a large Python repo"
-status = "proposed"
-max_seconds = 300
+status = "measured"
+max_seconds = 480 # 261 to 440 s on the runner (4 of 8 nights over 330 s); 300 s proposed
 max_rss_mb = 2048
 max_index_mb_per_1000 = 150
 min_parse_coverage_pct = 80
