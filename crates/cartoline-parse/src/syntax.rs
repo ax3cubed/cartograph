@@ -1,17 +1,21 @@
 //! What every tree-sitter extractor shares: one parser per grammar per thread, made the first time
 //! a file of that grammar shows up (IDX-23: a workspace with no PHP never builds a PHP parser), a
-//! time limit per parse, and a depth-limited walk. Adapters (XS-03) parse through it too.
+//! work limit per parse, and a depth-limited walk. Adapters (XS-03) parse through it too.
+//!
+//! The limit counts work, not time: what a parse yields reaches the fact hash (IDX-17), so a parse
+//! must give up at the same point on a loaded laptop as on an idle CI runner.
 
 use std::cell::RefCell;
 use std::ops::ControlFlow;
-use std::time::{Duration, Instant};
 
 use tree_sitter::{Language, Node, Parser, Tree};
 
 use crate::Span;
 
-/// Per-blob parse time limit (proposed).
-const TIME_LIMIT: Duration = Duration::from_secs(2);
+/// Per-blob parse limit, in progress checks: tree-sitter makes one after each 100 parser
+/// operations (proposed). Remotion's heaviest file, 646 KB, takes about 9,000; a check costs 0.05
+/// to 0.5 ms, so this stops a parse within a few seconds.
+const WORK_LIMIT: u32 = 10_000;
 /// The syntax walk doesn't descend deeper than this (proposed).
 const MAX_DEPTH: usize = 2_000;
 
@@ -20,7 +24,7 @@ thread_local! {
     static PARSERS: RefCell<Vec<(&'static str, Parser)>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Parses `bytes` with the grammar of `kind`; `None` when the time limit stopped it.
+/// Parses `bytes` with the grammar of `kind`; `None` when the work limit stopped it.
 pub fn parse(kind: &'static str, language: fn(&str) -> Language, bytes: &[u8]) -> Option<Tree> {
     PARSERS.with_borrow_mut(|ps| {
         let i = match ps.iter().position(|(k, _)| *k == kind) {
@@ -32,9 +36,10 @@ pub fn parse(kind: &'static str, language: fn(&str) -> Language, bytes: &[u8]) -
                 ps.len() - 1
             }
         };
-        let start = Instant::now();
+        let mut checks = 0u32;
         let mut over = |_: &tree_sitter::ParseState| {
-            if start.elapsed() > TIME_LIMIT {
+            checks += 1;
+            if checks > WORK_LIMIT {
                 ControlFlow::Break(())
             } else {
                 ControlFlow::Continue(())

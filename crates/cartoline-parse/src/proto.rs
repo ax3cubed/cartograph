@@ -3,7 +3,7 @@
 //! `/pkg.Service/Method` (the name gRPC puts on the wire); each `message` is a schema.
 //!
 //! A `.proto` file is hostile input like a spec: the grammar is tree-sitter's (error tolerant, a
-//! time limit per parse), the walk is depth- and count-capped, and nothing is executed or fetched.
+//! work limit per parse), the walk is depth- and count-capped, and nothing is executed or fetched.
 //! Imports are kept as written (`Contract::files`); the index resolves them against the repository
 //! with [`resolve`], which never leaves the root it was given, so a path with `..` or a drive or
 //! scheme in it is `outside` and a missing file is `missing`.
@@ -168,7 +168,7 @@ impl Walk<'_> {
     }
 }
 
-/// The contract of one `.proto` file; `None` when the time limit stopped the parse.
+/// The contract of one `.proto` file; `None` when the work limit stopped the parse.
 pub fn read(bytes: &[u8]) -> Option<Contract> {
     let tree = parse(KIND, |_| tree_sitter_proto::LANGUAGE.into(), bytes)?;
     let root = tree.root_node();

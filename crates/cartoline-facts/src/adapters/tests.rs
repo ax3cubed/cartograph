@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use proptest::prelude::*;
 
 use super::*;
@@ -352,7 +354,7 @@ fn a_pathological_query_stops_at_the_budget_and_is_not_cached() {
     let src = "a b c d e f g h;\n".repeat(1_000);
     let start = Instant::now();
     let limits = Limits {
-        time_budget: Duration::from_millis(5),
+        work_budget: 20,
         match_limit: 64,
         ..Limits::default()
     };
@@ -371,6 +373,46 @@ fn a_pathological_query_stops_at_the_budget_and_is_not_cached() {
     );
     // A pass that ran out is not cached, so a run with a bigger budget can still finish it.
     assert!(c.get_adapters(&[8; 20], "adapters/js/t", "1").is_none());
+}
+
+#[test]
+fn a_pass_the_budget_stops_finds_the_same_facts_however_busy_the_machine() {
+    // IDX-17: the facts reach the fact hash, so where the budget cuts a pass must not depend on
+    // the clock. A wall-clock budget cut it later on an idle runner than on a loaded laptop, and
+    // the same commits hashed differently on the two.
+    // Every split of the file's statements into three runs is a state, so the cursor runs out of
+    // budget long before the end, while the first pattern finds the references it passes.
+    let scm = "((identifier) @symbol.ref @symbol.ref.name)\n(program (_)* @_a (_)* @_b (_)* @_c)";
+    let set = AdapterSet::new(vec![adapter(scm).unwrap()]);
+    let src = "a b c d e f g h;\n".repeat(1_000).into_bytes();
+    let limits = Limits {
+        work_budget: 50,
+        ..Limits::default()
+    };
+    let refs = |facts: Vec<AdapterFacts>| facts.into_iter().map(|a| a.facts.len()).sum::<usize>();
+    let alone = refs(set.run("a.js", &src, &limits));
+    assert!(
+        alone > 0 && alone < 8_000,
+        "the budget cut the pass: {alone}"
+    );
+    // Every core busy, so the pass is descheduled part way, as on a shared machine.
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let loaded = std::thread::scope(|s| {
+        let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+        for _ in 0..cores * 2 {
+            s.spawn(|| {
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    std::hint::spin_loop();
+                }
+            });
+        }
+        let runs: Vec<usize> = (0..5)
+            .map(|_| refs(set.run("a.js", &src, &limits)))
+            .collect();
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        runs
+    });
+    assert_eq!(loaded, vec![alone; 5]);
 }
 
 #[test]
