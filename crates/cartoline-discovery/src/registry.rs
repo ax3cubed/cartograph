@@ -307,7 +307,9 @@ mod tests {
         WorkspaceEntry {
             id: id.into(),
             name: id.into(),
-            manifest: PathBuf::from(format!("/w/{id}/cartoline.yaml")),
+            // Absolute on every platform: `/w/..` has no drive on Windows, and load drops a
+            // workspace whose manifest path isn't absolute.
+            manifest: std::env::temp_dir().join(format!("w/{id}/cartoline.yaml")),
         }
     }
 

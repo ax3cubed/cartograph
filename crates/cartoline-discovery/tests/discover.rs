@@ -83,7 +83,7 @@ fn the_spec_acme_example_yields_the_spec_table() {
     {{ "path": "web", "name": "Storefront" }},
     {{ "path": "platform/packages/auth" }},
     {{ "path": "platform/packages/events" }},
-    {{ "path": "{}" }},
+    {{ "path": {} }},
     {{ "uri": "vscode-remote://ssh-remote+box/srv/legacy" }},
     {{ "path": "notes" }},
   ],
@@ -91,7 +91,8 @@ fn the_spec_acme_example_yields_the_spec_table() {
     "files.exclude": {{ "**/dist": true }}
   }}
 }}"#,
-        protos.display()
+        // A JSON string: a Windows path's backslashes are escapes.
+        serde_json::to_string(&protos.display().to_string()).unwrap()
     );
     let file = acme.join("acme.code-workspace");
     std::fs::write(&file, text).unwrap();
@@ -266,14 +267,18 @@ fn worktrees_alone_group_and_subfolders_become_named_scopes() {
 #[test]
 fn backslashes_file_uris_and_remote_workspaces() {
     let layout = std::fs::canonicalize(cartoline_fixtures::layout()).unwrap();
-    let uri = format!(
-        "file://{}",
-        layout
-            .join("go-services")
-            .display()
-            .to_string()
-            .replace(' ', "%20")
-    );
+    // As editors write it: file:///C:/x on Windows (no \\?\ prefix, forward slashes).
+    let path = layout.join("go-services").display().to_string();
+    let path = path
+        .strip_prefix(r"\\?\")
+        .unwrap_or(&path)
+        .replace('\\', "/")
+        .replace(' ', "%20");
+    let uri = if path.starts_with('/') {
+        format!("file://{path}")
+    } else {
+        format!("file:///{path}")
+    };
     let ws = parse_workspace_str(&format!(
         r#"{{"folders":[{{"path":"monorepo\\packages\\web"}},{{"uri":"{uri}"}}]}}"#
     ))

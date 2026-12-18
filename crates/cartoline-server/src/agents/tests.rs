@@ -303,10 +303,11 @@ fn place(home: &Path, ws: Option<&Path>, repos: &[&Path]) -> Place {
 fn targets_by_scope() {
     let (h, w, r) = (Path::new("/h"), Path::new("/w"), Path::new("/w/r"));
     let p = place(h, Some(w), &[r]);
+    // Path::join writes `\` on Windows; the names compare with `/`.
     let names = |a, s| -> Vec<String> {
         targets(a, &p, s, false)
             .into_iter()
-            .map(|(p, _)| p.display().to_string())
+            .map(|(p, _)| p.display().to_string().replace('\\', "/"))
             .collect()
     };
     assert_eq!(

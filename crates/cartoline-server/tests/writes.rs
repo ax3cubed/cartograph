@@ -222,14 +222,15 @@ fn the_folder_picker_lists_names_and_flags_inside_home_only() {
         }
     }
     assert!(!list.body.contains("secret") && !list.body.contains("etc-link"));
+    // The symlink is made on Unix only: making one on Windows needs developer mode or admin.
+    let link: &[&str] = if cfg!(unix) { &["~/etc-link"] } else { &[] };
     for bad in [
-        "/etc",
-        "/proc/self",
-        "~/../",
-        "~/etc-link",
-        "relative",
-        "%5C%5Cserver%5Cshare",
-    ] {
+        &["/etc", "/proc/self", "~/../"][..],
+        link,
+        &["relative", "%5C%5Cserver%5Cshare"],
+    ]
+    .concat()
+    {
         let reply = get(&r, &format!("/api/v1/fs/list?path={bad}"));
         assert_eq!(reply.status, 400, "{bad}: {}", reply.body);
         validate(
