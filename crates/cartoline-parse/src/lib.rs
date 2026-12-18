@@ -2,7 +2,7 @@
 //! extracted once per blob id and cached by (blob, extractor, version).
 //!
 //! Parser input is hostile: blobs over 1 MB, binary blobs, LFS pointers and generated files are
-//! skipped with a reason; each parse has a time limit; the syntax walk is depth-limited. Facts hold
+//! skipped with a reason; each parse has a work limit; the syntax walk is depth-limited. Facts hold
 //! specifier strings and spans only, never source text beyond the specifier.
 
 use cartoline_core as _;

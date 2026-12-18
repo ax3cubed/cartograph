@@ -18,10 +18,14 @@
 //!
 //! # Limits
 //!
-//! A hostile query or input can explode, so every run has a match limit (64k), a time budget (250 ms,
-//! checked in the cursor's progress callback) and an input cap (1 MB, the parse cap). Only grammars
+//! A hostile query or input can explode, so every run has a match limit (64k), a work budget
+//! (counted in the cursor's progress callback) and an input cap (1 MB, the parse cap). Only grammars
 //! compiled into the binary are targeted. A run that hit a limit keeps what it found and is not
 //! cached.
+//!
+//! The budget counts work, not time: facts reach the fact hash (IDX-17), so a pass must find the
+//! same facts on a loaded laptop as on an idle CI runner. A wall-clock budget cut passes short on a
+//! busy machine and gave the same commits a different hash there.
 //!
 //! # Cost
 //!
@@ -33,7 +37,6 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
 
 use cartoline_parse::syntax::{parse, span, text};
 use regex::{Regex, RegexBuilder};
@@ -59,11 +62,19 @@ mod tests;
 /// this, and only an adapter that names a larger `max_bytes` runs on a blob over its own.
 pub const MAX_GENERATED_BYTES: usize = 8 << 20;
 
-/// Run limits (XS-03). The defaults are the ones every run uses; tests lower them.
+/// The default [`Limits::work_budget`]. Remotion's heaviest file (a 646 KB generated table) takes
+/// about 1,200 checks for all the built-in adapters; a hostile query spends about 1 ms a check, so
+/// this stops one within a few seconds.
+pub const WORK_BUDGET: u32 = 2_000;
+
+/// Run limits (XS-03). The defaults are the ones every run uses; tests lower them. Each is a count,
+/// never a time, so the same blob gives the same facts on any machine under any load.
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
     pub match_limit: u32,
-    pub time_budget: Duration,
+    /// Progress checks the query cursor may make; tree-sitter makes one after each 1,000 units of
+    /// cursor work, so this bounds the work of a pass, whatever the machine's speed.
+    pub work_budget: u32,
     pub max_bytes: usize,
 }
 
@@ -71,7 +82,7 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             match_limit: 65_536,
-            time_budget: Duration::from_millis(250),
+            work_budget: WORK_BUDGET,
             max_bytes: MAX_GENERATED_BYTES,
         }
     }
@@ -701,7 +712,7 @@ impl AdapterSet {
                 parsed = pass.is_some();
                 let (mut per_adapter, complete) = match pass {
                     Some(p) => (p.per_adapter, p.complete),
-                    // Too big, unreadable or past the time limit: nothing to say about it, now or
+                    // Too big, unreadable or past the parse's work limit: nothing to say about it, now or
                     // later, unless the bytes couldn't be read.
                     None => (Vec::new(), bytes.is_some()),
                 };
@@ -782,7 +793,7 @@ impl AdapterSet {
     }
 
     /// Parses `bytes` once and runs every adapter's queries in one cursor pass. `None` when the
-    /// parse hit its time limit or no adapter's hints are in the file.
+    /// parse hit its work limit or no adapter's hints are in the file.
     fn pass(&self, grammar: Grammar, path: &str, bytes: &[u8], limits: &Limits) -> Option<Pass> {
         let active: Vec<bool> = self
             .adapters
@@ -808,11 +819,12 @@ impl AdapterSet {
                 Compiled::new(grammar, &mine).expect("adapters compile")
             });
         let tree = parse(grammar.parser_key(), language_of, bytes)?;
-        let start = Instant::now();
-        let timed_out = Cell::new(false);
+        let checks = Cell::new(0u32);
+        let spent = Cell::new(false);
         let mut over = |_: &tree_sitter::QueryCursorState| {
-            if start.elapsed() > limits.time_budget {
-                timed_out.set(true);
+            checks.set(checks.get() + 1);
+            if checks.get() > limits.work_budget {
+                spent.set(true);
                 ControlFlow::Break(())
             } else {
                 ControlFlow::Continue(())
@@ -865,7 +877,7 @@ impl AdapterSet {
                 }
             }
         }
-        let complete = !timed_out.get() && !cursor.did_exceed_match_limit();
+        let complete = !spent.get() && !cursor.did_exceed_match_limit();
         let mut per_adapter = vec![Vec::new(); self.adapters.len()];
         let mut seen = std::collections::HashSet::new();
         for ((adapter, kind, _, _), d) in drafts {
