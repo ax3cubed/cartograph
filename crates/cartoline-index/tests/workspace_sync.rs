@@ -12,9 +12,7 @@ use std::time::{Duration, Instant};
 use cartoline_facts::FactCache;
 use cartoline_git::fixture::Fixture;
 use cartoline_git::{CommitStep, ObjectId};
-use cartoline_index::freshness::{
-    self, AutoSync, BEHIND_CAP, State, SyncRequest, request_sync_with,
-};
+use cartoline_index::freshness::{self, BEHIND_CAP, State};
 use cartoline_index::sync::{SyncOptions, SyncOutcome, SyncSummary, Workspace, sync};
 use cartoline_index::timeline::{RepoSpec, merge};
 use cartoline_store::Index;
@@ -580,6 +578,7 @@ fn fast_import_commits(f: &Fixture, n: usize) {
 #[cfg(unix)]
 #[test]
 fn request_sync_spawns_once_and_never_when_disabled() {
+    use cartoline_index::freshness::{AutoSync, SyncRequest, request_sync_with};
     let _serial = serial();
     let d = tempfile::tempdir().unwrap();
     let w = Workspace {
