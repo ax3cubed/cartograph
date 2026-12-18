@@ -110,17 +110,19 @@ fn sigkill_at_random_points_never_damages_the_index() {
     let mut seed: u64 = 0x5eed_cafe;
     let (mut mid_build, mut finished) = (0, 0);
     // Each kill is timed from when its own run's .new file appears, at a point in the first 80% of
-    // the write the timed run measured. A delay counted from the spawn assumed the walk and
-    // extract took as long as in the timed run, which load (sibling tests, CI neighbours) changes:
-    // the kills then landed after the run had finished.
-    let write = t - from;
+    // the write as last estimated. A delay counted from the spawn assumed the walk and extract
+    // took as long as in the timed run, which load (sibling tests, CI neighbours) changes: the
+    // kills then landed after the run had finished. One timed write misleads the same way: under
+    // a load that falls, later writes run faster than it, and 499 to 553 of 1,000 macOS runs
+    // finished before their kill (nightly HD-08). So the estimate follows the runs: `next_write`.
+    let mut write = t - from;
     for i in 0..kills {
         seed = seed
             .wrapping_mul(6_364_136_223_846_793_005)
             .wrapping_add(1_442_695_040_888_963_407);
         let u = (seed >> 11) as f64 / (1u64 << 53) as f64;
         let at = write.mul_f64(u * 0.8);
-        eprintln!("kill {i} {at:?} into the write (the timed write took {write:?})");
+        eprintln!("kill {i} {at:?} into the write (estimated at {write:?})");
         // The last kill's leftover was checked below; this run's .new must be its own.
         let new = new_path(&index);
         for suffix in ["", "-wal", "-shm"] {
@@ -134,7 +136,16 @@ fn sigkill_at_random_points_never_damages_the_index() {
         {
             std::thread::sleep(Duration::from_millis(1));
         }
-        std::thread::sleep(at);
+        // Wait out `at`, watching for the run to end first: how long it took is a measured write.
+        let into = Instant::now();
+        let mut ended = None;
+        while into.elapsed() < at {
+            if child.try_wait().unwrap().is_some() {
+                ended = Some(into.elapsed());
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(1).min(at.saturating_sub(into.elapsed())));
+        }
         let _ = child.kill(); // SIGKILL on Unix
         let status = child.wait().unwrap();
         // Either killed, or it finished first; never a failure of its own (libtest exits 101).
@@ -153,7 +164,9 @@ fn sigkill_at_random_points_never_damages_the_index() {
         drop(ix);
         // A half-written .new is itself a consistent database: batches commit whole.
         let tmp = new_path(&index);
-        if std::fs::metadata(&tmp).is_ok_and(|m| m.len() > 0) {
+        let inside = std::fs::metadata(&tmp).is_ok_and(|m| m.len() > 0);
+        write = next_write(write, ended, inside);
+        if inside {
             mid_build += 1;
             let c = Connection::open(&tmp).unwrap();
             let check: String = c
@@ -171,6 +184,47 @@ fn sigkill_at_random_points_never_damages_the_index() {
     assert!(spawn_rebuild(d.path(), &repo).wait().unwrap().success());
     assert!(!new_path(&index).exists());
     assert_eq!(hash_of(&index).to_string(), reference);
+}
+
+/// The kill loop's next estimate of the write. A run that ended before its kill took `ended` from
+/// its .new file to its exit: the estimate drops to that. A kill that found the .new file in place
+/// raises it 5%, so it climbs back when load lifts and the kill points cover the write again.
+fn next_write(write: Duration, ended: Option<Duration>, inside: bool) -> Duration {
+    match ended {
+        Some(took) => write.min(took).max(Duration::from_millis(1)),
+        None if inside => write.mul_f64(1.05),
+        None => write,
+    }
+}
+
+#[test]
+fn the_write_estimate_follows_the_runs() {
+    let w = Duration::from_millis(1000);
+    // A run that finished first shortens it to what that run took, never lengthens it.
+    assert_eq!(
+        next_write(w, Some(Duration::from_millis(400)), false),
+        Duration::from_millis(400)
+    );
+    assert_eq!(next_write(w, Some(Duration::from_millis(1500)), false), w);
+    assert_eq!(
+        next_write(w, Some(Duration::ZERO), false),
+        Duration::from_millis(1)
+    );
+    // A kill inside the write lengthens it; one that missed both leaves it.
+    assert_eq!(next_write(w, None, true), Duration::from_millis(1050));
+    assert_eq!(next_write(w, None, false), w);
+    // Timed at 3.7 s under load, writes of 0.8 s: kills at 80% of the estimate land inside again
+    // within a handful of runs, where the fixed estimate missed four in five.
+    let (actual, mut est, mut seed, mut inside) =
+        (Duration::from_millis(800), w * 37 / 10, 7u64, 0);
+    for _ in 0..100 {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        let at = est.mul_f64((seed >> 11) as f64 / (1u64 << 53) as f64 * 0.8);
+        let hit = at < actual;
+        inside += u32::from(hit);
+        est = next_write(est, (!hit).then_some(actual), hit);
+    }
+    assert!(inside > 80, "{inside} of 100 inside");
 }
 
 #[test]

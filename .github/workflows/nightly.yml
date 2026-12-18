@@ -149,6 +149,18 @@ jobs:
         with:
           key: large-repos
           save-if: false
+      # One commit has run 1.7x apart in CPU time and ~300 MB apart in soak heap on different
+      # nights, on the same runner image: name the host, so a slow night can be told from a slow
+      # change.
+      - name: Runner
+        run: |
+          mkdir -p target/large-repos/results
+          {
+            lscpu | grep -E '^(Model name|CPU\(s\)|Thread\(s\) per core|Hypervisor vendor):' || true
+            grep -E '^(MemTotal|SwapTotal):' /proc/meminfo || true
+            echo "THP: $(cat /sys/kernel/mm/transparent_hugepage/enabled), defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag)"
+            echo "Kernel: $(uname -r)"
+          } | tee target/large-repos/results/runner.txt
       - name: Build the indexer
         run: cargo build --locked --profile perf -p cartoline-cli -p xtask
       # The key holds the row's pinned lines of the manifest, so moving a SHA starts a new mirror.
@@ -177,7 +189,9 @@ jobs:
           key: mirror-${{ matrix.row }}-${{ steps.pin.outputs.hash }}
       - name: Results
         if: always()
-        run: cat target/large-repos/results/*.md >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          cat target/large-repos/results/*.md >> "$GITHUB_STEP_SUMMARY"
+          { echo; echo '```'; cat target/large-repos/results/runner.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -220,6 +234,18 @@ jobs:
           git -C large-repos-mirrors/remotion.git cat-file -e "$sha^{commit}" || git -C large-repos-mirrors/remotion.git remote update --prune
           git clone --quiet --no-checkout large-repos-mirrors/remotion.git "$RUNNER_TEMP/remotion"
           git -C "$RUNNER_TEMP/remotion" checkout --quiet -B soak "$sha"
+      # One commit has run 1.7x apart in CPU time and ~300 MB apart in soak heap on different
+      # nights, on the same runner image: name the host, so a slow night can be told from a slow
+      # change.
+      - name: Runner
+        run: |
+          mkdir -p soak
+          {
+            lscpu | grep -E '^(Model name|CPU\(s\)|Thread\(s\) per core|Hypervisor vendor):' || true
+            grep -E '^(MemTotal|SwapTotal):' /proc/meminfo || true
+            echo "THP: $(cat /sys/kernel/mm/transparent_hugepage/enabled), defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag)"
+            echo "Kernel: $(uname -r)"
+          } | tee soak/runner.txt
       - name: Soak
         env:
           CARTOLINE_SOAK_REPO: ${{ runner.temp }}/remotion
@@ -228,7 +254,9 @@ jobs:
         run: cargo test --locked --profile perf -p cartoline-cli --test soak -- --ignored --nocapture
       - name: Results
         if: always()
-        run: cat soak/soak.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: |
+          cat soak/soak.md >> "$GITHUB_STEP_SUMMARY" || true
+          { echo; echo '```'; cat soak/runner.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
