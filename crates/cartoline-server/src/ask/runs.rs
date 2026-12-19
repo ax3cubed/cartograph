@@ -104,6 +104,9 @@ pub struct Runs {
     /// Tests: a run waits here, as a long one would, until it is stopped or this is cleared.
     #[cfg(test)]
     hold: AtomicBool,
+    /// Tests: how many runs have reached the hold.
+    #[cfg(test)]
+    held: AtomicUsize,
     live: AtomicUsize,
     next: AtomicU64,
     /// The provider a run uses after the engine, when one is ready (AI-13).
@@ -298,8 +301,11 @@ fn execute(app: &App, run: &Run, ws: &str, req: &RunRequest, thread: String) {
         Some(Err(e)) => return fail(problem(&e.to_api()), RunStatus::Failed),
     };
     #[cfg(test)]
-    while app.ask.hold.load(Ordering::SeqCst) && !run.cancel.load(Ordering::SeqCst) {
-        std::thread::sleep(Duration::from_millis(5));
+    {
+        app.ask.held.fetch_add(1, Ordering::SeqCst);
+        while app.ask.hold.load(Ordering::SeqCst) && !run.cancel.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
     let mut tools = Tools::new(app.data_dir.clone(), app.data_dir.clone());
     tools.ensure_fresh = false;
@@ -1009,6 +1015,12 @@ mod tests {
                 .is_none(),
             "two at a time"
         );
+        // The second counts from when both runs wait, as a long one would: before that they are
+        // still opening the index and reading git, which takes longer than that on a busy Windows
+        // runner.
+        until("both runs wait", || {
+            app.ask.held.load(Ordering::SeqCst) == 2
+        });
         let t = Instant::now();
         a.stop();
         b.stop();
