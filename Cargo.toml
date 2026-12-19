@@ -41,9 +41,9 @@ imara-diff = "=0.2.0"
 gix = { version = "=0.91.0", default-features = false, features = ["max-performance", "blob-diff", "revision", "sha1", "sha256"] }
 # hooks: the query layer's deadline runs in a progress handler (SRV-02). functions: the format 6
 # migration digests fact payloads with a sha256() it registers on its own connection.
-rusqlite = { version = "=0.43.0", features = ["bundled", "hooks", "functions"] }
+rusqlite = { version = "=0.44.0", features = ["bundled", "hooks", "functions"] }
 # Grammars compile from C in their own build.rs, at pinned versions; nothing is downloaded at run time.
-tree-sitter = "=0.27.2"
+tree-sitter = "=0.27.3"
 tree-sitter-typescript = "=0.23.2"
 tree-sitter-javascript = "=0.25.0"
 # IDX-23: each grammar is built in, and its parser made only when a file of that language shows up.
@@ -88,7 +88,7 @@ brotli-decompressor = "6.3.2"
 futures-util = { version = "0.3.34", default-features = false }
 # SRV-15: MCP over stdio on the official Rust SDK. Server and stdio only: no HTTP client, no auth,
 # no network transport (F8).
-rmcp = { version = "=3.12.1", default-features = false, features = ["server", "transport-io"] }
+rmcp = { version = "=3.15.0", default-features = false, features = ["server", "transport-io"] }
 # The server's accept loop (header-read timeout, HD-11); both already come in through axum.
 hyper = { version = "1.12.0", features = ["http1", "server", "client"] }
 hyper-util = { version = "0.1.21", features = ["tokio", "server", "server-graceful", "service"] }
@@ -129,7 +129,7 @@ sha2 = { version = "0.11.1", default-features = false }
 tempfile = "3.27.0"
 proptest = "1.12.0"
 # A third-party JSON Schema validator, so the manifest schema is checked by code we didn't write.
-jsonschema = { version = "0.64.1", default-features = false }
+jsonschema = { version = "0.66.1", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
