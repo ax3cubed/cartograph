@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 ### Fixed
 
 - Applying corrections no longer fails with `UNIQUE constraint failed: link.kind, link.src, link.dst` when two retargets from one file swap links or one moves into the slot another left. Undoing the last apply now sets every changed link aside before restoring it.
+- `cartoline agents install` no longer crashes on a malformed TOML config that made `toml_edit` 0.25.21 panic; it now needs 0.25.22, which fixes it.
 
 ## [0.3.0] - 2026-12-18
 

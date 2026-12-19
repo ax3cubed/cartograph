@@ -74,7 +74,7 @@ protobuf = "=3.7.2"
 serde_norway = "0.9.42"
 toml = "1.1.8"
 # SRV-21: agents install edits ~/.codex/config.toml and keeps its comments and other keys.
-toml_edit = "0.25.20"
+toml_edit = "0.25.22"
 
 # The local server (SRV-05): axum on tokio, HTTP/1.1 only. getrandom reads the session token
 # from the OS.
