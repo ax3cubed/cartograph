@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Fixed
+
+- Applying corrections no longer fails with `UNIQUE constraint failed: link.kind, link.src, link.dst` when two retargets from one file swap links or one moves into the slot another left. Undoing the last apply now sets every changed link aside before restoring it.
+
 ## [0.3.0] - 2026-12-18
 
 The first release that maps your own repositories. Earlier releases ran the map on a bundled demo
