@@ -190,7 +190,11 @@ fn decisions(conn: &Connection, entries: &[overrides::ConceptEntry]) -> rusqlite
     Ok(())
 }
 
-/// Puts every link a correction changed back as the passes wrote it, newest change first.
+/// Puts every link a correction changed back as the passes wrote it.
+///
+/// Retargets can swap links or move one into the slot another left, so no order of single-row
+/// restores is safe against `UNIQUE (kind, src, dst)`: the added links go first, then every
+/// changed link steps aside (its `kind` marked, which no other link has), then all come back.
 fn unapply(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute(
         "INSERT INTO interval (link, from_seq, to_seq)
@@ -198,34 +202,31 @@ fn unapply(conn: &Connection) -> rusqlite::Result<()> {
         [],
     )?;
     conn.execute("DELETE FROM correction_interval", [])?;
-    type Base = (i64, i64, bool, i64, Option<String>, Option<f64>);
+    type Base = (i64, bool, i64, Option<String>, Option<f64>);
     let done: Vec<Base> = conn
-        .prepare("SELECT id, link, added, dst, level, score FROM correction_base ORDER BY id DESC")?
+        .prepare("SELECT link, added, dst, level, score FROM correction_base ORDER BY id DESC")?
         .query_map([], |r| {
-            Ok((
-                r.get(0)?,
-                r.get(1)?,
-                r.get(2)?,
-                r.get(3)?,
-                r.get(4)?,
-                r.get(5)?,
-            ))
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
         })?
         .collect::<Result<_, _>>()?;
-    for (id, link, added, dst, level, score) in done {
-        conn.prepare_cached("DELETE FROM correction_base WHERE id = ?1")?
-            .execute([id])?;
-        if added {
+    conn.execute("DELETE FROM correction_base", [])?;
+    for (link, added, ..) in &done {
+        if *added {
             conn.prepare_cached("DELETE FROM interval WHERE link = ?1")?
                 .execute([link])?;
             conn.prepare_cached("DELETE FROM link WHERE id = ?1")?
                 .execute([link])?;
         } else {
-            conn.prepare_cached(
-                "UPDATE link SET dst = ?2, level = ?3, score = ?4, layer = NULL WHERE id = ?1",
-            )?
-            .execute(params![link, dst, level, score])?;
+            conn.prepare_cached("UPDATE link SET kind = '~' || kind WHERE id = ?1")?
+                .execute([link])?;
         }
+    }
+    for (link, _, dst, level, score) in done.iter().filter(|d| !d.1) {
+        conn.prepare_cached(
+            "UPDATE link SET kind = substr(kind, 2), dst = ?2, level = ?3, score = ?4, layer = NULL
+             WHERE id = ?1",
+        )?
+        .execute(params![link, dst, level, score])?;
     }
     Ok(())
 }

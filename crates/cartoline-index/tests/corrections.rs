@@ -419,6 +419,48 @@ fn state(c: &rusqlite::Connection) -> Vec<String> {
     v
 }
 
+/// Applies the entries `picks` stand for to a synthetic index: applying twice is applying once,
+/// and clearing restores the base links.
+fn apply_twice_then_clear(picks: &[(usize, i64, i64, i64)]) -> Result<(), TestCaseError> {
+    let (_d, ix) = new_index();
+    let (services, files, fanout) = (4, 10, 3);
+    synthetic(&ix.conn, services, files, fanout);
+    let n = services * files;
+    let base = state(&ix.conn);
+    let mut text = String::new();
+    for &(a, src, k, other) in picks {
+        let dst = (src + k * 7) % n;
+        let link = src * fanout + k;
+        text += &match a {
+            0 => entry("set", src, dst, link, files, "    confidence: guessed\n"),
+            1 => entry("remove", src, dst, link, files, ""),
+            2 => entry(
+                "retarget",
+                src,
+                dst,
+                link,
+                files,
+                &format!(
+                    "    to: 's{}:s{}/f{}.ts'\n",
+                    other / files,
+                    other / files,
+                    other % files
+                ),
+            ),
+            3 => entry("add", src, other, link, files, ""),
+            _ => entry("set", src, dst, link, files, "    confidence: likely\n"),
+        };
+    }
+    let p = parse(&text);
+    corrections::apply(&ix.conn, &p, &[Blame::default()], 0).unwrap();
+    let once = state(&ix.conn);
+    corrections::apply(&ix.conn, &p, &[], 0).unwrap();
+    prop_assert_eq!(&once, &state(&ix.conn));
+    corrections::clear(&ix.conn).unwrap();
+    prop_assert_eq!(base, state(&ix.conn));
+    Ok(())
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(32))]
 
@@ -427,31 +469,16 @@ proptest! {
     fn apply_is_idempotent_and_clearing_restores_the_base(
         picks in proptest::collection::vec((0usize..5, 0i64..40, 1i64..4, 0i64..40), 0..24),
     ) {
-        let (_d, ix) = new_index();
-        let (services, files, fanout) = (4, 10, 3);
-        synthetic(&ix.conn, services, files, fanout);
-        let n = services * files;
-        let base = state(&ix.conn);
-        let mut text = String::new();
-        for (a, src, k, other) in picks {
-            let dst = (src + k * 7) % n;
-            let link = src * fanout + k;
-            text += &match a {
-                0 => entry("set", src, dst, link, files, "    confidence: guessed\n"),
-                1 => entry("remove", src, dst, link, files, ""),
-                2 => entry("retarget", src, dst, link, files, &format!("    to: 's{}:s{}/f{}.ts'\n", other / files, other / files, other % files)),
-                3 => entry("add", src, other, link, files, ""),
-                _ => entry("set", src, dst, link, files, "    confidence: likely\n"),
-            };
-        }
-        let p = parse(&text);
-        corrections::apply(&ix.conn, &p, &[Blame::default()], 0).unwrap();
-        let once = state(&ix.conn);
-        corrections::apply(&ix.conn, &p, &[], 0).unwrap();
-        prop_assert_eq!(&once, &state(&ix.conn));
-        corrections::clear(&ix.conn).unwrap();
-        prop_assert_eq!(base, state(&ix.conn));
+        apply_twice_then_clear(&picks)?;
     }
+}
+
+/// The proptest's minimal failure: two retargets from one file, the second moving a link into the
+/// slot the first one leaves. Undo used to put the first link back while the second still held its
+/// slot (`UNIQUE constraint failed: link.kind, link.src, link.dst`).
+#[test]
+fn a_retarget_into_a_slot_another_retarget_left_undoes_cleanly() {
+    apply_twice_then_clear(&[(4, 11, 2, 0), (2, 11, 3, 0), (2, 11, 2, 32)]).unwrap();
 }
 
 #[test]
