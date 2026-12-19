@@ -110,6 +110,12 @@ fn get_started_commands_print_what_the_page_says() {
         }
         for (cmd, want) in cases {
             let got = run(&ws, &home, &cmd);
+            // The page shows `/` between folders; Windows prints `\`.
+            let got = if cfg!(windows) {
+                got.replace('\\', "/")
+            } else {
+                got
+            };
             let got: Vec<&str> = got.lines().map(str::trim_end).collect();
             let want: Vec<&str> = want.iter().map(|l| l.trim_end()).collect();
             let ok = got.len() == want.len() && want.iter().zip(&got).all(|(w, g)| matches(w, g));

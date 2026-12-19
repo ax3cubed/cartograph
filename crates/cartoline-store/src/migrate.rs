@@ -525,7 +525,7 @@ pub(crate) fn install_with(index: &Path, between: impl FnOnce()) -> Result<(), S
     let remove_logs = || -> Result<(), StoreError> {
         for p in &logs {
             match std::fs::remove_file(p) {
-                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(io_err(p)(e)),
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(in_use(index, p)(e)),
                 _ => {}
             }
         }
@@ -550,7 +550,7 @@ pub(crate) fn install_with(index: &Path, between: impl FnOnce()) -> Result<(), S
     remove_logs()?;
     between();
     cartoline_core::fault::io("store::install_rename").map_err(io_err(index))?;
-    std::fs::rename(&tmp, index).map_err(io_err(index))?;
+    std::fs::rename(&tmp, index).map_err(in_use(index, index))?;
     #[cfg(unix)]
     if let Some(dir) = index.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::File::open(dir)
@@ -558,6 +558,23 @@ pub(crate) fn install_with(index: &Path, between: impl FnOnce()) -> Result<(), S
             .map_err(io_err(dir))?;
     }
     Ok(())
+}
+
+/// An error removing or replacing `path`, one of `index`'s files. On Windows a file another
+/// process has open can't be deleted or renamed over: SQLite opens its files without
+/// FILE_SHARE_DELETE, so any open connection to the index, even an idle one, refuses the swap
+/// (ERROR_SHARING_VIOLATION, or ERROR_ACCESS_DENIED from the rename). That is
+/// [`StoreError::Busy`]; the old index is left as it was. Unix unlinks and renames over open files.
+fn in_use<'a>(index: &'a Path, path: &'a Path) -> impl Fn(io::Error) -> StoreError + 'a {
+    move |source| {
+        if cfg!(windows) && matches!(source.raw_os_error(), Some(5 | 32)) {
+            StoreError::Busy {
+                path: index.display().to_string(),
+            }
+        } else {
+            io_err(path)(source)
+        }
+    }
 }
 
 /// Readers notice new data by `meta.generation` (SRV-02), and the app's cache and the server's
@@ -613,7 +630,12 @@ pub fn rebuild<T, E: From<StoreError>>(
             return Err(e);
         }
     };
-    install(index)?;
+    if let Err(e) = install(index) {
+        // The old index is still in place (a Windows reader holding it open stops the swap): the
+        // finished build isn't kept for the next run, which would delete it anyway.
+        let _ = remove_leftover(index);
+        return Err(e.into());
+    }
     Ok(out)
 }
 
@@ -714,11 +736,10 @@ pub fn migrate_with(
         }
         Ok(())
     };
-    if let Err(e) = copy() {
+    if let Err(e) = copy().and_then(|()| install(index)) {
         let _ = remove_leftover(index);
         return Err(e);
     }
-    install(index)?;
     tracing::info!(path = %index.display(), from, to, "index migrated");
     Ok(true)
 }

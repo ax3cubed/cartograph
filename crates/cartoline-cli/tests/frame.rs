@@ -80,6 +80,12 @@ fn error_class_needs_yes_exits_2_and_yes_rebuilds() {
     );
     assert_eq!(refused.status.code(), Some(2));
     let err = text(&refused.stderr).replace(d.path().to_str().unwrap(), "<tmp>");
+    // The snapshot has `/` between folders; Windows prints `\`.
+    let err = if cfg!(windows) {
+        err.replace('\\', "/")
+    } else {
+        err
+    };
     insta::assert_snapshot!(err);
 
     let yes = cartoline(
@@ -141,6 +147,18 @@ fn escapes_in_a_path_never_reach_the_terminal() {
             ix.to_str().unwrap(),
         ],
     );
+    if cfg!(windows) {
+        // Windows refuses control characters in a file name, so the index can't be written; the
+        // error that names the path is still escaped.
+        assert_eq!(o.status.code(), Some(1), "{o:?}");
+        let err = text(&o.stderr);
+        assert!(
+            err.contains("x[2J]0;pwned.cartoline")
+                && !err.chars().any(|c| c.is_control() && c != '\n'),
+            "{err:?}"
+        );
+        return;
+    }
     assert_eq!(o.status.code(), Some(0), "{o:?}");
     let out = text(&o.stdout);
     assert!(out.contains("x[2J]0;pwned.cartoline"), "{out}");

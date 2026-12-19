@@ -120,7 +120,9 @@ pub fn normalise_paths(ws: &Workspace, paths: &[String]) -> Result<Vec<String>, 
         let is_id = p.strip_prefix('n').is_some_and(|d| {
             !d.is_empty() && d.len() <= 18 && d.bytes().all(|b| b.is_ascii_digit())
         });
-        if is_id || (p.contains(':') && !p.starts_with('/')) {
+        // A Windows drive or UNC prefix (`C:\x`, `\\?\C:\x`) makes it a path, not `repo:path`.
+        let prefixed = matches!(Path::new(p).components().next(), Some(Component::Prefix(_)));
+        if is_id || (p.contains(':') && !p.starts_with('/') && !prefixed) {
             // `repo:path` still must not climb.
             if let Some((_, rest)) = p.split_once(':')
                 && rest.split('/').any(|s| s == "..")
@@ -131,9 +133,20 @@ pub fn normalise_paths(ws: &Workspace, paths: &[String]) -> Result<Vec<String>, 
             continue;
         }
         let path = Path::new(p);
-        if path.is_absolute() {
-            let parts = lexical(path).ok_or_else(|| ImpactError::BadPath(p.clone()))?;
-            let normal: PathBuf = std::iter::once("/".to_owned()).chain(parts).collect();
+        // Rooted, not only absolute: on Windows `\etc\passwd` has no drive, so isn't absolute, but
+        // it names a folder on the current drive, never one inside the workspace.
+        if path.has_root() {
+            let head: PathBuf = path
+                .components()
+                .take_while(|c| matches!(c, Component::Prefix(_) | Component::RootDir))
+                .collect();
+            let rest: PathBuf = path
+                .components()
+                .skip_while(|c| matches!(c, Component::Prefix(_) | Component::RootDir))
+                .collect();
+            let parts = lexical(&rest).ok_or_else(|| ImpactError::BadPath(p.clone()))?;
+            let mut normal = head;
+            normal.extend(&parts);
             // The path may not exist (a deleted file): canonicalize its nearest existing parent.
             let mut base = normal.clone();
             let mut tail = Vec::new();

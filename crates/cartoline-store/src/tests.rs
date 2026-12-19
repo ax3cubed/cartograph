@@ -528,18 +528,33 @@ fn migrate_runs_on_a_copy_and_an_unknown_version_means_rebuild() {
     let reader = Index::open_read(&p).unwrap();
     assert_eq!(reader.state, State::NeedsMigrate);
     let steps: &[migrate::Step] = &[(FORMAT_VERSION - 1, "CREATE TABLE added (x INTEGER) STRICT;")];
-    assert!(migrate::migrate_with(&lock, &p, steps, FORMAT_VERSION).unwrap());
-    assert_ne!(ino(&p), before, "renamed in, not changed in place");
-    // The reader that had the old file still reads the old file.
-    let old: i64 = reader
-        .conn
-        .query_row(
+    let added = |c: &Connection| -> i64 {
+        c.query_row(
             "SELECT count(*) FROM sqlite_schema WHERE name = 'added'",
             [],
             |r| r.get(0),
         )
-        .unwrap();
-    assert_eq!(old, 0);
+        .unwrap()
+    };
+    // Windows can't rename over a file SQLite has open: with a reader open, the migration is
+    // refused as busy and the old file stays, untouched and readable, with no copy left behind.
+    #[cfg(windows)]
+    {
+        assert!(matches!(
+            migrate::migrate_with(&lock, &p, steps, FORMAT_VERSION),
+            Err(StoreError::Busy { .. })
+        ));
+        assert_eq!(ino(&p), before);
+        assert!(!migrate::new_path(&p).exists());
+        assert_eq!(added(&reader.conn), 0);
+        drop(reader);
+        assert_eq!(Index::open_read(&p).unwrap().state, State::NeedsMigrate);
+    }
+    assert!(migrate::migrate_with(&lock, &p, steps, FORMAT_VERSION).unwrap());
+    assert_ne!(ino(&p), before, "renamed in, not changed in place");
+    // On Unix the reader that had the old file still reads the old file.
+    #[cfg(not(windows))]
+    assert_eq!(added(&reader.conn), 0);
     let ix = Index::open_read(&p).unwrap();
     assert_eq!(ix.state, State::Current);
     let (v, user): (i64, i64) = ix

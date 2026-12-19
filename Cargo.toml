@@ -114,6 +114,9 @@ secrecy = "=0.10.3"
 keyring-core = "=1.1.0"
 apple-native-keyring-store = { version = "=1.0.3", features = ["keychain"] }
 windows-native-keyring-store = { version = "=1.1.0", default-features = false }
+# The store's file identity on Windows (volume serial and file index), which std keeps unstable;
+# a safe wrapper, already in the tree through walkdir and ignore.
+winapi-util = "0.1.11"
 
 # HD-08: failpoints, compiled in only with the `failpoints` feature (off in release builds).
 fail = "0.5.1"

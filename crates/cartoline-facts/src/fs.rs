@@ -17,8 +17,16 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use oxc_resolver::{FileMetadata, FileSystem, ResolveError};
 use rustc_hash::FxHashMap;
 
-/// Where the tree is mounted. Paths outside it never exist.
+/// Where the tree is mounted. Paths outside it never exist. It must be an absolute path on the
+/// host: oxc_resolver looks for a tsconfig only above an absolute path, and on Windows `/repo` has
+/// no drive, so isn't one. The drive is never read; every path goes through [`ReplayFs`].
+#[cfg(not(windows))]
 pub const ROOT: &str = "/repo";
+#[cfg(windows)]
+pub const ROOT: &str = r"C:\repo";
+
+/// Path separators the resolver's paths can hold: `Path::join` writes `\` on Windows.
+const SEPS: &[char] = if cfg!(windows) { &['/', '\\'] } else { &['/'] };
 
 /// Strings interned as `u32` ids: every path, folder and specifier the replay names more than
 /// once is held once, and the logs, the reverse index and the memo all speak in ids (IDX-06).
@@ -131,12 +139,16 @@ pub fn to_rel(path: &Path) -> Option<String> {
         if rest.is_empty() {
             return Some(String::new());
         }
-        if let Some(rest) = rest.strip_prefix('/')
+        if let Some(rest) = rest.strip_prefix(SEPS)
             && rest
-                .split('/')
+                .split(SEPS)
                 .all(|p| !p.is_empty() && p != "." && p != "..")
         {
-            return Some(rest.to_owned());
+            return Some(if cfg!(windows) {
+                rest.replace('\\', "/")
+            } else {
+                rest.to_owned()
+            });
         }
     }
     let rest = path.strip_prefix(ROOT).ok()?;
@@ -171,7 +183,7 @@ impl ReplayFs {
     }
 
     fn lookup(&self, path: &Path) -> Option<(String, Option<FileMetadata>)> {
-        if path == Path::new("/") {
+        if Path::new(ROOT).parent() == Some(path) {
             return Some((String::new(), Some(FileMetadata::new(false, true, false))));
         }
         let rel = to_rel(path)?;

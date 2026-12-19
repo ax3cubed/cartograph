@@ -46,6 +46,8 @@ fn repo(root: &Path, name: &str) -> Fixture {
 
 /// `git commit` as a person runs it, so hooks fire; the hook finds the data folder by the same
 /// environment.
+// Only the unix-gated commit test uses this.
+#[cfg_attr(not(unix), allow(dead_code))]
 fn git_commit(f: &Fixture, data: &Path, msg: &str) -> Duration {
     f.git(&["add", "-A"]);
     let t = Instant::now();
@@ -69,6 +71,8 @@ fn git_commit(f: &Fixture, data: &Path, msg: &str) -> Duration {
     t.elapsed()
 }
 
+// Only the unix-gated commit test uses this.
+#[cfg_attr(not(unix), allow(dead_code))]
 fn indexed_commits(data: &Path, ws: &str) -> i64 {
     let p = cartoline_core::paths::workspace_dir(data, ws).join("index.cartoline");
     let Ok(ix) = cartoline_store::Index::open_read(&p) else {

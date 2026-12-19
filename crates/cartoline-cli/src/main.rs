@@ -49,6 +49,8 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 #[derive(Parser)]
 #[command(
     name = "cartoline",
+    // Usage lines say `cartoline`, what people type, not argv[0] (`cartoline.exe` on Windows).
+    bin_name = "cartoline",
     version,
     about = "A codebase map with history.",
     after_help = "Every command takes [dir], the current folder by default. Exit codes: 0 done, \
