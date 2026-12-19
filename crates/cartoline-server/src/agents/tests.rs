@@ -504,3 +504,11 @@ fn inputs_config_edit_ran_out_of_memory_on_still_edit() {
         fuzz_edit(std::str::from_utf8(old).unwrap());
     }
 }
+
+/// HD-07: toml_edit 0.25.21 panicked ("should set a prefix") on this input in the config_edit
+/// nightly. An edit of a user's file refuses or gives text; it never takes the process down.
+#[test]
+fn an_input_that_panicked_toml_edit_still_edits() {
+    let old = include_bytes!("config_edit_panic_1.bin");
+    fuzz_edit(std::str::from_utf8(old).unwrap());
+}
